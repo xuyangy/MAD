@@ -1,5 +1,5 @@
 /**
- * PROTOCOL-mad-debate-variants v2, D9 (draft) — the relay's and the journal's
+ * PROTOCOL-mad-debate-variants v2, D9 — the relay's and the journal's
  * handling of a provider's HTTP 429, over fakes only: a local fake upstream, a
  * fake admission handle or a real debate-variants journal in a temporary
  * directory, and an injected sleep, so no wait is real and nothing is billed.

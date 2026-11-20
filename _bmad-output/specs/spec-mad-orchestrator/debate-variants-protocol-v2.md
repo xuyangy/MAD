@@ -1,11 +1,12 @@
 ---
 id: PROTOCOL-mad-debate-variants
-status: draft
+status: frozen
 version: 2
-frozen_hash: PENDING
+frozen_on: 2026-11-20
+frozen_hash: sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180
 governs: the debate-variants comparison of ablation/DEBATE-VARIANTS.md (baseline, references, open questions)
 companion_of: SPEC.md
-supersedes_when_frozen_and_pinned: version 1 (debate-variants-protocol.md, frozen 2026-11-19)
+supersedes: version 1 (debate-variants-protocol.md, frozen 2026-11-19), once pinned
 decided_by:
   - "2026-11-20 — the human, typed as the argument of `/backlog-bridge-loop` in the Claude Code session of
     2026-11-20: draft PROTOCOL-mad-debate-variants v2 (status draft, do not freeze or pin) with the 429
@@ -13,14 +14,23 @@ decided_by:
     Retry-After/reset headers else 10/30/60 s capped at 120 s, then halt; retries admitted against the
     unchanged allowances and reported. This file is that draft. Freezing it, pinning it and authorizing a
     run remain the human's decisions."
+  - "2026-11-20 — the human, typed as the argument of `/backlog-bridge-loop` in the Claude Code session of
+    2026-11-20: \"I froze debate-variants-protocol-v2.md: record its version and frozen_hash in
+    VARIANT_PROTOCOL in ablation/paired-gates.ts, update LIVE-RUN.md and the pin tests\". The file on disk
+    was still the draft (status draft, frozen_hash PENDING), and asked how to go on, the human chose \"You
+    freeze it for me\": \"On my authority, set `status: frozen` and `frozen_on: 2026-11-20` in the file,
+    then compute `frozen_hash` by the reader's rule and write it in. Then pin that version and hash in
+    VARIANT_PROTOCOL\". This records that freeze, with D1–D10 as drafted. It authorizes no spend: gate 14
+    stays OPEN."
 ---
 
-# Debate-variants protocol — version 2 (DRAFT)
+# Debate-variants protocol — version 2
 
-> **This is a DRAFT of version 2. It is not frozen and binds nothing.** Version 1
-> (`debate-variants-protocol.md`, frozen 2026-11-19) stays frozen and is the version
-> `VARIANT_PROTOCOL` in `ablation/paired-gates.ts` pins; every launch is held to it until this file
-> is frozen and pinned. Gate 14 is OPEN: run 1's authorization was used on 2026-11-20
+> **This protocol is FROZEN at version 2 as of 2026-11-20, with every number and rule as drafted.
+> The freeze authorizes nothing.** `VARIANT_PROTOCOL` in `ablation/paired-gates.ts` pins this
+> version and `frozen_hash`, so every new launch is held to it. Version 1
+> (`debate-variants-protocol.md`, frozen 2026-11-19) stays frozen as the protocol run 1 ran under.
+> Gate 14 is OPEN: run 1's authorization was used on 2026-11-20
 > (`ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json`), and no run is authorized.
 >
 > **What version 2 changes, and nothing else.** One rule, in D9, *Rate limits*: a provider's HTTP

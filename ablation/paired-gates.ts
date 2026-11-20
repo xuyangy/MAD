@@ -48,7 +48,8 @@
  * gate 14 the budget owner's authorization of the one run
  * `VARIANT_EVALUATION_RUN` names, under the frozen protocol `VARIANT_PROTOCOL`
  * pins. Gate 13 is CLOSED on the launcher's fake-only tests; `VARIANT_PROTOCOL`
- * pins the protocol frozen on 2026-11-19; gate 14 is OPEN, because the budget
+ * pins version 2, frozen on 2026-11-20 (version 1, frozen on 2026-11-19, is the
+ * protocol run 1 ran under); gate 14 is OPEN, because the budget
  * owner's authorization of run 1 alone (2026-11-19) is used: run 1 ran on
  * 2026-11-20 and halted, and its committed reservation makes a second start
  * refuse. The engineering gates 1, 2, 5 and 6,
@@ -400,8 +401,11 @@ export const EVALUATION_PROTOCOL = {
  * The frozen protocol a debate-variants run would be authorized under
  * (`ablation/DEBATE-VARIANTS.md`): where it lives, the id a debate-variants
  * schedule binds (`VARIANT_PROTOCOL_ID`), and the version and `frozen_hash`
- * the human froze on 2026-11-19. The pin authorizes nothing by itself: gate 14
- * is the budget owner's authorization of run 1.
+ * the human froze on 2026-11-20: version 2, whose D9 makes a pre-body HTTP 429
+ * a known zero that the relay re-sends (`variantProtocolRetriesRateLimits`).
+ * Version 1, frozen on 2026-11-19 at `debate-variants-protocol.md`, stays
+ * frozen as the protocol run 1 ran under. The pin authorizes nothing by
+ * itself: gate 14 is the budget owner's authorization of a run, and it is OPEN.
  */
 export const VARIANT_PROTOCOL: {
   readonly path: string
@@ -409,10 +413,10 @@ export const VARIANT_PROTOCOL: {
   readonly version: number | null
   readonly frozenHash: string | null
 } = Object.freeze({
-  path: "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol.md",
+  path: "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v2.md",
   id: VARIANT_PROTOCOL_ID,
-  version: 1,
-  frozenHash: "sha256:c7f7ee681c49b71f47591cc465f3e3d94bf44c905a57003a64192e65a81908ec",
+  version: 2,
+  frozenHash: "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180",
 })
 
 /**
@@ -1059,7 +1063,7 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       '2026-11-19: "I authorize debate-variants run 1: close gate 14 in ablation/paired-gates.ts with my authorization as ' +
       'evidence, using the frozen VARIANT_ALLOWANCES — do not start the run". It authorized run 1 only ' +
       `(reservation ${variantEvaluationReservation(1)}), on the api-key route, under ` +
-      `${VARIANT_PROTOCOL_ID} v1 (frozen 2026-11-19, pinned in \`VARIANT_PROTOCOL\`), in ledger tokens at the frozen ` +
+      `${VARIANT_PROTOCOL_ID} v1 (frozen 2026-11-19, then pinned in \`VARIANT_PROTOCOL\`), in ledger tokens at the frozen ` +
       "thresholds: global 2,585,000, Blocks 1,985,000, prefix 60,000 per block, continuation 195,000 per arm per block, " +
       "run cap 255,000. These are admission thresholds, not a bill: admitted work may overshoot them, the host may make " +
       "requests MAD does not meter, and nothing here bounds provider pricing or quota. Run 1 ran on 2026-11-20 on " +
