@@ -3243,7 +3243,7 @@ describe("--design debate-variants", () => {
     expect(String(schedule.config.gates)).toContain("; phase debate-variants; route api-key; ")
     const reservation = JSON.parse(await readFile(reservationFile(env), "utf8"))
     expect(reservation).toMatchObject({
-      run: 3,
+      run: 4,
       design: "debate-variants",
       route: "api-key",
       gateTableBlob: GATES_BLOB,
@@ -3379,7 +3379,7 @@ describe("--design debate-variants", () => {
     expect(block1).toMatch(/shared prefix [^\n]*\n    attempts [^\n]*\n    rate limits rate-limited 1, re-sent 1, re-sends not issued 0\n/)
   })
 
-  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), run 3's authorized two-provider roster passes, run 3 is reserved, and the relay routes each provider under D9", async () => {
+  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the pinned v2 and run 3's two-provider roster pass and gate 14 refuses at stage 1: runs 1 to 3 used their authorizations", async () => {
     const env = await setup()
     const real = join(REPO_ROOT, VARIANT_EVALUATION_RUN.reservation)
     const before = existsSync(real) ? await readFile(real, "utf8") : null
@@ -3394,34 +3394,19 @@ describe("--design debate-variants", () => {
       ...googleModels.flatMap((model) => ["--provider-model", model]),
     ]
     const argv = namedArgv(env.directory, env.out, flags, ["--design", "debate-variants"]).map((arg) => (arg === NAMED_PIN ? "router/nvidia/nemotron-3.5-super-vl:free" : arg))
-    const { overrides, meter } = overridesFor(env, {
+    const { overrides, host, meter } = overridesFor(env, {
       env: { OPENROUTER_API_KEY: ROUTER_KEY, GEMINI_API_KEY: GOOGLE_KEY },
       enumerate: async () => [...routerModels.map((model) => candidate("router", model)), ...googleModels.map((model) => candidate("gemini-api", model))],
     })
     const result = await captured(() => main(argv, overrides))
-    expect(result.code, result.text).toBe(0)
+    expect(result.code).toBe(1)
     expect(result.text).toContain(`PASS  frozen protocol`)
     expect(result.text).toContain(`${VARIANT_PROTOCOL.id} v${VARIANT_PROTOCOL.version} ${VARIANT_PROTOCOL.frozenHash}, the protocol \`VARIANT_PROTOCOL\` pins`)
-    expect(result.text).not.toContain("REFUSED")
-    expect(JSON.parse(await readFile(reservationFile(env), "utf8"))).toMatchObject({
-      run: 3,
-      design: "debate-variants",
-      protocol: { version: 2, hash: VARIANT_PROTOCOL.frozenHash },
-      pins: ["router/nvidia/nemotron-3.5-super-vl:free"],
-      providers: [
-        { id: "router", url: ROUTER_URL, keyEnv: "OPENROUTER_API_KEY", models: routerModels },
-        { id: "gemini-api", url: GOOGLE_URL, keyEnv: "GEMINI_API_KEY", models: googleModels },
-      ],
-    })
-    expect(meter.started).toEqual([
-      {
-        upstreams: [
-          { id: "router", url: ROUTER_URL, credential: ROUTER_KEY },
-          { id: "gemini-api", url: GOOGLE_URL, credential: GOOGLE_KEY },
-        ],
-        rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY,
-      },
-    ])
+    expect(result.text).toContain("PASS  managed host provider block")
+    expect(result.text).toContain("REFUSED: gate 14 (debate-variants evaluation spend authorization) is OPEN")
+    expect(existsSync(reservationFile(env))).toBe(false)
+    expect(host.started).toEqual([])
+    expect(meter.started).toEqual([])
     // The repository's own reservation is left as it was, whether or not a real run has made it.
     expect(existsSync(real) ? await readFile(real, "utf8") : null).toBe(before)
   })
@@ -3442,10 +3427,10 @@ describe("--design debate-variants", () => {
     }
   })
 
-  test("run 3 refuses at stage 1, before any reservation, host or relay, unless runs 1 and 2's reservations and evidence are all committed at HEAD", async () => {
+  test("run 4 refuses at stage 1, before any reservation, host or relay, unless runs 1 to 3's reservations and evidence are all committed at HEAD", async () => {
     const protocol = await frozenVariantProtocol()
-    expect(VARIANT_EVALUATION_RUN).toMatchObject({ run: 3, prior: [{ run: 1 }, { run: 2 }] })
-    // The identity rules accept run 3 as shipped; only the reservation state refuses it here.
+    expect(VARIANT_EVALUATION_RUN).toMatchObject({ run: 4, prior: [{ run: 1 }, { run: 2 }, { run: 3 }] })
+    // The identity rules accept run 4 as shipped; only the reservation state refuses it here.
     expect(variantEvaluationIdentityProblems()).toEqual([])
     const files = VARIANT_EVALUATION_RUN.prior.flatMap((prior) => [
       { run: prior.run, what: "reservation" as const, path: prior.reservation },
@@ -3462,7 +3447,7 @@ describe("--design debate-variants", () => {
       })
       const result = await captured(() => main(variantArgv(env), overrides))
       expect(result.code, missing.path).toBe(1)
-      expect(result.text).toContain(`run ${missing.run}'s ${missing.what} \`${missing.path}\` is not committed at HEAD: an earlier run must stay on record before run 3 is reserved`)
+      expect(result.text).toContain(`run ${missing.run}'s ${missing.what} \`${missing.path}\` is not committed at HEAD: an earlier run must stay on record before run 4 is reserved`)
       expect(existsSync(reservationFile(env))).toBe(false)
       expect(host.started).toEqual([])
       expect(meter.started).toEqual([])
@@ -3477,7 +3462,7 @@ describe("--design debate-variants", () => {
     const { overrides, host } = overridesFor(env, { gates: closedGates, variantProtocolFile: protocol.file, variantProtocol: protocol.pin })
     const used = await captured(() => main(variantArgv(env), overrides))
     expect(used.code).toBe(1)
-    expect(used.text).toContain(`the reservation \`${VARIANT_EVALUATION_RUN.reservation}\` already exists: gate 14's one authorized evaluation (run 3) was already used`)
+    expect(used.text).toContain(`the reservation \`${VARIANT_EVALUATION_RUN.reservation}\` already exists: gate 14's one authorized evaluation (run 4) was already used`)
     expect(host.started).toEqual([])
 
     const other = await setup()
