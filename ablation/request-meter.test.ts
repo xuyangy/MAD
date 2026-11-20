@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import type { AdmissionSettlement, AdmittedTurn, StepDecision } from "../core/ports/admission.ts"
 import { stageGatedTurn } from "../core/stages/settlement.ts"
 import { credentialLengthProblem } from "./managed-host.ts"
-import { RELAY_KEY_PREFIX, startRequestMeter, usageFrom, type RequestMeter } from "./request-meter.ts"
+import { PROTOCOL_V2_RATE_LIMIT_RETRY, RELAY_KEY_PREFIX, startRequestMeter, usageFrom, type RelayUpstream, type RequestMeter } from "./request-meter.ts"
 
 const CREDENTIAL = "sk-test-relay-credential-0123456789"
 
@@ -600,5 +600,210 @@ describe("the relay refuses a credential too short to redact safely", () => {
     const meter = startRequestMeter({ upstream: "http://127.0.0.1:9/v1", credential: "relayExactMk16ch" })
     cleanups.push(() => meter.stop())
     expect(meter.hostKey.startsWith(RELAY_KEY_PREFIX)).toBe(true)
+  })
+})
+
+describe("named upstreams: one relay, several providers, each routed by its id", () => {
+  const CREDENTIAL_A = "sk-test-provider-a-0123456789abcdef"
+  const CREDENTIAL_B = "gm-test-provider-b-fedcba9876543210"
+
+  function relayToBoth(a: { url: string; stop: () => unknown }, b: { url: string; stop: () => unknown }, extra: Partial<Parameters<typeof startRequestMeter>[0]> = {}): RequestMeter {
+    const meter = startRequestMeter({
+      upstreams: [
+        { id: "router", url: a.url, credential: CREDENTIAL_A },
+        { id: "google", url: `${b.url}/`, credential: CREDENTIAL_B },
+      ],
+      closeWaitMs: 2_000,
+      ...extra,
+    })
+    cleanups.push(() => a.stop())
+    cleanups.push(() => b.stop())
+    cleanups.push(() => meter.stop())
+    return meter
+  }
+
+  /** A request as the measured host sends it, to the base URL its provider block names. */
+  function requestTo(baseURL: string, meter: RequestMeter, session: string, path = "/chat/completions"): Promise<Response> {
+    return fetch(`${baseURL}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${meter.hostKey}`, "x-session-affinity": session, "X-Session-Id": session },
+      body: JSON.stringify({ model: "m1", stream: true, stream_options: { include_usage: true } }),
+    })
+  }
+
+  test("each provider's requests reach its own upstream, with its own credential and the provider path, and are measured as one relay", async () => {
+    const a = fakeUpstream(["ok", "ok"])
+    const b = fakeUpstream(["json"])
+    const meter = relayToBoth(a, b)
+    expect(meter.baseURLFor("router")).toBe(`${meter.baseURL}/p/router`)
+    expect(meter.baseURLFor("google")).toBe(`${meter.baseURL}/p/google`)
+    const first = fakeTurn()
+    const second = fakeTurn()
+    const onA = meter.open("ses_a", first.turn)
+    const onB = meter.open("ses_b", second.turn)
+    await (await requestTo(meter.baseURLFor("router"), meter, "ses_a")).text()
+    await (await requestTo(meter.baseURLFor("google"), meter, "ses_b")).text()
+    await (await requestTo(meter.baseURLFor("router"), meter, "ses_a")).text()
+    expect(a.seen.map((seen) => [seen.authorization, seen.path])).toEqual([
+      [`Bearer ${CREDENTIAL_A}`, "/v1/chat/completions"],
+      [`Bearer ${CREDENTIAL_A}`, "/v1/chat/completions"],
+    ])
+    expect(b.seen.map((seen) => [seen.authorization, seen.path])).toEqual([[`Bearer ${CREDENTIAL_B}`, "/v1/chat/completions"]])
+    expect(await onA.close()).toEqual({ kind: "usage", tokens: { input: 300, output: 3, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, physicalRequests: 2 })
+    expect(await onB.close()).toEqual({ kind: "usage", tokens: { input: 100, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, physicalRequests: 1 })
+    expect(first.asked()).toBe(1)
+    expect(meter.events().map((event) => [event.session, event.provider, event.path, event.outcome, event.step])).toEqual([
+      ["ses_a", "router", "/chat/completions", "forwarded", 1],
+      ["ses_b", "google", "/chat/completions", "forwarded", 1],
+      ["ses_a", "router", "/chat/completions", "forwarded", 2],
+    ])
+  })
+
+  test("a path that names no configured provider, or none at all, is refused locally and reaches no upstream", async () => {
+    const a = fakeUpstream([])
+    const b = fakeUpstream([])
+    const meter = relayToBoth(a, b)
+    const turn = fakeTurn()
+    const session = meter.open("ses_n", turn.turn)
+    for (const base of [meter.baseURL, `${meter.baseURL}/p/openai`, `${meter.baseURL}/p/Router`, `${meter.baseURL}/p`, `${meter.baseURL}/p/router/..`]) {
+      const refused = await requestTo(base, meter, "ses_n")
+      expect(refused.status, base).toBe(400)
+      expect(await refused.text(), base).toContain("names no provider this relay routes to (`/relay/p/router`, `/relay/p/google`)")
+    }
+    expect(a.seen).toHaveLength(0)
+    expect(b.seen).toHaveLength(0)
+    expect(meter.events().every((event) => event.outcome === "refused" && event.provider === undefined)).toBe(true)
+    // Nothing was forwarded, so the attempt is a known zero.
+    expect(await session.close()).toMatchObject({ kind: "usage", physicalRequests: 0 })
+    expect(turn.asked()).toBe(0)
+  })
+
+  test("a request without this relay's host key is refused before its provider is read, and the host key alone reaches no upstream", async () => {
+    const a = fakeUpstream([])
+    const b = fakeUpstream([])
+    const meter = relayToBoth(a, b)
+    meter.open("ses_k", fakeTurn().turn)
+    const refused = await fetch(`${meter.baseURLFor("router")}/chat/completions`, {
+      method: "POST",
+      headers: { authorization: "Bearer someone-else", "x-session-affinity": "ses_k", "X-Session-Id": "ses_k" },
+      body: "{}",
+    })
+    expect(refused.status).toBe(400)
+    expect(await refused.text()).toContain("does not carry this relay's host key")
+    expect(meter.events()).toMatchObject([{ path: "/p/router/chat/completions", outcome: "refused" }])
+    expect(a.seen).toHaveLength(0)
+  })
+
+  test("an attempt's later request to another provider is refused, admits no step, and reaches neither upstream", async () => {
+    const a = fakeUpstream(["ok"])
+    const b = fakeUpstream([])
+    const meter = relayToBoth(a, b)
+    const turn = fakeTurn()
+    const session = meter.open("ses_x", turn.turn)
+    await (await requestTo(meter.baseURLFor("router"), meter, "ses_x")).text()
+    const crossed = await requestTo(meter.baseURLFor("google"), meter, "ses_x")
+    expect(crossed.status).toBe(400)
+    expect(await crossed.text()).toContain("its attempt's requests go to provider `router`, and this one names `google`")
+    expect(turn.asked()).toBe(0)
+    expect(a.seen).toHaveLength(1)
+    expect(b.seen).toHaveLength(0)
+    expect(await session.close()).toMatchObject({ kind: "usage", physicalRequests: 1 })
+  })
+
+  test("a rate-limited request is re-sent to the upstream it went to, with that upstream's credential (protocol v2)", async () => {
+    const a = fakeUpstream([])
+    const b = fakeUpstream(["429", "ok"])
+    const waits: number[] = []
+    const meter = relayToBoth(a, b, { rateLimitRetry: { ...PROTOCOL_V2_RATE_LIMIT_RETRY, sleep: async (ms: number) => void waits.push(ms) } })
+    const turn = fakeTurn()
+    const session = meter.open("ses_rl", turn.turn)
+    const response = await requestTo(meter.baseURLFor("google"), meter, "ses_rl")
+    expect(response.status).toBe(200)
+    await response.text()
+    expect(waits).toEqual([10_000])
+    expect(a.seen).toHaveLength(0)
+    expect(b.seen.map((seen) => seen.authorization)).toEqual([`Bearer ${CREDENTIAL_B}`, `Bearer ${CREDENTIAL_B}`])
+    expect(meter.events().map((event) => [event.provider, event.step, event.retryOf, event.status])).toEqual([
+      ["google", 1, undefined, 429],
+      ["google", 2, 1, 200],
+    ])
+    expect(await session.close()).toMatchObject({ kind: "usage", physicalRequests: 2 })
+  })
+
+  test("every provider's credential is redacted from what the host and the records see, whichever upstream echoed it", async () => {
+    const echo = (status: number) => {
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => new Response(`upstream saw ${CREDENTIAL_A} and ${CREDENTIAL_B}`, { status }),
+      })
+      return { url: `http://127.0.0.1:${server.port}/v1`, stop: () => server.stop(true) }
+    }
+    const echoing = echo(500)
+    cleanups.push(() => echoing.stop())
+    const meter = startRequestMeter({
+      upstreams: [
+        { id: "router", url: echoing.url, credential: CREDENTIAL_A },
+        { id: "google", url: "http://127.0.0.1:1/v1", credential: CREDENTIAL_B },
+      ],
+      fetch: async (request) => {
+        if (request.url.startsWith("http://127.0.0.1:1/")) throw new Error(`connect failed while sending ${CREDENTIAL_B} after ${CREDENTIAL_A}`)
+        return fetch(request)
+      },
+    })
+    cleanups.push(() => meter.stop())
+    const turnA = fakeTurn()
+    const turnB = fakeTurn()
+    const onA = meter.open("ses_ea", turnA.turn)
+    const onB = meter.open("ses_eb", turnB.turn)
+    const fromA = await (await requestTo(meter.baseURLFor("router"), meter, "ses_ea")).text()
+    const fromB = await (await requestTo(meter.baseURLFor("google"), meter, "ses_eb")).text()
+    const measured = [await onA.close(), await onB.close()]
+    for (const text of [fromA, fromB, JSON.stringify(meter.events()), JSON.stringify(measured), JSON.stringify([turnA.first, turnB.first])]) {
+      expect(text).not.toContain(CREDENTIAL_A)
+      expect(text).not.toContain(CREDENTIAL_B)
+    }
+    expect(fromA).toContain("[REDACTED]")
+    expect(fromB).toContain("[REDACTED]")
+  })
+
+  test("the relay refuses upstreams it cannot route apart, before it exists, naming no credential", () => {
+    const good = (id: string, credential = CREDENTIAL_A): RelayUpstream => ({ id, url: "http://127.0.0.1:9/v1", credential })
+    const cases: [string, Parameters<typeof startRequestMeter>[0], string][] = [
+      ["none", { upstreams: [] }, "it was given no upstream"],
+      ["no form", {}, "it was given no upstream"],
+      ["both forms", { upstream: "http://127.0.0.1:9/v1", credential: CREDENTIAL_A, upstreams: [good("router")] }, "it was given both one upstream and named upstreams"],
+      ["a URL without its credential", { upstream: "http://127.0.0.1:9/v1" }, "one upstream needs both its URL and its credential"],
+      ["a repeated id", { upstreams: [good("router"), good("google", CREDENTIAL_B), good("router", CREDENTIAL_B)] }, "the provider id `router` is given twice"],
+      ["a repeated id in another case", { upstreams: [good("router"), good("Router", CREDENTIAL_B)] }, "the provider id `Router` is given twice"],
+      ["an id with a slash", { upstreams: [good("open/router")] }, "the provider id `open/router` is not a plain identifier"],
+      ["a dotted id", { upstreams: [good("..")] }, "the provider id `..` is not a plain identifier"],
+      ["a blank id", { upstreams: [good("")] }, "the provider id `` is not a plain identifier"],
+      ["a padded id", { upstreams: [good(" router")] }, "the provider id ` router` is not a plain identifier"],
+      ["a short credential", { upstreams: [good("router"), good("google", "shortGoogleKey")] }, `provider \`google\`: ${credentialLengthProblem("shortGoogleKey")}`],
+    ]
+    for (const [name, options, why] of cases) {
+      let thrown = ""
+      try {
+        startRequestMeter(options).stop()
+      } catch (error) {
+        thrown = String(error)
+      }
+      expect(thrown, name).toContain(`the relay is refused: ${why}`)
+      expect(thrown, name).not.toContain(CREDENTIAL_A)
+      expect(thrown, name).not.toContain("shortGoogleKey")
+    }
+  })
+
+  test("baseURLFor names only a configured provider, and a relay with one unnamed upstream has none", async () => {
+    const named = startRequestMeter({ upstreams: [{ id: "router", url: "http://127.0.0.1:9/v1", credential: CREDENTIAL_A }] })
+    const single = startRequestMeter({ upstream: "http://127.0.0.1:9/v1", credential: CREDENTIAL_A })
+    cleanups.push(() => named.stop())
+    cleanups.push(() => single.stop())
+    expect(named.baseURLFor("router")).toBe(`${named.baseURL}/p/router`)
+    expect(() => named.baseURLFor("google")).toThrow("the relay routes no provider `google`")
+    expect(() => single.baseURLFor("router")).toThrow("the relay has one unnamed upstream")
+    // One unnamed upstream keeps its path as it is: the provider path is everything after the relay prefix.
+    expect(single.baseURL.endsWith("/relay")).toBe(true)
   })
 })

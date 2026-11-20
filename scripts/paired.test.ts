@@ -315,6 +315,10 @@ function scriptedMeter(events: RelayEvent[] = []) {
       started.push(options)
       return {
         baseURL: RELAY_URL,
+        baseURLFor: (id: string) => {
+          if (options.upstreams?.some((upstream) => upstream.id === id) !== true) throw new Error(`the relay routes no provider \`${id}\``)
+          return `${RELAY_URL}/p/${id}`
+        },
         hostKey: RELAY_HOST_KEY,
         open: () => ({ close: async () => ({ kind: "usage", tokens: emptyTokenUsage(), physicalRequests: 0 }) }),
         events: () => events.map((event) => ({ ...event })),

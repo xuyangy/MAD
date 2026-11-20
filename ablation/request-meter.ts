@@ -39,6 +39,14 @@
  * - **The credential.** The relay alone holds the provider credential and sets
  *   it upstream. The host holds only the host key, so the host process never
  *   holds the real one.
+ * - **Providers.** The relay fronts one upstream (`upstream`, `credential`),
+ *   whose base URL is `<origin>/relay`, or several named ones (`upstreams`), each
+ *   at `<origin>/relay/p/<id>` (`baseURLFor`). A named route forwards to its own
+ *   upstream with its own credential, and a request naming no configured provider
+ *   is refused. An attempt's requests all go to the provider its first request
+ *   named, and a rate-limited request is re-sent to the same one. Admission,
+ *   sessions, retries and usage are shared by every route, and every credential
+ *   is redacted from everything the relay returns or records.
  *
  * - **Rate limits, under protocol v2 only.** With `rateLimitRetry` (PROTOCOL-mad-debate-variants
  *   v2, D9), a forwarded request the provider answers HTTP 429 before any body is
@@ -73,6 +81,12 @@ export const RELAY_KEY_PREFIX = "mad-relay-host-key-"
 
 /** The path prefix the host's `baseURL` carries; the rest of the path is the provider's. */
 const RELAY_PREFIX = "/relay"
+
+/** The segment before a named provider's id: `/relay/p/<id>/…`. */
+const PROVIDER_SEGMENT = "/p/"
+
+/** A named provider's id: one plain path segment, as a provider block's id is. */
+const PROVIDER_ID = /^[a-z0-9][a-z0-9_-]*$/i
 
 /** The provider paths the relay forwards: completion requests, and nothing else. */
 const COMPLETION_PATHS = ["/chat/completions", "/completions"]
@@ -173,11 +187,24 @@ const abortableSleep = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener("abort", done)
   })
 
-export interface RequestMeterOptions {
+/** One named provider the relay forwards to. */
+export interface RelayUpstream {
+  /** A plain id (letters, digits, `-` and `_`), the provider block's; its route is `/relay/p/<id>`. */
+  id: string
   /** The provider's base URL, as `--provider-url` gave it. */
-  upstream: string
-  /** The provider credential. Sent upstream as a bearer token and nowhere else. */
+  url: string
+  /** The provider's credential. Sent to this upstream as a bearer token and nowhere else. */
   credential: string
+}
+
+/** The relay's upstreams: exactly one of `upstream` with `credential`, or `upstreams`. */
+export interface RequestMeterOptions {
+  /** The one provider's base URL, as `--provider-url` gave it. */
+  upstream?: string
+  /** The one provider's credential. Sent upstream as a bearer token and nowhere else. */
+  credential?: string
+  /** Several named providers, each routed by its id; at least one, with distinct ids. */
+  upstreams?: readonly RelayUpstream[]
   /** Injected in tests. */
   fetch?: (request: Request) => Promise<Response>
   /** How long `close` waits for an aborted request or a pending admission; defaults to five seconds. */
@@ -192,7 +219,10 @@ export interface RelayEvent {
   at: number
   /** The session the request named, when it named one. */
   session: string | null
+  /** The provider path, after the relay prefix and any provider route. */
   path: string
+  /** The named provider the request was routed to, when the relay has named upstreams and the request named one of them. */
+  provider?: string
   /** `forwarded`, or why it was refused. */
   outcome: "forwarded" | "refused"
   /** The physical request's place in its session (1 for the first), when forwarded. */
@@ -215,8 +245,10 @@ export interface RelayEvent {
 }
 
 export interface RequestMeter extends RequestMeterPort {
-  /** The `baseURL` the host's provider block points at. */
+  /** The `baseURL` the host's provider block points at, with one upstream; with named ones, the root of their routes. */
   readonly baseURL: string
+  /** A named provider's `baseURL`, `<origin>/relay/p/<id>`; throws for an id the relay was not given, and with one unnamed upstream. */
+  baseURLFor(id: string): string
   /** The key the host is given in place of the credential; the relay forwards nothing without it. */
   readonly hostKey: string
   /** Every request the relay received, in order. */
@@ -246,6 +278,38 @@ interface SessionState {
   admitting?: Promise<unknown>
   /** The session's close, once asked for: closing twice returns the first result. */
   closing?: Promise<MeteredUsage>
+  /** With named upstreams, the provider the session's first request was routed to; every later request must name it. */
+  provider?: string
+}
+
+/** Where a request is forwarded: its upstream, the credential set there, and the provider id when named. */
+interface Route {
+  id: string | null
+  upstream: string
+  credential: string
+}
+
+/** The relay's routes from its options, or why they cannot be used. */
+function relayRoutes(options: RequestMeterOptions): Route[] | string {
+  const single = options.upstream !== undefined || options.credential !== undefined
+  if (single && options.upstreams !== undefined) return "it was given both one upstream and named upstreams; give one form"
+  if (!single) {
+    const upstreams = options.upstreams ?? []
+    if (upstreams.length === 0) return "it was given no upstream"
+    const seen = new Set<string>()
+    for (const upstream of upstreams) {
+      if (!PROVIDER_ID.test(upstream.id)) return `the provider id \`${upstream.id}\` is not a plain identifier (letters, digits, \`-\` and \`_\`)`
+      if (seen.has(upstream.id.toLowerCase())) return `the provider id \`${upstream.id}\` is given twice`
+      seen.add(upstream.id.toLowerCase())
+      const problem = credentialLengthProblem(upstream.credential)
+      if (problem !== null) return `provider \`${upstream.id}\`: ${problem}`
+    }
+    return upstreams.map((upstream) => ({ id: upstream.id, upstream: upstream.url.replace(/\/+$/, ""), credential: upstream.credential }))
+  }
+  if (options.upstream === undefined || options.credential === undefined) return "one upstream needs both its URL and its credential"
+  const problem = credentialLengthProblem(options.credential)
+  if (problem !== null) return problem
+  return [{ id: null, upstream: options.upstream.replace(/\/+$/, ""), credential: options.credential }]
 }
 
 /** Usage fields that report cache writes; MAD cannot tell how a provider counts them, so their presence makes a figure unusable. */
@@ -468,16 +532,16 @@ async function boundedText(response: Response, limit: number): Promise<string> {
 }
 
 export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
-  // A credential too short to redact safely is refused before the relay exists.
-  const credentialProblem = credentialLengthProblem(options.credential)
-  if (credentialProblem !== null) throw new Error(`the relay is refused: ${credentialProblem}`)
-  const upstream = options.upstream.replace(/\/+$/, "")
+  // A credential too short to redact safely, or upstreams that cannot be routed apart, are refused before the relay exists.
+  const routes = relayRoutes(options)
+  if (typeof routes === "string") throw new Error(`the relay is refused: ${routes}`)
+  const named = routes[0]!.id !== null
   const send = options.fetch ?? ((request: Request) => fetch(request))
   const now = options.now ?? Date.now
   const closeWaitMs = options.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS
   const retryPolicy = options.rateLimitRetry
   const hostKey = `${RELAY_KEY_PREFIX}${randomUUID()}`
-  const secrets = secretForms(options.credential)
+  const secrets = routes.flatMap((route) => secretForms(route.credential))
   const sessions = new Map<string, SessionState>()
   const log: RelayEvent[] = []
   const redact = (text: string): string => redactText(text, secrets)
@@ -504,13 +568,22 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     request: Request,
     body: ArrayBuffer,
     rest: string,
+    route: Route,
     session: SessionState,
     step: number,
     settle: (settlement: AdmissionSettlement) => Promise<void>,
     resent = 0,
     retryOf?: number,
   ): Promise<Response> => {
-    const event: RelayEvent = { at: now(), session: session.id, path: rest, outcome: "forwarded", step, ...(retryOf === undefined ? {} : { retryOf }) }
+    const event: RelayEvent = {
+      at: now(),
+      session: session.id,
+      path: rest,
+      ...(route.id === null ? {} : { provider: route.id }),
+      outcome: "forwarded",
+      step,
+      ...(retryOf === undefined ? {} : { retryOf }),
+    }
     log.push(event)
     let resolveSettled!: (settlement: AdmissionSettlement) => void
     const settled = new Promise<AdmissionSettlement>((resolve) => (resolveSettled = resolve))
@@ -553,10 +626,10 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     session.abort = controller
     const headers = new Headers(request.headers)
     for (const name of DROPPED_REQUEST_HEADERS) headers.delete(name)
-    headers.set("authorization", `Bearer ${options.credential}`)
+    headers.set("authorization", `Bearer ${route.credential}`)
     // Identity encoding, so the relay can read the usage in the body it passes on.
     headers.set("accept-encoding", "identity")
-    const target = `${upstream}${rest}${new URL(request.url).search}`
+    const target = `${route.upstream}${rest}${new URL(request.url).search}`
     let response: Response
     try {
       response = await send(
@@ -591,7 +664,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
         session.failed = true
         session.busy = false
         session.abort = undefined
-        return refuse({ session: session.id, path: rest }, why)
+        return refuse({ session: session.id, path: rest, ...(route.id === null ? {} : { provider: route.id }) }, why)
       }
       // The status has arrived, so the 429 is recorded as zero now, before its body is disposed
       // of; the disposal is not awaited, so a provider that holds the body open delays nothing.
@@ -624,7 +697,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
           return { stopped: `${gone} while its re-send was being admitted` }
         }
         request.signal.removeEventListener("abort", hostGone)
-        return { forwarded: forward(request, body, rest, session, decision.step, decision.settle, resent + 1, step) }
+        return { forwarded: forward(request, body, rest, route, session, decision.step, decision.settle, resent + 1, step) }
       })()
       session.admitting = admitting
       const outcome = await admitting
@@ -738,11 +811,29 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
   const handle = async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
     if (!url.pathname.startsWith(`${RELAY_PREFIX}/`)) return refuse({ session: null, path: url.pathname }, "the path is not under the relay prefix")
-    const rest = url.pathname.slice(RELAY_PREFIX.length)
     const affinity = request.headers.get("x-session-affinity")
     const sessionHeader = request.headers.get("x-session-id")
-    const at = { session: affinity ?? sessionHeader, path: rest }
-    if (request.headers.get("authorization") !== `Bearer ${hostKey}`) return refuse(at, "it does not carry this relay's host key")
+    const relayPath = url.pathname.slice(RELAY_PREFIX.length)
+    if (request.headers.get("authorization") !== `Bearer ${hostKey}`) {
+      return refuse({ session: affinity ?? sessionHeader, path: relayPath }, "it does not carry this relay's host key")
+    }
+    // With named upstreams the path names its provider, `/p/<id>/…`; the rest is that provider's path.
+    let route = routes[0]!
+    let rest = relayPath
+    if (named) {
+      const cut = relayPath.startsWith(PROVIDER_SEGMENT) ? relayPath.indexOf("/", PROVIDER_SEGMENT.length) : -1
+      const id = cut < 0 ? null : relayPath.slice(PROVIDER_SEGMENT.length, cut)
+      const found = id === null ? undefined : routes.find((candidate) => candidate.id === id)
+      if (found === undefined) {
+        return refuse(
+          { session: affinity ?? sessionHeader, path: relayPath },
+          `its path names no provider this relay routes to (${routes.map((candidate) => `\`${RELAY_PREFIX}${PROVIDER_SEGMENT}${candidate.id}\``).join(", ")})`,
+        )
+      }
+      route = found
+      rest = relayPath.slice(cut)
+    }
+    const at = { session: affinity ?? sessionHeader, path: rest, ...(route.id === null ? {} : { provider: route.id }) }
     if (request.method !== "POST" || !COMPLETION_PATHS.some((path) => rest.endsWith(path))) {
       return refuse(at, `only a completion request is forwarded, and this is ${request.method} ${rest}`)
     }
@@ -754,6 +845,9 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     if (session.busy) return refuse(at, "another request of the same attempt is still open")
     if (session.failed) {
       return refuse(at, "it follows a failed request of the same attempt, and MAD's retry policy is the only retry")
+    }
+    if (session.provider !== undefined && session.provider !== route.id) {
+      return refuse(at, `its attempt's requests go to provider \`${session.provider}\`, and this one names \`${route.id}\``)
     }
     session.busy = true
     let body: ArrayBuffer
@@ -780,7 +874,8 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     }
     const step = session.records.length + 1
     if (step === 1) {
-      return forward(request, body, rest, session, 1, (settlement) => session.admitted.settleFirst(settlement))
+      if (route.id !== null) session.provider = route.id
+      return forward(request, body, rest, route, session, 1, (settlement) => session.admitted.settleFirst(settlement))
     }
     // The admission, and the not-issued settlement of a step whose attempt ended
     // meanwhile, are one promise, so `close` waits for both before it returns.
@@ -808,7 +903,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       session.busy = false
       return refuse(at, `its admission was refused: ${decision.reason}`)
     }
-    return forward(request, body, rest, session, decision.step, decision.settle)
+    return forward(request, body, rest, route, session, decision.step, decision.settle)
   }
 
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 0, fetch: handle })
@@ -861,8 +956,14 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     return session.closing
   }
 
+  const baseURL = `http://127.0.0.1:${server.port}${RELAY_PREFIX}`
   return {
-    baseURL: `http://127.0.0.1:${server.port}${RELAY_PREFIX}`,
+    baseURL,
+    baseURLFor(id: string): string {
+      if (!named) throw new Error("the relay has one unnamed upstream; its host uses `baseURL`")
+      if (!routes.some((route) => route.id === id)) throw new Error(`the relay routes no provider \`${id}\``)
+      return `${baseURL}${PROVIDER_SEGMENT}${id}`
+    },
     hostKey,
     open(sessionID: string, admitted: AdmittedTurn): MeteredSession {
       const session: SessionState = { id: sessionID, admitted, records: [], busy: false, failed: false, closed: false }
