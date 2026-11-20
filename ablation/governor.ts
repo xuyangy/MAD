@@ -819,6 +819,24 @@ export const VARIANT_ALLOWANCES = {
   runCap: PAIRED_ALLOWANCES.runCap,
 } as const
 
+/**
+ * PROTOCOL-mad-debate-variants v3 (draft), D5: the allowances raised for the capped work of D5b, every figure
+ * pending calibration in the draft. The phase thresholds sum to 3 × (120,000 + 3 × 600,000) = 5,760,000; Blocks
+ * leaves 40,000 above that and global 600,000 above Blocks; the run cap is the prefix plus one continuation.
+ */
+export const VARIANT_ALLOWANCES_V3 = {
+  global: 6_400_000,
+  blocks: 5_800_000,
+  prefix: 120_000,
+  continuation: 600_000,
+  runCap: 720_000,
+} as const
+
+/** The allowances a debate-variants protocol version seals: v3's for version 3, `VARIANT_ALLOWANCES` for every other. */
+export function variantAllowancesFor(protocol: { version: number }): VariantAllowances {
+  return protocol.version === 3 ? VARIANT_ALLOWANCES_V3 : VARIANT_ALLOWANCES
+}
+
 /** Debate-variants token allowances of `VARIANT_ALLOWANCES`' shape, with any values: the constants, or a sealed config's. */
 export type VariantAllowances = { readonly [K in keyof typeof VARIANT_ALLOWANCES]: number }
 

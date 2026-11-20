@@ -18,7 +18,9 @@ import {
   PAIRED_ALLOWANCES,
   requestGate,
   VARIANT_ALLOWANCES,
+  VARIANT_ALLOWANCES_V3,
   VARIANT_ATTEMPT_ALLOWANCES,
+  variantAllowancesFor,
   variantRequestGate,
   type RequestGateView,
   type VariantPhase,
@@ -150,7 +152,7 @@ describe("the order", () => {
 describe("the sealed config", () => {
   test("it is the routing config with the design, each arm's options and this design's allowances", () => {
     const routing = pairedRunConfig({ provenance: "scripted" }, fakeChange(), roster())
-    const variant = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster())
+    const variant = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster(), { version: 1 })
     expect(variant).toEqual({ ...routing, design: "debate-variants", arms: VARIANT_ARM_OPTIONS, allowances: VARIANT_ALLOWANCES })
     expect(VARIANT_ARM_OPTIONS).toEqual({
       baseline: { policy: "shipped", debateReferences: false, debateMissingEvidence: false },
@@ -463,5 +465,72 @@ describe("the design's allowances and gate", () => {
     expect(requestGate(routingPhase, { block: 1, phase: "on" })).toMatchObject({
       reason: "block 1's ON continuation allowance is exhausted: 45 of 45 admitted attempts",
     })
+  })
+})
+
+describe("protocol v3 (draft): its allowances, run cap and turn deadline are sealed, and only a v3 schedule may carry them", () => {
+  test("variantAllowancesFor gives version 3 its raised allowances and every other version the v1/v2 ones", () => {
+    expect(VARIANT_ALLOWANCES_V3).toEqual({ global: 6_400_000, blocks: 5_800_000, prefix: 120_000, continuation: 600_000, runCap: 720_000 })
+    expect(VARIANT_ALLOWANCES_V3.prefix + VARIANT_ALLOWANCES_V3.continuation).toBe(VARIANT_ALLOWANCES_V3.runCap)
+    expect(3 * (VARIANT_ALLOWANCES_V3.prefix + 3 * VARIANT_ALLOWANCES_V3.continuation)).toBe(5_760_000)
+    expect(variantAllowancesFor({ version: 3 })).toBe(VARIANT_ALLOWANCES_V3)
+    for (const version of [1, 2, 4]) expect(variantAllowancesFor({ version })).toBe(VARIANT_ALLOWANCES)
+  })
+
+  test("a v3 config seals v3's allowances, its run cap as tokenCap and the 2,100 s deadline; v1 and v2 seal what they always have", () => {
+    const v3 = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster(), { version: 3 })
+    expect(v3).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 720_000, turnTimeoutMs: 2_100_000 })
+    for (const version of [1, 2]) {
+      const earlier = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster(), { version })
+      expect(earlier.allowances, String(version)).toEqual(VARIANT_ALLOWANCES)
+      expect(earlier.tokenCap, String(version)).toBe(PAIRED_ALLOWANCES.runCap)
+      expect("turnTimeoutMs" in earlier, String(version)).toBe(false)
+    }
+  })
+
+  test("a schedule sealed under v3 reads and verifies; one whose allowances, run cap or deadline belong to another version is refused", async () => {
+    const root = await tempDir()
+    const input = await inputFor(root, { protocolFile: await frozenProtocol(VARIANT_PROTOCOL_ID, 3) })
+    const created = await createVariantSchedule(input)
+    if (!created.ok) throw new Error(created.reason)
+    expect(created.schedule.config).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 720_000, turnTimeoutMs: 2_100_000 })
+    expect((await readVariantSchedule(root)).ok).toBe(true)
+    expect((await verifyVariantSchedule(root, input)).ok).toBe(true)
+    const edits: [(schedule: VariantSchedule) => void, string][] = [
+      [(schedule) => void (schedule.config.allowances = { ...VARIANT_ALLOWANCES }), "not the ones its protocol version sets"],
+      [(schedule) => void delete schedule.config.turnTimeoutMs, "seals the turn deadline undefined"],
+      [(schedule) => void (schedule.config.tokenCap = PAIRED_ALLOWANCES.runCap), "not version 3's 720000"],
+    ]
+    for (const [edit, reason] of edits) {
+      const copy = await tempDir()
+      await writeFile(join(copy, SCHEDULE_FILE), JSON.stringify(created.schedule))
+      await rehashed(copy, (schedule) => {
+        edit(schedule)
+        schedule.configDigest = configDigestOf(schedule.config)
+      })
+      const read = await readVariantSchedule(copy)
+      expect(read.ok, reason).toBe(false)
+      if (!read.ok) expect(read.reason, reason).toContain(reason)
+    }
+  })
+
+  test("a v2 schedule carrying v3's allowances or a deadline is refused", async () => {
+    const root = await tempDir()
+    const created = await createVariantSchedule(await inputFor(root, { protocolFile: await frozenProtocol(VARIANT_PROTOCOL_ID, 2) }))
+    if (!created.ok) throw new Error(created.reason)
+    for (const [edit, reason] of [
+      [(schedule: VariantSchedule) => void (schedule.config.allowances = { ...VARIANT_ALLOWANCES_V3 }), "not the ones its protocol version sets"],
+      [(schedule: VariantSchedule) => void (schedule.config.turnTimeoutMs = 2_100_000), "seals the turn deadline 2100000"],
+    ] as const) {
+      const copy = await tempDir()
+      await writeFile(join(copy, SCHEDULE_FILE), JSON.stringify(created.schedule))
+      await rehashed(copy, (schedule) => {
+        edit(schedule)
+        schedule.configDigest = configDigestOf(schedule.config)
+      })
+      const read = await readVariantSchedule(copy)
+      expect(read.ok, reason).toBe(false)
+      if (!read.ok) expect(read.reason, reason).toContain(reason)
+    }
   })
 })

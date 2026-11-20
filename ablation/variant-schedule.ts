@@ -47,7 +47,7 @@ import { join, resolve } from "node:path"
 import type { Roster } from "../core/domain/roster.ts"
 import type { ChangeSet } from "../core/ports/repo.ts"
 import type { LabelledChangeSeal } from "../fixtures/seeded-defects/seal.ts"
-import { VARIANT_ALLOWANCES } from "./governor.ts"
+import { variantAllowancesFor } from "./governor.ts"
 import { acquireLock } from "./journal.ts"
 import type { CodeRevision, Maybe } from "./manifest.ts"
 import {
@@ -63,7 +63,7 @@ import {
   sha256,
   type PairedConfig,
 } from "./schedule.ts"
-import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, VARIANT_PROTOCOL_ID, variantArmOptions, type VariantArm } from "./variants.ts"
+import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, VARIANT_PROTOCOL_ID, variantArmOptions, variantProtocolRules, type VariantArm } from "./variants.ts"
 
 /** The debate-variants schedule document's version. The routing schedule's is 1. */
 export const VARIANT_SCHEDULE_VERSION = 2
@@ -161,16 +161,23 @@ export function plannedVariantSlots(order: readonly (readonly VariantArm[])[]): 
 
 /**
  * The settings every debate-variants run receives: the routing design's
- * non-intervention settings, with the design, each arm's options and this
- * design's allowances in place of the routing ones. Only a config
+ * non-intervention settings, with the design, each arm's options and the
+ * allowances the protocol version sets (`variantAllowancesFor`) in place of the
+ * routing ones. Under version 3 the run cap the allowances set is also each
+ * run's `tokenCap`, and the turn deadline its D9 seals (`turnTimeoutMs`) is
+ * recorded; earlier versions seal exactly what they always have. Only a config
  * `variantConfigProblem` accepts is sealed.
  */
-export function variantRunConfig(config: PairedConfig, change: ChangeSet, roster: Roster): Record<string, unknown> {
+export function variantRunConfig(config: PairedConfig, change: ChangeSet, roster: Roster, protocol: { version: number }): Record<string, unknown> {
+  const allowances = variantAllowancesFor(protocol)
+  const rules = variantProtocolRules(protocol)
   return {
     ...pairedRunConfig(config, change, roster),
     design: VARIANT_DESIGN,
     arms: variantArmOptions(),
-    allowances: { ...VARIANT_ALLOWANCES },
+    allowances: { ...allowances },
+    ...(protocol.version === 3 ? { tokenCap: allowances.runCap } : {}),
+    ...(rules.turnTimeoutMs === undefined ? {} : { turnTimeoutMs: rules.turnTimeoutMs }),
   }
 }
 
@@ -282,7 +289,7 @@ async function publishVariantSchedule(input: CreateVariantScheduleInput, root: s
     return { ok: false, reason: `the draw returned ${JSON.stringify(draw)}, which is not an integer from 0 to ${VARIANT_DRAWS - 1}` }
   }
   const order = variantOrderFor(draw)
-  const config = variantRunConfig(input.config, input.change, input.roster)
+  const config = variantRunConfig(input.config, input.change, input.roster, protocol)
   const unsealed: Omit<VariantSchedule, "scheduleHash"> = {
     scheduleVersion: VARIANT_SCHEDULE_VERSION,
     design: VARIANT_DESIGN,
@@ -382,8 +389,16 @@ function selfProblem(raw: unknown): string | null {
   if (canonicalJson(config.arms) !== canonicalJson(VARIANT_ARM_OPTIONS)) {
     return `seals arm options ${canonicalJson(config.arms)}, not this design's ${canonicalJson(VARIANT_ARM_OPTIONS)}`
   }
-  if (canonicalJson(config.allowances) !== canonicalJson(VARIANT_ALLOWANCES)) {
-    return `seals allowances ${canonicalJson(config.allowances)}, not this design's ${canonicalJson(VARIANT_ALLOWANCES)}`
+  const allowances = variantAllowancesFor({ version: protocol.version as number })
+  if (canonicalJson(config.allowances) !== canonicalJson(allowances)) {
+    return `seals allowances ${canonicalJson(config.allowances)}, not the ones its protocol version sets, ${canonicalJson(allowances)}`
+  }
+  const turnTimeoutMs = variantProtocolRules({ version: protocol.version as number }).turnTimeoutMs
+  if (config.turnTimeoutMs !== turnTimeoutMs) {
+    return `seals the turn deadline ${JSON.stringify(config.turnTimeoutMs)}, not the one its protocol version sets, ${JSON.stringify(turnTimeoutMs)}`
+  }
+  if (protocol.version === 3 && config.tokenCap !== allowances.runCap) {
+    return `seals the run cap ${JSON.stringify(config.tokenCap)} as tokenCap, not version 3's ${allowances.runCap}`
   }
   if (config.accounting !== undefined || config.attemptAllowances !== undefined || config.route !== undefined) {
     return "seals attempt accounting or a route, which this design does not run with"
@@ -428,7 +443,7 @@ export async function verifyVariantSchedule(bundleRoot: string, binding: Variant
   if (canonicalJson(schedule.fixture) !== canonicalJson(binding.fixture)) return refuse("is bound to a different fixture seal")
   if (canonicalJson(schedule.codeRevision) !== canonicalJson(binding.codeRevision)) return refuse("is bound to a different code revision")
   if (canonicalJson(schedule.roster) !== canonicalJson(binding.roster)) return refuse("is bound to a different roster or models")
-  const config = variantRunConfig(binding.config, binding.change, binding.roster)
+  const config = variantRunConfig(binding.config, binding.change, binding.roster, protocol)
   if (schedule.configDigest !== configDigestOf(config) || canonicalJson(schedule.config) !== canonicalJson(config)) {
     return refuse("is bound to a different change or configuration")
   }

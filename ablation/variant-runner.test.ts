@@ -496,3 +496,33 @@ describe("runVariantBlocks — rate limits follow the sealed protocol (protocol 
     expect(lines.find((line) => line.type === "settled" && line.settlement.kind === "unknown")?.settlement.why).toBe(RATE_LIMITED_UNKNOWN)
   })
 })
+
+describe("protocol v3 (draft): the sealed v3 allowances govern the run", () => {
+  /** Every continuation turn bills 100,000 tokens, so one continuation passes v2's 195,000 well before v3's 600,000. */
+  const heavy = (input: RunVariantBlocksInput): RunVariantBlocksInput => ({
+    ...input,
+    backendFor: (context, reporter) => {
+      const inner = input.backendFor!(context, reporter)
+      return {
+        ...inner,
+        async runTurn<T>(slot: string, instructions: string, prompt: string, schema: ZodType<T>): Promise<Envelope<T>> {
+          const envelope = await inner.runTurn(slot, instructions, prompt, schema)
+          return context.phase === "prefix" || !envelope.ok ? envelope : { ...envelope, tokens: { ...emptyTokenUsage(), input: 100_000 } }
+        },
+      }
+    },
+  })
+
+  test("a continuation spending past 195,000 completes under v3 and is failed by its allowance under v2", async () => {
+    const v3 = await sealed({ version: 3 })
+    expect(v3.schedule.config).toMatchObject({ allowances: { continuation: 600_000, runCap: 720_000 }, tokenCap: 720_000, turnTimeoutMs: 2_100_000 })
+    const under3 = await runVariantBlocks(heavy(v3.input))
+    if (!under3.ok) throw new Error(under3.reason)
+    expect(under3.complete).toBe(true)
+    const v2 = await sealed({ version: 2 })
+    const under2 = await runVariantBlocks(heavy(v2.input))
+    if (!under2.ok) throw new Error(under2.reason)
+    expect(under2.complete).toBe(false)
+    expect(under2.slots.some((slot) => slot.status === "failed")).toBe(true)
+  })
+})
