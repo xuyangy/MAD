@@ -961,10 +961,11 @@ whose upstreams are local stubs with dummy keys, and reports per provider whethe
 provider with its own key and model and was settled with the figure that provider served; it bills nothing. Without
 `--provider-id` the flags describe the one provider
 whose id is the pin's, as above, and the relay and host are started exactly as for one provider.
-**The several-provider path is verified on fakes only:** gates 1 and 2 were closed on evidence from a
-one-upstream relay on the real host, and nothing in the gate table changes with this. Whether a zero-bill
-accounting probe through two upstreams is needed before a live run with several providers is the human's
-decision.
+**The several-provider path is verified on fakes and by that probe, not on real providers:** its run on the
+measured host on 2026-11-20 (`ablation/evidence/provider-routing-2026-11-20.json`) holds both verdicts in all eight
+scenarios (success, 429 then success, 400 and a host-tool step, once per provider): no request reached the other
+provider's stub, and every figure recorded is the one its own provider served. Gates 1 and 2 were closed on evidence
+from a one-upstream relay on the real host, and nothing in the gate table changes with this.
 
 Once gate 9 is closed, it authorizes one named run, `API_KEY_EVALUATION_RUN` (run 1) in `ablation/paired-gates.ts`. Stage 1's
 "authorized evaluation run" check holds it to the shared run-identity rules (`ablation/launch-contract.ts`)

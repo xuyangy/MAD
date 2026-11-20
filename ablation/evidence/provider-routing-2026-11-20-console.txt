@@ -1,0 +1,28 @@
+$ bun run scripts/provider-routing-probe.ts --out "<out>"
+MAD provider-routing probe
+router stub http://127.0.0.1:61669/v1; gemini-api stub http://127.0.0.1:61670/v1; refusing proxy http://127.0.0.1:61671; out <out>
+  running: router: success
+  running: router: 429 then success
+  running: router: 400
+  running: router: host-tool step
+  running: gemini-api: success
+  running: gemini-api: 429 then success
+  running: gemini-api: 400
+  running: gemini-api: host-tool step
+
+  scenario                          accounting  routing  requests  served -> recorded
+  router: success                   HOLDS       HOLDS    1         1001/11 -> 1001/11
+  router: 429 then success          HOLDS       HOLDS    1         0/0 -> 0/0
+  router: 400                       HOLDS       HOLDS    1         0/0 -> 0/0
+  router: host-tool step            HOLDS       HOLDS    2         2003/23 -> 2003/23
+  gemini-api: success               HOLDS       HOLDS    1         5001/11 -> 5001/11
+  gemini-api: 429 then success      HOLDS       HOLDS    1         0/0 -> 0/0
+  gemini-api: 400                   HOLDS       HOLDS    1         0/0 -> 0/0
+  gemini-api: host-tool step        HOLDS       HOLDS    2         10003/23 -> 10003/23
+
+Proxy attempts refused: 12.
+Direct egress was not shown to be blocked; only proxy-honouring attempts are listed.
+No paid token was spent: the host's two providers were relay routes whose upstreams were local stubs with dummy keys.
+Evidence: <out>/provider-routing.json
+Every scenario's accounting and routing HOLD.
+exit=0

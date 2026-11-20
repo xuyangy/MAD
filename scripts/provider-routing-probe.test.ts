@@ -13,6 +13,7 @@ import type { ZodType } from "zod"
 
 import type { StubRequest } from "../ablation/accounting-stub.ts"
 import { MEASURED_HOST, type StopOutcome } from "../ablation/managed-host.ts"
+import { existsSync } from "node:fs"
 import type { RequestMeterPort } from "../adapters/opencode/model-backend.ts"
 import type { AdmittedTurn } from "../core/ports/admission.ts"
 import type { Envelope, ModelBackend } from "../core/ports/model-backend.ts"
@@ -176,6 +177,33 @@ describe("the probe body, against a stand-in host", () => {
       }
     }
     for (const provider of PROBE_PROVIDERS) expect(result.text).not.toContain(provider.key)
+  })
+})
+
+describe("the committed evidence (ablation/evidence/provider-routing-2026-11-20.json)", () => {
+  const file = new URL("../ablation/evidence/provider-routing-2026-11-20.json", import.meta.url)
+
+  test("it was taken on the measured build, with the shipped providers and scenarios, and every verdict HOLDS", async () => {
+    const text = await Bun.file(file).text()
+    const evidence = JSON.parse(text) as RoutingEvidence
+    expect(evidence.kind).toBe(ROUTING_EVIDENCE_KIND)
+    expect(evidence.host).toMatchObject({ version: MEASURED_HOST.version, sha256: MEASURED_HOST.sha256, matchesMeasuredHost: true })
+    expect(evidence.providers).toEqual(PROBE_PROVIDERS.map(({ id, keyEnv, model, usageBase }) => ({ id, keyEnv, model, usageBase })))
+    expect(evidence.holds).toBe(true)
+    expect(evidence.scenarios.map((record) => [record.provider, record.accounting.name, record.accounting.complete, record.accounting.verdict, record.routing.verdict])).toEqual(
+      routingScenarios().map(({ provider, scenario }) => [provider.id, scenario.name, true, "HOLDS", "HOLDS"]),
+    )
+    for (const record of evidence.scenarios) {
+      expect(record.accounting.relayProviders?.every((routed) => routed === record.provider), record.accounting.name).toBe(true)
+      expect(record.routing.otherRequests.every((other) => other.model === 0), record.accounting.name).toBe(true)
+      expect(record.accounting.totals.recordedInput, record.accounting.name).toBe(record.accounting.totals.servedInput)
+      expect(record.accounting.totals.recordedOutput, record.accounting.name).toBe(record.accounting.totals.servedOutput)
+    }
+    // No key, dummy or real, and no machine path beyond the binary's.
+    for (const provider of PROBE_PROVIDERS) expect(text).not.toContain(provider.key)
+    expect(text).not.toContain("/Users/")
+    expect(text).not.toContain("/private/")
+    expect(existsSync(new URL("../ablation/evidence/provider-routing-2026-11-20-console.txt", import.meta.url))).toBe(true)
   })
 })
 

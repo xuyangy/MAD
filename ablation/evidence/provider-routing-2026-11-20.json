@@ -1,0 +1,1549 @@
+{
+  "kind": "MEASURED RUNTIME CASES — the zero-bill real-host provider-routing probe: a real `opencode serve` given two providers, each a block at its own relay route, whose upstreams are two local stubs",
+  "measuredAt": "2026-11-20T19:08:24.684Z",
+  "host": {
+    "binary": "/opt/homebrew/lib/node_modules/opencode-ai/bin/opencode.exe",
+    "sha256": "feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c",
+    "version": "1.19.5",
+    "measuredHost": {
+      "version": "1.19.5",
+      "sha256": "feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c"
+    },
+    "matchesMeasuredHost": true,
+    "environmentKeys": [
+      "HOME",
+      "HTTPS_PROXY",
+      "HTTP_PROXY",
+      "MAD_PROBE_GEMINI_KEY",
+      "MAD_PROBE_ROUTER_KEY",
+      "NO_PROXY",
+      "OPENCODE_CONFIG",
+      "OPENCODE_DISABLE_MODELS_FETCH",
+      "OPENCODE_DISABLE_PROJECT_CONFIG",
+      "PATH",
+      "XDG_CACHE_HOME",
+      "XDG_CONFIG_HOME",
+      "XDG_DATA_HOME",
+      "XDG_STATE_HOME",
+      "http_proxy",
+      "https_proxy",
+      "no_proxy"
+    ],
+    "generatedConfig": {
+      "$schema": "https://opencode.ai/config.json",
+      "autoupdate": false,
+      "share": "disabled",
+      "plugin": [],
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": "deny",
+        "bash": "deny",
+        "task": "deny",
+        "external_directory": "deny",
+        "todowrite": "deny",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "lsp": "deny",
+        "doom_loop": "deny",
+        "skill": "deny"
+      },
+      "enabled_providers": [
+        "router",
+        "gemini-api"
+      ],
+      "model": "router/nvidia/m1:free",
+      "small_model": "router/nvidia/m1:free",
+      "provider": {
+        "router": {
+          "npm": "@ai-sdk/openai-compatible",
+          "name": "router",
+          "options": {
+            "baseURL": "http://127.0.0.1:61672/relay/p/router",
+            "apiKey": "{env:MAD_PROBE_ROUTER_KEY}"
+          },
+          "models": {
+            "nvidia/m1:free": {
+              "name": "nvidia/m1:free"
+            }
+          }
+        },
+        "gemini-api": {
+          "npm": "@ai-sdk/openai-compatible",
+          "name": "gemini-api",
+          "options": {
+            "baseURL": "http://127.0.0.1:61672/relay/p/gemini-api",
+            "apiKey": "{env:MAD_PROBE_GEMINI_KEY}"
+          },
+          "models": {
+            "g1": {
+              "name": "g1"
+            }
+          }
+        }
+      }
+    },
+    "reportedConfig": {
+      "$schema": "https://opencode.ai/config.json",
+      "command": {},
+      "plugin": [],
+      "share": "disabled",
+      "autoupdate": false,
+      "enabled_providers": [
+        "router",
+        "gemini-api"
+      ],
+      "model": "router/nvidia/m1:free",
+      "small_model": "router/nvidia/m1:free",
+      "username": "unknown",
+      "mode": {},
+      "agent": {},
+      "provider": {
+        "router": {
+          "name": "router",
+          "npm": "@ai-sdk/openai-compatible",
+          "options": {
+            "apiKey": "[REDACTED]",
+            "baseURL": "http://127.0.0.1:61672/relay/p/router"
+          },
+          "models": {
+            "nvidia/m1:free": {
+              "name": "nvidia/m1:free"
+            }
+          }
+        },
+        "gemini-api": {
+          "name": "gemini-api",
+          "npm": "@ai-sdk/openai-compatible",
+          "options": {
+            "apiKey": "[REDACTED]",
+            "baseURL": "http://127.0.0.1:61672/relay/p/gemini-api"
+          },
+          "models": {
+            "g1": {
+              "name": "g1"
+            }
+          }
+        }
+      },
+      "permission": {
+        "read": "allow",
+        "edit": "deny",
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "bash": "deny",
+        "task": "deny",
+        "external_directory": "deny",
+        "todowrite": "deny",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "lsp": "deny",
+        "doom_loop": "deny",
+        "skill": "deny"
+      }
+    },
+    "pluginInstall": {
+      "installed": false,
+      "why": "no `@opencode-ai/plugin` is installed in the host's config directory"
+    }
+  },
+  "providers": [
+    {
+      "id": "router",
+      "keyEnv": "MAD_PROBE_ROUTER_KEY",
+      "model": "nvidia/m1:free",
+      "usageBase": 1000
+    },
+    {
+      "id": "gemini-api",
+      "keyEnv": "MAD_PROBE_GEMINI_KEY",
+      "model": "g1",
+      "usageBase": 5000
+    }
+  ],
+  "scope": "Two providers on one measured host, each a block at its own relay route (`/relay/p/<id>`), whose upstreams are two local stubs on 127.0.0.1 with fixed dummy keys; one discovery slot per scenario; the relay without protocol v2's rate-limit re-sends. No real provider was reached and no paid token was spent. Direct egress was not shown to be blocked; only proxy-honouring attempts are listed.",
+  "scenarios": [
+    {
+      "provider": "router",
+      "accounting": {
+        "name": "router: success",
+        "what": "the stub answers every request with a StructuredOutput call",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a408c3ffe2qVYxDsPCR8Yg0",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-router-success"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-router-success"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "usage",
+                    "tokens": {
+                      "input": 1001,
+                      "output": 11,
+                      "reasoning": 0,
+                      "cacheRead": 0,
+                      "cacheWrite": 0
+                    }
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201693554,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "ok",
+                  "requestedModel": "nvidia/m1:free",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a408c3ffe2qVYxDsPCR8Yg0",
+                  "placeholderKey": false,
+                  "ownKey": true,
+                  "servedUsage": {
+                    "prompt_tokens": 1001,
+                    "completion_tokens": 11,
+                    "total_tokens": 1012
+                  }
+                },
+                "served": {
+                  "input": 1001,
+                  "output": 11
+                },
+                "recorded": {
+                  "kind": "usage",
+                  "tokens": {
+                    "input": 1001,
+                    "output": 11,
+                    "reasoning": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled with the usage the stub served"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "1 physical request(s), each admitted before it was forwarded and settled with its own figure"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (1) was admitted before it was forwarded and settled with its own figure",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 0,
+          "physicalRequests": 1,
+          "admittedSteps": 0,
+          "hostRetriesRefused": 0,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 1001,
+          "servedOutput": 11,
+          "recordedInput": 1001,
+          "recordedOutput": 11,
+          "unknownRequests": 0
+        },
+        "hostStop": "process 94764 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201693407,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "router"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `router` alone, with its own key and model",
+        "ownModelRequests": 1,
+        "otherRequests": [
+          {
+            "provider": "gemini-api",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    },
+    {
+      "provider": "router",
+      "accounting": {
+        "name": "router: 429 then success",
+        "what": "the first request gets HTTP 429, every later one a success",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [
+            "429"
+          ],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a40540ffefCsrnxlakxIxGR",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-router-429-then-success"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-router-429-then-success"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "unknown",
+                    "why": "the provider answered HTTP 429, which carries no usage figure"
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201694493,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "429",
+                  "requestedModel": "nvidia/m1:free",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a40540ffefCsrnxlakxIxGR",
+                  "placeholderKey": false,
+                  "ownKey": true
+                },
+                "served": null,
+                "recorded": {
+                  "kind": "unknown",
+                  "why": "the provider answered HTTP 429, which carries no usage figure"
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled unknown (the provider answered HTTP 429, which carries no usage figure); the stub served no usage"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [
+              "it follows a failed request of the same attempt, and MAD's retry policy is the only retry"
+            ],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "1 physical request(s), each admitted before it was forwarded and settled with its own figure; 1 host retry refused by the relay, none forwarded"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [
+          {
+            "cause": "halted",
+            "reason": "the experiment is HALTED: request `request-1` (block 1 prefix, discover/discovery-1 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure. Token exposure is unquantified and admission does not resume automatically (`evaluation-protocol.md:332-339`)."
+          }
+        ],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (1) was admitted before it was forwarded and settled with its own figure; 1 host retry was refused by the relay and never reached the stub",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 1,
+          "physicalRequests": 1,
+          "admittedSteps": 0,
+          "hostRetriesRefused": 1,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 0,
+          "servedOutput": 0,
+          "recordedInput": 0,
+          "recordedOutput": 0,
+          "unknownRequests": 1
+        },
+        "hostStop": "process 94955 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201694390,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          },
+          {
+            "at": 1795201694540,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "router",
+          "router"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `router` alone, with its own key and model",
+        "ownModelRequests": 1,
+        "otherRequests": [
+          {
+            "provider": "gemini-api",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    },
+    {
+      "provider": "router",
+      "accounting": {
+        "name": "router: 400",
+        "what": "the first request gets HTTP 400, every later one a success",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [
+            "400"
+          ],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a3f906ffeDmzr2os75ajlxg",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-router-400"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-router-400"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "unknown",
+                    "why": "the provider answered HTTP 400, which carries no usage figure"
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201697628,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "400",
+                  "requestedModel": "nvidia/m1:free",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3f906ffeDmzr2os75ajlxg",
+                  "placeholderKey": false,
+                  "ownKey": true
+                },
+                "served": null,
+                "recorded": {
+                  "kind": "unknown",
+                  "why": "the provider answered HTTP 400, which carries no usage figure"
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled unknown (the provider answered HTTP 400, which carries no usage figure); the stub served no usage"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "1 physical request(s), each admitted before it was forwarded and settled with its own figure"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [
+          {
+            "cause": "halted",
+            "reason": "the experiment is HALTED: request `request-1` (block 1 prefix, discover/discovery-1 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 400, which carries no usage figure. Token exposure is unquantified and admission does not resume automatically (`evaluation-protocol.md:332-339`)."
+          }
+        ],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (1) was admitted before it was forwarded and settled with its own figure",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 1,
+          "physicalRequests": 1,
+          "admittedSteps": 0,
+          "hostRetriesRefused": 0,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 0,
+          "servedOutput": 0,
+          "recordedInput": 0,
+          "recordedOutput": 0,
+          "unknownRequests": 1
+        },
+        "hostStop": "process 95545 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201697521,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "router"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `router` alone, with its own key and model",
+        "ownModelRequests": 1,
+        "otherRequests": [
+          {
+            "provider": "gemini-api",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    },
+    {
+      "provider": "router",
+      "accounting": {
+        "name": "router: host-tool step",
+        "what": "the first answer calls the host tool `glob`; every later one is a StructuredOutput call (host tools offered by default)",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [
+            "tool:glob"
+          ],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a3f56effeMuV70ssUr82cIH",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-router-host-tool-step"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-router-host-tool-step"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "usage",
+                    "tokens": {
+                      "input": 1001,
+                      "output": 11,
+                      "reasoning": 0,
+                      "cacheRead": 0,
+                      "cacheWrite": 0
+                    }
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201698560,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "tool:glob",
+                  "requestedModel": "nvidia/m1:free",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3f56effeMuV70ssUr82cIH",
+                  "placeholderKey": false,
+                  "ownKey": true,
+                  "servedUsage": {
+                    "prompt_tokens": 1001,
+                    "completion_tokens": 11,
+                    "total_tokens": 1012
+                  }
+                },
+                "served": {
+                  "input": 1001,
+                  "output": 11
+                },
+                "recorded": {
+                  "kind": "usage",
+                  "tokens": {
+                    "input": 1001,
+                    "output": 11,
+                    "reasoning": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled with the usage the stub served"
+              },
+              {
+                "step": 2,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-2",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "step": 2,
+                  "runId": "probe-router-host-tool-step"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-2",
+                  "settlement": {
+                    "kind": "usage",
+                    "tokens": {
+                      "input": 1002,
+                      "output": 12,
+                      "reasoning": 0,
+                      "cacheRead": 0,
+                      "cacheWrite": 0
+                    }
+                  }
+                },
+                "stub": {
+                  "index": 2,
+                  "modelIndex": 2,
+                  "at": 1795201698625,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "ok",
+                  "requestedModel": "nvidia/m1:free",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3f56effeMuV70ssUr82cIH",
+                  "placeholderKey": false,
+                  "ownKey": true,
+                  "servedUsage": {
+                    "prompt_tokens": 1002,
+                    "completion_tokens": 12,
+                    "total_tokens": 1014
+                  }
+                },
+                "served": {
+                  "input": 1002,
+                  "output": 12
+                },
+                "recorded": {
+                  "kind": "usage",
+                  "tokens": {
+                    "input": 1002,
+                    "output": 12,
+                    "reasoning": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled with the usage the stub served"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "2 physical request(s), each admitted before it was forwarded and settled with its own figure"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (2) was admitted before it was forwarded and settled with its own figure",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 0,
+          "physicalRequests": 2,
+          "admittedSteps": 1,
+          "hostRetriesRefused": 0,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 2003,
+          "servedOutput": 23,
+          "recordedInput": 2003,
+          "recordedOutput": 23,
+          "unknownRequests": 0
+        },
+        "hostStop": "process 95626 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201698363,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          },
+          {
+            "at": 1795201698610,
+            "line": "CONNECT github.com:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "router",
+          "router"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `router` alone, with its own key and model",
+        "ownModelRequests": 2,
+        "otherRequests": [
+          {
+            "provider": "gemini-api",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    },
+    {
+      "provider": "gemini-api",
+      "accounting": {
+        "name": "gemini-api: success",
+        "what": "the stub answers every request with a StructuredOutput call",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a3f1afffev5jCnVuat2ai5z",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-gemini-api-success"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-gemini-api-success"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "usage",
+                    "tokens": {
+                      "input": 5001,
+                      "output": 11,
+                      "reasoning": 0,
+                      "cacheRead": 0,
+                      "cacheWrite": 0
+                    }
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201699500,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "ok",
+                  "requestedModel": "g1",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3f1afffev5jCnVuat2ai5z",
+                  "placeholderKey": false,
+                  "ownKey": true,
+                  "servedUsage": {
+                    "prompt_tokens": 5001,
+                    "completion_tokens": 11,
+                    "total_tokens": 5012
+                  }
+                },
+                "served": {
+                  "input": 5001,
+                  "output": 11
+                },
+                "recorded": {
+                  "kind": "usage",
+                  "tokens": {
+                    "input": 5001,
+                    "output": 11,
+                    "reasoning": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled with the usage the stub served"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "1 physical request(s), each admitted before it was forwarded and settled with its own figure"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (1) was admitted before it was forwarded and settled with its own figure",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 0,
+          "physicalRequests": 1,
+          "admittedSteps": 0,
+          "hostRetriesRefused": 0,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 5001,
+          "servedOutput": 11,
+          "recordedInput": 5001,
+          "recordedOutput": 11,
+          "unknownRequests": 0
+        },
+        "hostStop": "process 95771 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201699401,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "gemini-api"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `gemini-api` alone, with its own key and model",
+        "ownModelRequests": 1,
+        "otherRequests": [
+          {
+            "provider": "router",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    },
+    {
+      "provider": "gemini-api",
+      "accounting": {
+        "name": "gemini-api: 429 then success",
+        "what": "the first request gets HTTP 429, every later one a success",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [
+            "429"
+          ],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a3ee19ffee77HHWTxpMDcfv",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-gemini-api-429-then-success"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-gemini-api-429-then-success"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "unknown",
+                    "why": "the provider answered HTTP 429, which carries no usage figure"
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201700415,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "429",
+                  "requestedModel": "g1",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3ee19ffee77HHWTxpMDcfv",
+                  "placeholderKey": false,
+                  "ownKey": true
+                },
+                "served": null,
+                "recorded": {
+                  "kind": "unknown",
+                  "why": "the provider answered HTTP 429, which carries no usage figure"
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled unknown (the provider answered HTTP 429, which carries no usage figure); the stub served no usage"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [
+              "it follows a failed request of the same attempt, and MAD's retry policy is the only retry"
+            ],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "1 physical request(s), each admitted before it was forwarded and settled with its own figure; 1 host retry refused by the relay, none forwarded"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [
+          {
+            "cause": "halted",
+            "reason": "the experiment is HALTED: request `request-1` (block 1 prefix, discover/discovery-1 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure. Token exposure is unquantified and admission does not resume automatically (`evaluation-protocol.md:332-339`)."
+          }
+        ],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (1) was admitted before it was forwarded and settled with its own figure; 1 host retry was refused by the relay and never reached the stub",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 1,
+          "physicalRequests": 1,
+          "admittedSteps": 0,
+          "hostRetriesRefused": 1,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 0,
+          "servedOutput": 0,
+          "recordedInput": 0,
+          "recordedOutput": 0,
+          "unknownRequests": 1
+        },
+        "hostStop": "process 95848 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201700318,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          },
+          {
+            "at": 1795201700459,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "gemini-api",
+          "gemini-api"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `gemini-api` alone, with its own key and model",
+        "ownModelRequests": 1,
+        "otherRequests": [
+          {
+            "provider": "router",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    },
+    {
+      "provider": "gemini-api",
+      "accounting": {
+        "name": "gemini-api: 400",
+        "what": "the first request gets HTTP 400, every later one a success",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [
+            "400"
+          ],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a3e148ffeJaRhvvnuHrJTZP",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-gemini-api-400"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-gemini-api-400"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "unknown",
+                    "why": "the provider answered HTTP 400, which carries no usage figure"
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201703702,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "400",
+                  "requestedModel": "g1",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3e148ffeJaRhvvnuHrJTZP",
+                  "placeholderKey": false,
+                  "ownKey": true
+                },
+                "served": null,
+                "recorded": {
+                  "kind": "unknown",
+                  "why": "the provider answered HTTP 400, which carries no usage figure"
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled unknown (the provider answered HTTP 400, which carries no usage figure); the stub served no usage"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "1 physical request(s), each admitted before it was forwarded and settled with its own figure"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [
+          {
+            "cause": "halted",
+            "reason": "the experiment is HALTED: request `request-1` (block 1 prefix, discover/discovery-1 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 400, which carries no usage figure. Token exposure is unquantified and admission does not resume automatically (`evaluation-protocol.md:332-339`)."
+          }
+        ],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (1) was admitted before it was forwarded and settled with its own figure",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 1,
+          "physicalRequests": 1,
+          "admittedSteps": 0,
+          "hostRetriesRefused": 0,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 0,
+          "servedOutput": 0,
+          "recordedInput": 0,
+          "recordedOutput": 0,
+          "unknownRequests": 1
+        },
+        "hostStop": "process 96182 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201703598,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "gemini-api"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `gemini-api` alone, with its own key and model",
+        "ownModelRequests": 1,
+        "otherRequests": [
+          {
+            "provider": "router",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    },
+    {
+      "provider": "gemini-api",
+      "accounting": {
+        "name": "gemini-api: host-tool step",
+        "what": "the first answer calls the host tool `glob`; every later one is a StructuredOutput call (host tools offered by default)",
+        "tools": "the adapter's default (no `tools` option: host tools offered)",
+        "stubScript": {
+          "queue": [
+            "tool:glob"
+          ],
+          "otherwise": "ok"
+        },
+        "turnTimeoutMs": 150000,
+        "attempts": [
+          {
+            "attempt": 1,
+            "session": "ses_e05a3ddb9ffegm8ZWJn371nWmZ",
+            "issued": {
+              "type": "issued",
+              "physicalId": "request-1",
+              "category": "blocks",
+              "block": 1,
+              "phase": "prefix",
+              "stage": "discover",
+              "slot": "discovery-1",
+              "attempt": 1,
+              "runId": "probe-gemini-api-host-tool-step"
+            },
+            "physical": [
+              {
+                "step": 1,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-1",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "runId": "probe-gemini-api-host-tool-step"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-1",
+                  "settlement": {
+                    "kind": "usage",
+                    "tokens": {
+                      "input": 5001,
+                      "output": 11,
+                      "reasoning": 0,
+                      "cacheRead": 0,
+                      "cacheWrite": 0
+                    }
+                  }
+                },
+                "stub": {
+                  "index": 1,
+                  "modelIndex": 1,
+                  "at": 1795201704608,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "tool:glob",
+                  "requestedModel": "g1",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3ddb9ffegm8ZWJn371nWmZ",
+                  "placeholderKey": false,
+                  "ownKey": true,
+                  "servedUsage": {
+                    "prompt_tokens": 5001,
+                    "completion_tokens": 11,
+                    "total_tokens": 5012
+                  }
+                },
+                "served": {
+                  "input": 5001,
+                  "output": 11
+                },
+                "recorded": {
+                  "kind": "usage",
+                  "tokens": {
+                    "input": 5001,
+                    "output": 11,
+                    "reasoning": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled with the usage the stub served"
+              },
+              {
+                "step": 2,
+                "issued": {
+                  "type": "issued",
+                  "physicalId": "request-2",
+                  "category": "blocks",
+                  "block": 1,
+                  "phase": "prefix",
+                  "stage": "discover",
+                  "slot": "discovery-1",
+                  "attempt": 1,
+                  "step": 2,
+                  "runId": "probe-gemini-api-host-tool-step"
+                },
+                "settled": {
+                  "type": "settled",
+                  "physicalId": "request-2",
+                  "settlement": {
+                    "kind": "usage",
+                    "tokens": {
+                      "input": 5002,
+                      "output": 12,
+                      "reasoning": 0,
+                      "cacheRead": 0,
+                      "cacheWrite": 0
+                    }
+                  }
+                },
+                "stub": {
+                  "index": 2,
+                  "modelIndex": 2,
+                  "at": 1795201704663,
+                  "method": "POST",
+                  "path": "/v1/chat/completions",
+                  "model": true,
+                  "behaviour": "ok",
+                  "requestedModel": "g1",
+                  "stream": true,
+                  "toolsOffered": [
+                    "glob",
+                    "grep",
+                    "read",
+                    "StructuredOutput"
+                  ],
+                  "toolChoice": "required",
+                  "session": "ses_e05a3ddb9ffegm8ZWJn371nWmZ",
+                  "placeholderKey": false,
+                  "ownKey": true,
+                  "servedUsage": {
+                    "prompt_tokens": 5002,
+                    "completion_tokens": 12,
+                    "total_tokens": 5014
+                  }
+                },
+                "served": {
+                  "input": 5002,
+                  "output": 12
+                },
+                "recorded": {
+                  "kind": "usage",
+                  "tokens": {
+                    "input": 5002,
+                    "output": 12,
+                    "reasoning": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                },
+                "verdict": "HOLDS",
+                "why": "admitted before it was forwarded, reached the stub once, settled with the usage the stub served"
+              }
+            ],
+            "admittedNotForwarded": [],
+            "relayRefusals": [],
+            "incomplete": null,
+            "verdict": "HOLDS",
+            "why": "2 physical request(s), each admitted before it was forwarded and settled with its own figure"
+          }
+        ],
+        "unattributedRequests": [],
+        "unattributedRefusals": [],
+        "refusedAdmissions": [],
+        "integrity": [],
+        "verdict": "HOLDS",
+        "complete": true,
+        "why": "every physical request (2) was admitted before it was forwarded and settled with its own figure",
+        "totals": {
+          "admittedAttempts": 1,
+          "madRetries": 0,
+          "refusedAdmissions": 0,
+          "physicalRequests": 2,
+          "admittedSteps": 1,
+          "hostRetriesRefused": 0,
+          "otherRelayRefusals": 0,
+          "unattributedRequests": 0,
+          "servedInput": 10003,
+          "servedOutput": 23,
+          "recordedInput": 10003,
+          "recordedOutput": 23,
+          "unknownRequests": 0
+        },
+        "hostStop": "process 96334 exited (status 143) after SIGTERM",
+        "proxyAttempts": [
+          {
+            "at": 1795201704509,
+            "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+          },
+          {
+            "at": 1795201704649,
+            "line": "CONNECT github.com:443 HTTP/1.1"
+          }
+        ],
+        "relayProviders": [
+          "gemini-api",
+          "gemini-api"
+        ]
+      },
+      "routing": {
+        "verdict": "HOLDS",
+        "why": "every model request reached `gemini-api` alone, with its own key and model",
+        "ownModelRequests": 2,
+        "otherRequests": [
+          {
+            "provider": "router",
+            "model": 0,
+            "other": 0
+          }
+        ]
+      }
+    }
+  ],
+  "proxyAttempts": [
+    {
+      "at": 1795201693407,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201694390,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201694540,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201697521,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201698363,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201698610,
+      "line": "CONNECT github.com:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201699401,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201700318,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201700459,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201703598,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201704509,
+      "line": "CONNECT registry.npmjs.org:443 HTTP/1.1"
+    },
+    {
+      "at": 1795201704649,
+      "line": "CONNECT github.com:443 HTTP/1.1"
+    }
+  ],
+  "holds": true
+}
