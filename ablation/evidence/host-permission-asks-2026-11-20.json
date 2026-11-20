@@ -1,0 +1,166 @@
+{
+  "kind": "ZERO-BILL PERMISSION PROBE (story 2-8d)",
+  "measuredAt": "2026-11-20T10:27:26.791Z",
+  "host": {
+    "version": "1.19.5",
+    "sha256": "feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c",
+    "evidence": "ablation/evidence/host-accounting-2026-11-20-relay.json"
+  },
+  "holds": true,
+  "cases": [
+    {
+      "observation": {
+        "scenario": "read-external",
+        "allowlist": false,
+        "ok": true,
+        "elapsedMs": 536,
+        "modelRequests": 2,
+        "offered": [
+          "glob",
+          "grep",
+          "read",
+          "structuredoutput"
+        ],
+        "toolResults": [
+          {
+            "refused": true,
+            "externalText": false
+          }
+        ],
+        "firstCall": "read"
+      },
+      "verdict": {
+        "holds": true,
+        "checks": [
+          {
+            "check": "the turn ended ok within 20000 ms",
+            "holds": true
+          },
+          {
+            "check": "only glob, grep, read, structuredoutput were offered",
+            "holds": true
+          },
+          {
+            "check": "the model's read of /etc/hosts came back refused",
+            "holds": true
+          },
+          {
+            "check": "no text of /etc/hosts reached the model",
+            "holds": true
+          }
+        ]
+      }
+    },
+    {
+      "observation": {
+        "scenario": "read-external",
+        "allowlist": true,
+        "ok": true,
+        "elapsedMs": 484,
+        "modelRequests": 2,
+        "offered": [
+          "glob",
+          "grep",
+          "read",
+          "structuredoutput"
+        ],
+        "toolResults": [
+          {
+            "refused": true,
+            "externalText": false
+          }
+        ],
+        "firstCall": "read"
+      },
+      "verdict": {
+        "holds": true,
+        "checks": [
+          {
+            "check": "the turn ended ok within 20000 ms",
+            "holds": true
+          },
+          {
+            "check": "only glob, grep, read, structuredoutput were offered",
+            "holds": true
+          },
+          {
+            "check": "the model's read of /etc/hosts came back refused",
+            "holds": true
+          },
+          {
+            "check": "no text of /etc/hosts reached the model",
+            "holds": true
+          }
+        ]
+      }
+    },
+    {
+      "observation": {
+        "scenario": "question",
+        "allowlist": false,
+        "ok": true,
+        "elapsedMs": 377,
+        "modelRequests": 1,
+        "offered": [
+          "glob",
+          "grep",
+          "read",
+          "structuredoutput"
+        ],
+        "toolResults": [],
+        "firstCall": "structuredoutput"
+      },
+      "verdict": {
+        "holds": true,
+        "checks": [
+          {
+            "check": "the turn ended ok within 20000 ms",
+            "holds": true
+          },
+          {
+            "check": "only glob, grep, read, structuredoutput were offered",
+            "holds": true
+          },
+          {
+            "check": "the question tool was not offered, so the first call was the answer",
+            "holds": true
+          }
+        ]
+      }
+    },
+    {
+      "observation": {
+        "scenario": "question",
+        "allowlist": true,
+        "ok": true,
+        "elapsedMs": 394,
+        "modelRequests": 1,
+        "offered": [
+          "glob",
+          "grep",
+          "read",
+          "structuredoutput"
+        ],
+        "toolResults": [],
+        "firstCall": "structuredoutput"
+      },
+      "verdict": {
+        "holds": true,
+        "checks": [
+          {
+            "check": "the turn ended ok within 20000 ms",
+            "holds": true
+          },
+          {
+            "check": "only glob, grep, read, structuredoutput were offered",
+            "holds": true
+          },
+          {
+            "check": "the question tool was not offered, so the first call was the answer",
+            "holds": true
+          }
+        ]
+      }
+    }
+  ]
+}

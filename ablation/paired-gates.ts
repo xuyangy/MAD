@@ -566,11 +566,11 @@ export interface Gate11MeasuredPair {
  * and the exact `provider/model` pairs it measured. A pair is an exact string;
  * another model on a measured provider is not covered by it.
  *
- * The build is the one the evidence measured, opencode 1.18.32; the payload
- * pins are `OAUTH_PAYLOAD`'s (ablation/managed-host.ts), and tests hold them,
- * this value and the evidence file equal. `MEASURED_HOST` has since moved to
- * opencode 1.19.5, which gate 11 has not measured, so the pin check below
- * refuses it. The adversarial launcher compares, at stage 1
+ * The build and payload pins are the ones the evidence measured: opencode
+ * 1.18.32 and the tree digests of ablation/evidence/oauth-prepare-2026-09-25.json.
+ * `MEASURED_HOST` (opencode 1.19.5) and `OAUTH_PAYLOAD`'s tree digests have since
+ * been re-measured, which gate 11 has not been, so the pin check below refuses
+ * them. The adversarial launcher compares, at stage 1
  * (`gate11PinProblems`), `MEASURED_HOST` and the payload pins it resolved for
  * the run with this value; only its tests hand it another scope, to match their
  * stand-in payload pins. Covering another pair, build or payload takes new evidence and a
@@ -972,8 +972,9 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "deadline stop; that does not establish behaviour when that limit expires or whether the provider's work stops when " +
       "the wait ends. The " +
       "launcher changes of stories 2-7f3 and 2-7f4 came after the measurement and were not measured. Nothing here says what " +
-      "a real provider, account, cache or quota does. `MEASURED_HOST` is opencode 1.19.5, which this evidence did not " +
-      "measure, so the adversarial launcher refuses it on the scope's build pins",
+      "a real provider, account, cache or quota does. `MEASURED_HOST` is opencode 1.19.5 and `OAUTH_PAYLOAD` carries the " +
+      "tree digests of ablation/evidence/oauth-prepare-2026-11-20.json, which this evidence did not measure, so the " +
+      "adversarial launcher refuses them on the scope's build and tree-digest pins",
   },
   {
     number: 12,

@@ -153,7 +153,7 @@ export const OAUTH_PAYLOAD = {
     package: "@ex-machina/opencode-anthropic-auth@1.8.1",
     integrity: "sha512-p1kER9dYcDnDGWJCYdifVX/e42OPtDF+q/HGdMlCWYD1nYslP96I/Ywf/IP/iKuZvRs6kKJ3wrfi5Oph6HK/2Q==",
     lockSha256: "8a4718c3e8f67b23bef90833295fd68ecc953f8ead04278dd76b8a7f60c186c8",
-    treeDigest: "bdced1b7417dceae5b74e4c935b8794dc738c80416aa8ffc88cf70d16cf27f1a",
+    treeDigest: "4b43c22f8c95ae485f41e2928e0e8f2e9d60f448971a7d33403bbe8e1ad1a0ea",
   },
   // 1.18.5, not the host's version: opencode 1.18.32's config-directory installer was observed to compare dependency
   // names only, never versions, so a seeded 1.18.5 satisfied it and it fetched nothing (2-8c3-design.md,
@@ -163,10 +163,10 @@ export const OAUTH_PAYLOAD = {
     package: "@opencode-ai/plugin@1.18.5",
     integrity: "sha512-o1loQw5lh3zK7dgTN25Zh4tK+bW7BdszyDwdSumj0ahaR1lXWjYjVbAZuOQxeEQfkr266cqNi2x8UrrlkI0n7A==",
     lockSha256: "c94a4fa3aff0c9562c911d5a02476448904ed4b154f7248024575a3b7777c6c3",
-    treeDigest: "ed93593910767097b1e6ffd2e4ae6ce9958b7333e536d2f168f6ec9c553d7151",
+    treeDigest: "420d0f32a67bfe570c502ca50fe37fa3dc3f272cf11e62c9a58f6fd10969c05d",
   },
   catalogue: { file: "models.json", sha256: "ee798d480fee862e04e092674720a3ccea5291852ba49ed9f524b0c17e8fc6e3" },
-  evidence: "ablation/evidence/oauth-prepare-2026-09-25.json",
+  evidence: "ablation/evidence/oauth-prepare-2026-11-20.json",
 } as const
 
 /**

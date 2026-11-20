@@ -989,6 +989,14 @@ describe("gatePreflight for the adversarial phase", () => {
 // Story 2-7f5 — gate 11's evidence scope: the two measured pairs, and what holds it to the evidence
 // ---------------------------------------------------------------------------
 
+/** The payload pins gate 11's probe ran with: the shipped `OAUTH_PAYLOAD` carrying the scope's digests. */
+const SCOPED_PAYLOAD = {
+  ...OAUTH_PAYLOAD,
+  anthropicAuth: { ...OAUTH_PAYLOAD.anthropicAuth, treeDigest: GATE_11_EVIDENCE_SCOPE.payload.anthropicAuthTreeDigest },
+  configSeed: { ...OAUTH_PAYLOAD.configSeed, treeDigest: GATE_11_EVIDENCE_SCOPE.payload.configSeedTreeDigest },
+  catalogue: { ...OAUTH_PAYLOAD.catalogue, sha256: GATE_11_EVIDENCE_SCOPE.payload.catalogueSha256 },
+}
+
 describe("gate 11's evidence scope", () => {
   const allClosed = closedAll(PAIRED_GATES)
   const pinned = (pin: string) => ({ ...ADVERSARIAL_RUN, pins: [pin] })
@@ -1045,25 +1053,30 @@ describe("gate 11's evidence scope", () => {
     expect(problems[1]).toBe(scopeProblem("openai/gpt-6-sol"))
   })
 
-  test("the scope's payload pins are the ones the launcher's own checks refuse on, and its build is the one gate 11 measured", () => {
+  test("the scope's build and payload pins are the ones gate 11 measured, not the shipped re-pinned ones", () => {
     expect(GATE_11_EVIDENCE_SCOPE.host).toEqual({ version: "1.18.32", sha256: "5c944e90c2b3ac6bf6c9425b40b670b9950a0d4a3c0e6775470b93afc6c3dd6e" })
+    // The payload pins of ablation/evidence/oauth-prepare-2026-09-25.json, which gate 11's probe ran with; the catalogue is unchanged since.
     expect(GATE_11_EVIDENCE_SCOPE.payload).toEqual({
-      anthropicAuthTreeDigest: OAUTH_PAYLOAD.anthropicAuth.treeDigest,
-      configSeedTreeDigest: OAUTH_PAYLOAD.configSeed.treeDigest,
+      anthropicAuthTreeDigest: "bdced1b7417dceae5b74e4c935b8794dc738c80416aa8ffc88cf70d16cf27f1a",
+      configSeedTreeDigest: "ed93593910767097b1e6ffd2e4ae6ce9958b7333e536d2f168f6ec9c553d7151",
       catalogueSha256: OAUTH_PAYLOAD.catalogue.sha256,
     })
+    expect(OAUTH_PAYLOAD.anthropicAuth.treeDigest).not.toBe(GATE_11_EVIDENCE_SCOPE.payload.anthropicAuthTreeDigest)
+    expect(OAUTH_PAYLOAD.configSeed.treeDigest).not.toBe(GATE_11_EVIDENCE_SCOPE.payload.configSeedTreeDigest)
   })
 
-  test("the shipped measured host is outside gate 11's scope: the pin check refuses on its version and sha256 alone", () => {
-    // MEASURED_HOST was re-measured for gates 1 and 2; gate 11's evidence was not, so the adversarial launcher refuses this build.
+  test("the shipped measured host and payload pins are outside gate 11's scope: the pin check refuses on the build and both tree digests", () => {
+    // MEASURED_HOST and OAUTH_PAYLOAD were re-measured; gate 11's evidence was not, so the adversarial launcher refuses them.
     expect(gate11PinProblems(MEASURED_HOST, OAUTH_PAYLOAD)).toEqual([
       `${GATE_11_PIN_LABELS.hostVersion} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.host.version}", actual "${MEASURED_HOST.version}"`,
       `${GATE_11_PIN_LABELS.hostSha256} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.host.sha256}", actual "${MEASURED_HOST.sha256}"`,
+      `${GATE_11_PIN_LABELS.anthropicAuthTreeDigest} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.payload.anthropicAuthTreeDigest}", actual "${OAUTH_PAYLOAD.anthropicAuth.treeDigest}"`,
+      `${GATE_11_PIN_LABELS.configSeedTreeDigest} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.payload.configSeedTreeDigest}", actual "${OAUTH_PAYLOAD.configSeed.treeDigest}"`,
     ])
-    // The shipped payload pins are still the scope's: on the build the scope names, nothing refuses.
+    // On the build and payload pins the scope names, nothing refuses.
     const scoped = GATE_11_EVIDENCE_SCOPE.host
-    expect(gate11PinProblems(scoped, OAUTH_PAYLOAD)).toEqual([])
-    expect(gate11PinProblems(scoped, OAUTH_PAYLOAD, { version: scoped.version, sha256: scoped.sha256 })).toEqual([])
+    expect(gate11PinProblems(scoped, SCOPED_PAYLOAD)).toEqual([])
+    expect(gate11PinProblems(scoped, SCOPED_PAYLOAD, { version: scoped.version, sha256: scoped.sha256 })).toEqual([])
   })
 
   test("the pin check names each field that differs, with the expected and the actual value", () => {
@@ -1071,11 +1084,11 @@ describe("gate 11's evidence scope", () => {
     const otherVersion = `${scoped.version}-x`
     const other = "f".repeat(64)
     const rows = [
-      [{ ...scoped, version: otherVersion }, OAUTH_PAYLOAD, GATE_11_PIN_LABELS.hostVersion, scoped.version, otherVersion],
-      [{ ...scoped, sha256: other }, OAUTH_PAYLOAD, GATE_11_PIN_LABELS.hostSha256, scoped.sha256, other],
-      [scoped, { ...OAUTH_PAYLOAD, anthropicAuth: { ...OAUTH_PAYLOAD.anthropicAuth, treeDigest: other } }, GATE_11_PIN_LABELS.anthropicAuthTreeDigest, OAUTH_PAYLOAD.anthropicAuth.treeDigest, other],
-      [scoped, { ...OAUTH_PAYLOAD, configSeed: { ...OAUTH_PAYLOAD.configSeed, treeDigest: other } }, GATE_11_PIN_LABELS.configSeedTreeDigest, OAUTH_PAYLOAD.configSeed.treeDigest, other],
-      [scoped, { ...OAUTH_PAYLOAD, catalogue: { ...OAUTH_PAYLOAD.catalogue, sha256: other } }, GATE_11_PIN_LABELS.catalogueSha256, OAUTH_PAYLOAD.catalogue.sha256, other],
+      [{ ...scoped, version: otherVersion }, SCOPED_PAYLOAD, GATE_11_PIN_LABELS.hostVersion, scoped.version, otherVersion],
+      [{ ...scoped, sha256: other }, SCOPED_PAYLOAD, GATE_11_PIN_LABELS.hostSha256, scoped.sha256, other],
+      [scoped, { ...SCOPED_PAYLOAD, anthropicAuth: { ...SCOPED_PAYLOAD.anthropicAuth, treeDigest: other } }, GATE_11_PIN_LABELS.anthropicAuthTreeDigest, SCOPED_PAYLOAD.anthropicAuth.treeDigest, other],
+      [scoped, { ...SCOPED_PAYLOAD, configSeed: { ...SCOPED_PAYLOAD.configSeed, treeDigest: other } }, GATE_11_PIN_LABELS.configSeedTreeDigest, SCOPED_PAYLOAD.configSeed.treeDigest, other],
+      [scoped, { ...SCOPED_PAYLOAD, catalogue: { ...SCOPED_PAYLOAD.catalogue, sha256: other } }, GATE_11_PIN_LABELS.catalogueSha256, SCOPED_PAYLOAD.catalogue.sha256, other],
     ] as const
     for (const [host, pins, field, expected, actual] of rows) {
       expect(gate11PinProblems(host, pins), field).toEqual([`${field} differs from gate 11's evidence scope: expected "${expected}", actual "${actual}"`])
@@ -1085,7 +1098,7 @@ describe("gate 11's evidence scope", () => {
   test("a host pin changed in a commit without a gate-11 scope change still refuses: the scope, not the pin, is the authority", () => {
     // Committed drift: the checkout is clean, so only this comparison can see that `MEASURED_HOST` moved and the scope did not.
     const drifted = { version: `${MEASURED_HOST.version}-x`, sha256: "e".repeat(64) }
-    expect(gate11PinProblems(drifted, OAUTH_PAYLOAD)).toEqual([
+    expect(gate11PinProblems(drifted, SCOPED_PAYLOAD)).toEqual([
       `${GATE_11_PIN_LABELS.hostVersion} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.host.version}", actual "${drifted.version}"`,
       `${GATE_11_PIN_LABELS.hostSha256} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.host.sha256}", actual "${drifted.sha256}"`,
     ])
@@ -1094,14 +1107,14 @@ describe("gate 11's evidence scope", () => {
   test("a binary precheck expectation other than the measured host refuses, field by field", () => {
     const scoped = GATE_11_EVIDENCE_SCOPE.host
     const otherVersion = `${scoped.version}-x`
-    const problems = gate11PinProblems(scoped, OAUTH_PAYLOAD, { version: otherVersion, sha256: scoped.sha256 })
+    const problems = gate11PinProblems(scoped, SCOPED_PAYLOAD, { version: otherVersion, sha256: scoped.sha256 })
     expect(problems).toEqual([
       "the binary precheck's expected version differs from the production `MEASURED_HOST`'s, and the precheck expectation must equal it: " +
         `expected "${scoped.version}", actual "${otherVersion}"`,
     ])
   })
 
-  test("frozen protocol v3 B1 records the build gate 11 measured, the pinned payloads and one pin of the scope", async () => {
+  test("frozen protocol v3 B1 records the build and payload pins gate 11 measured, and one pin of the scope", async () => {
     const v3 = (await Bun.file(new URL("../_bmad-output/specs/spec-mad-orchestrator/evaluation-protocol-v3.md", import.meta.url)).text()).replace(/\s+/g, " ")
     const start = v3.indexOf("- **Fixed at this freeze, as values:**")
     const end = v3.indexOf("- **Every rule v3 changes names what it replaces**")
@@ -1110,9 +1123,9 @@ describe("gate 11's evidence scope", () => {
     const fixed = v3.slice(start, end)
     for (const value of [
       `version ${GATE_11_EVIDENCE_SCOPE.host.version}, binary sha256 \`${GATE_11_EVIDENCE_SCOPE.host.sha256}\``,
-      `the Anthropic auth tree digest \`${OAUTH_PAYLOAD.anthropicAuth.treeDigest}\``,
-      `the config seed tree digest \`${OAUTH_PAYLOAD.configSeed.treeDigest}\``,
-      `catalogue sha256 \`${OAUTH_PAYLOAD.catalogue.sha256}\``,
+      `the Anthropic auth tree digest \`${GATE_11_EVIDENCE_SCOPE.payload.anthropicAuthTreeDigest}\``,
+      `the config seed tree digest \`${GATE_11_EVIDENCE_SCOPE.payload.configSeedTreeDigest}\``,
+      `catalogue sha256 \`${GATE_11_EVIDENCE_SCOPE.payload.catalogueSha256}\``,
       "a fresh OAuth data directory per run, never reused",
     ]) {
       expect(fixed, value).toContain(value)

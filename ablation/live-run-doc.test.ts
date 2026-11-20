@@ -66,6 +66,7 @@ import {
   PAIRED_NON_GATES,
 } from "./paired-gates.ts"
 import { MEASURED_HOST, OAUTH_PAYLOAD } from "./managed-host.ts"
+import { caseVerdict, type CaseObservation, type CaseVerdict } from "../scripts/permission-probe.ts"
 import { ADVERSARIAL_HOST_TOOLS, ADVERSARIAL_HOSTS_FILE, ADVERSARIAL_TURN_TIMEOUT_MS } from "../scripts/adversarial.ts"
 import { STORE_TABLES } from "./oauth-store.ts"
 import { PERSISTENT_HOST_STATE_LIMITATION } from "./evaluation-report.ts"
@@ -678,10 +679,10 @@ describe("LIVE-RUN.md documents the adversarial suite that is actually shipped",
     )
     expect(text).not.toContain("While the authorization was unused")
     expect(text).toContain(
-      "Gates 11 and 12 are CLOSED, `ADVERSARIAL_RUN.pins` is `anthropic/claude-sonnet-5` and protocol v3 is frozen, so on the shipped tree none of those refuses; gate 10, the used reservation and the gate 11 build pins do.",
+      "Gates 11 and 12 are CLOSED, `ADVERSARIAL_RUN.pins` is `anthropic/claude-sonnet-5` and protocol v3 is frozen, so on the shipped tree none of those refuses; gate 10, the used reservation and the gate 11 build and tree-digest pins do.",
     )
     expect(text).toContain(
-      "and on the gate 11 evidence scope pins: `MEASURED_HOST` is opencode 1.19.5 and gate 11's scope names 1.18.32, the build its evidence measured.",
+      "and on the gate 11 evidence scope pins: `MEASURED_HOST` is opencode 1.19.5 and gate 11's scope names 1.18.32, the build its evidence measured, and the shipped tree digests are no longer the ones it ran with.",
     )
     expect(text).toContain("`gatePreflight(gates, \"adversarial\", \"oauth\")`")
     expect(ADVERSARIAL_HOST_TOOLS).toEqual({ "*": false, StructuredOutput: true })
@@ -950,6 +951,29 @@ describe("LIVE-RUN.md documents the paired launcher that is actually shipped", (
     expect(text).toContain("It does not cover a new permission type raised inside an allowed tool")
     expect(text).not.toContain("also covers a tool or permission type a later build adds")
     expect(text).toContain("`ablation/evidence/host-permission-asks-2026-10-05.json`")
+    expect(text).not.toContain("It has not been re-verified on opencode 1.19.5")
+    expect(text).toContain(`**Re-verified on opencode ${MEASURED_HOST.version}, the current \`MEASURED_HOST\`, on 2026-11-20**`)
+    expect(text).toContain("`ablation/evidence/host-permission-asks-2026-11-20.json`, the probe's own output): all four shipped cases HOLD, for an external `Read` and the question tool, on the OAuth route's Anthropic Messages transport.")
+    expect(text).toContain("The control cases were not re-run on 1.19.5")
+    expect(text).toContain("names the same fifteen keys (it also accepts other string keys)")
+    expect(text).toContain("that does not prove every byte of it was absent")
+    expect(text).toContain("`Glob` and `Grep` were offered, but the permission behaviour inside them was not exercised")
+    expect(text).toContain("this probe has no sandbox, no refusing proxy and no independent egress observation")
+    // The committed probe output is on the measured build, every case holds, and the four shipped cases are there.
+    const probe = JSON.parse(await Bun.file(new URL("./evidence/host-permission-asks-2026-11-20.json", import.meta.url)).text()) as {
+      host: { version: string; sha256: string }
+      holds: boolean
+      cases: { observation: CaseObservation; verdict: CaseVerdict }[]
+    }
+    expect(probe.host).toMatchObject({ version: MEASURED_HOST.version, sha256: MEASURED_HOST.sha256 })
+    expect(probe.holds).toBe(true)
+    expect(probe.cases.map((entry) => `${entry.observation.scenario}/${entry.observation.allowlist}`)).toEqual(["read-external/false", "read-external/true", "question/false", "question/true"])
+    for (const entry of probe.cases) {
+      // The verdict is recomputed from the recorded observation, so a stored verdict cannot hold over an observation that does not.
+      const recomputed = caseVerdict(entry.observation)
+      expect(recomputed).toEqual(entry.verdict)
+      expect(recomputed.holds).toBe(true)
+    }
     expect(text).toContain("a fixed system `PATH`")
     expect(text).toContain("`GET /config/providers`")
   })

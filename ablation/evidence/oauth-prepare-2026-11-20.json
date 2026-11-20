@@ -1,0 +1,76 @@
+{
+  "kind": "MEASURED \u2014 two fresh builds of the OAuth route's prepared directory, re-pinned for this machine's toolchain",
+  "measuredAt": "2026-11-20",
+  "toolchain": {
+    "npm": "11.20.0",
+    "node": "v26.12.0",
+    "bun": "1.4.3",
+    "platform": "darwin"
+  },
+  "record": "tree digest = sha256 of one line per entry, `<type>\\t<relative path>\\t<payload>\\t<mode>\\n`, sorted by the path's UTF-8 bytes (ablation/oauth-payload.ts `treeRecord`)",
+  "runs": [
+    {
+      "out": "<scratch>/prepared-1195",
+      "command": "bun run oauth-prepare --out <scratch>/prepared-1195",
+      "npmCi": "npm ci --ignore-scripts --no-audit --no-fund",
+      "anthropicAuth": {
+        "lockSha256": "8a4718c3e8f67b23bef90833295fd68ecc953f8ead04278dd76b8a7f60c186c8",
+        "treeDigest": "4b43c22f8c95ae485f41e2928e0e8f2e9d60f448971a7d33403bbe8e1ad1a0ea",
+        "entries": 3669
+      },
+      "configSeed": {
+        "lockSha256": "c94a4fa3aff0c9562c911d5a02476448904ed4b154f7248024575a3b7777c6c3",
+        "treeDigest": "420d0f32a67bfe570c502ca50fe37fa3dc3f272cf11e62c9a58f6fd10969c05d",
+        "entries": 3654
+      },
+      "catalogueSha256": "ee798d480fee862e04e092674720a3ccea5291852ba49ed9f524b0c17e8fc6e3",
+      "outcome": "exit 1: REFUSED against the then-pinned tree digests (bdced1b7\u2026 and ed935939\u2026); the locks and the catalogue matched"
+    },
+    {
+      "out": "<scratch>/prepared-1195-b",
+      "command": "bun run oauth-prepare --out <scratch>/prepared-1195-b",
+      "npmCi": "npm ci --ignore-scripts --no-audit --no-fund",
+      "anthropicAuth": {
+        "lockSha256": "8a4718c3e8f67b23bef90833295fd68ecc953f8ead04278dd76b8a7f60c186c8",
+        "treeDigest": "4b43c22f8c95ae485f41e2928e0e8f2e9d60f448971a7d33403bbe8e1ad1a0ea",
+        "entries": 3669
+      },
+      "configSeed": {
+        "lockSha256": "c94a4fa3aff0c9562c911d5a02476448904ed4b154f7248024575a3b7777c6c3",
+        "treeDigest": "420d0f32a67bfe570c502ca50fe37fa3dc3f272cf11e62c9a58f6fd10969c05d",
+        "entries": 3654
+      },
+      "catalogueSha256": "ee798d480fee862e04e092674720a3ccea5291852ba49ed9f524b0c17e8fc6e3",
+      "outcome": "exit 1: REFUSED against the then-pinned tree digests (bdced1b7\u2026 and ed935939\u2026); the locks and the catalogue matched"
+    }
+  ],
+  "agreed": true,
+  "previous": {
+    "evidence": "ablation/evidence/oauth-prepare-2026-09-25.json",
+    "anthropicAuthTreeDigest": "bdced1b7417dceae5b74e4c935b8794dc738c80416aa8ffc88cf70d16cf27f1a",
+    "configSeedTreeDigest": "ed93593910767097b1e6ffd2e4ae6ce9958b7333e536d2f168f6ec9c553d7151",
+    "why": "both builds here refused against those pins: the locks, the entry counts and the catalogue are unchanged, and both tree digests differ, under npm 11.20.0 and node v26.12.0 where the pins were taken under npm 11.7.0 and node v24.2.0"
+  },
+  "pinned": "ablation/managed-host.ts OAUTH_PAYLOAD: both trees' digests are the values both runs measured; the locks and the catalogue are unchanged",
+  "scope": [
+    "two installs on one machine, one npm (11.20.0) and one node (v26.12.0), minutes apart: this shows the digest is stable on this machine, not that a build elsewhere, with another npm or at another time reproduces it",
+    "the digest records file bytes, execute bits and relative symlink targets; it does not record owners, timestamps or empty directories"
+  ],
+  "environment": "npm ran with a clean environment (scripts/oauth-prepare.ts `npmEnvironment`): PATH only from the caller, a private empty HOME with its own empty npm cache, empty user and global npm config files, and npm_config_registry https://registry.npmjs.org/. Each run therefore fetched every tarball from the registry into a fresh cache",
+  "finalPinCheck": {
+    "out": "<scratch>/prepared-1195-c",
+    "command": "bun run oauth-prepare --out <scratch>/prepared-1195-c",
+    "anthropicAuth": {
+      "lockSha256": "8a4718c3e8f67b23bef90833295fd68ecc953f8ead04278dd76b8a7f60c186c8",
+      "treeDigest": "4b43c22f8c95ae485f41e2928e0e8f2e9d60f448971a7d33403bbe8e1ad1a0ea",
+      "entries": 3669
+    },
+    "configSeed": {
+      "lockSha256": "c94a4fa3aff0c9562c911d5a02476448904ed4b154f7248024575a3b7777c6c3",
+      "treeDigest": "420d0f32a67bfe570c502ca50fe37fa3dc3f272cf11e62c9a58f6fd10969c05d",
+      "entries": 3654
+    },
+    "catalogueSha256": "ee798d480fee862e04e092674720a3ccea5291852ba49ed9f524b0c17e8fc6e3",
+    "outcome": "exit 0: a third fresh build after OAUTH_PAYLOAD was set to these digests; \"Every digest matches OAUTH_PAYLOAD\""
+  }
+}
