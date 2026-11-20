@@ -1,0 +1,98 @@
+[
+  {
+    "code": "provider-fan-out",
+    "stage": "roster",
+    "message": "This review sends the change to 1 provider(s): router. Models: router/nvidia/nemotron-3.5-super-vl:free, router/baidu/ernie-5.5-flash-preview:free, router/dots-studio/dots-3-note-preview:free.",
+    "detail": {
+      "providers": [
+        "router"
+      ],
+      "models": [
+        "router/nvidia/nemotron-3.5-super-vl:free",
+        "router/baidu/ernie-5.5-flash-preview:free",
+        "router/dots-studio/dots-3-note-preview:free"
+      ]
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-1",
+      "providerId": "router",
+      "modelId": "nvidia/nemotron-3.5-super-vl:free"
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-2) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-2",
+      "providerId": "router",
+      "modelId": "baidu/ernie-5.5-flash-preview:free"
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/dots-studio/dots-3-note-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-3",
+      "providerId": "router",
+      "modelId": "dots-studio/dots-3-note-preview:free"
+    }
+  },
+  {
+    "code": "roster-single-lineage",
+    "stage": "roster",
+    "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 0 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), baidu/ernie-5.5-flash-preview:free (unverified), dots-studio/dots-3-note-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+    "detail": {
+      "requested": 3,
+      "distinctLineages": 0,
+      "lineages": [],
+      "providerConfigKey": "provider"
+    }
+  },
+  {
+    "code": "model-dropped-out",
+    "stage": "discover",
+    "message": "MODEL DROPPED OUT: `router/dots-studio/dots-3-note-preview:free` (slot discovery-3) failed once, and the budget refused the retry (model-error: APIError: MAD relay refused this request: its admission was refused: the experiment is HALTED: request `request-3` (block 1 prefix, discover/discovery-3 attempt 1) billed an UNKNOWN amount: the usage figure's cached or reasoning count is not a part of its prompt or completion count. Token exposure is unquantified and admission does not resume automatically (`evaluation-protocol.md:332-339`).). The run continued without it, and it is excluded from the co-discovery denominator.",
+    "detail": {
+      "slot": "discovery-3",
+      "model": "router/dots-studio/dots-3-note-preview:free",
+      "attempts": 1,
+      "failure": "model-error",
+      "error": "APIError: MAD relay refused this request: its admission was refused: the experiment is HALTED: request `request-3` (block 1 prefix, discover/discovery-3 attempt 1) billed an UNKNOWN amount: the usage figure's cached or reasoning count is not a part of its prompt or completion count. Token exposure is unquantified and admission does not resume automatically (`evaluation-protocol.md:332-339`)."
+    }
+  },
+  {
+    "code": "denominator-reduced",
+    "stage": "discover",
+    "message": "Only 2 of 3 roster model(s) answered. Every co-discovery fraction below is over 2, not over 3 requested.",
+    "detail": {
+      "answered": 2,
+      "filled": 3,
+      "requested": 3,
+      "cancelled": false,
+      "skippedForBudget": 0
+    }
+  },
+  {
+    "code": "usage-unquantified",
+    "stage": "discover",
+    "message": "USAGE UNQUANTIFIED: 1 discovery turn(s) have usage MAD cannot count (the relay has no usage figure for a physical request of this attempt: the usage figure's cached or reasoning count is not a part of its prompt or completion count). Those turns may have been billed and cannot be assumed free: the TOKENS total for this run is OBSERVED spend and excludes any usage they were not reported for, and MAD does not fill the gap in.",
+    "detail": {
+      "turns": 1,
+      "executions": [
+        {
+          "slot": "discovery-3",
+          "attempt": 1,
+          "executionId": "block-1-prefix/exec-3",
+          "why": "the relay has no usage figure for a physical request of this attempt: the usage figure's cached or reasoning count is not a part of its prompt or completion count"
+        }
+      ]
+    }
+  }
+]

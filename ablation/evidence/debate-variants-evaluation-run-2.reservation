@@ -1,0 +1,21 @@
+{
+  "run": 2,
+  "design": "debate-variants",
+  "route": "api-key",
+  "createdAt": "2026-11-20T16:54:28.638Z",
+  "gateTableBlob": "af49d57c2f28a4d054c08142dbb96625e39c3f17",
+  "protocol": {
+    "id": "PROTOCOL-mad-debate-variants",
+    "version": 2,
+    "hash": "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180"
+  },
+  "pins": [
+    "router/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "models": [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "dots-studio/dots-3-note-preview:free"
+  ],
+  "out": "<out>"
+}

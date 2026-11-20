@@ -1,0 +1,14 @@
+{"type":"issued","physicalId":"request-1","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-1","attempt":1,"runId":"run-0mwp7ykjx-0001","scope":"debate-variants"}
+{"type":"issued","physicalId":"request-2","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-2","attempt":1,"runId":"run-0mwp7ykjx-0001","scope":"debate-variants"}
+{"type":"issued","physicalId":"request-3","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-3","attempt":1,"runId":"run-0mwp7ykjx-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-2","settlement":{"kind":"usage","tokens":{"input":2833,"output":123,"reasoning":12,"cacheRead":1792,"cacheWrite":0}}}
+{"type":"issued","physicalId":"request-4","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-2","attempt":1,"step":2,"runId":"run-0mwp7ykjx-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-4","settlement":{"kind":"usage","tokens":{"input":1364,"output":41,"reasoning":10,"cacheRead":4608,"cacheWrite":0}}}
+{"type":"issued","physicalId":"request-5","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-2","attempt":1,"step":3,"runId":"run-0mwp7ykjx-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-1","settlement":{"kind":"usage","tokens":{"input":5064,"output":191,"reasoning":1224,"cacheRead":0,"cacheWrite":0}}}
+{"type":"issued","physicalId":"request-6","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-1","attempt":1,"step":2,"runId":"run-0mwp7ykjx-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-6","settlement":{"kind":"usage","tokens":{"input":3585,"output":100,"reasoning":19,"cacheRead":4336,"cacheWrite":0}}}
+{"type":"issued","physicalId":"request-7","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-1","attempt":1,"step":3,"runId":"run-0mwp7ykjx-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-5","settlement":{"kind":"usage","tokens":{"input":240,"output":1559,"reasoning":3425,"cacheRead":5888,"cacheWrite":0}}}
+{"type":"settled","physicalId":"request-7","settlement":{"kind":"usage","tokens":{"input":3829,"output":920,"reasoning":1495,"cacheRead":4336,"cacheWrite":0}}}
+{"type":"settled","physicalId":"request-3","settlement":{"kind":"unknown","why":"the usage figure's cached or reasoning count is not a part of its prompt or completion count"}}

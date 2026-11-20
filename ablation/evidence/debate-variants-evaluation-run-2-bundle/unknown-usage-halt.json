@@ -1,0 +1,9 @@
+{
+  "halted": true,
+  "haltReason": "request `request-3` (block 1 prefix, discover/discovery-3 attempt 1) billed an UNKNOWN amount: the usage figure's cached or reasoning count is not a part of its prompt or completion count",
+  "source": "paired journal",
+  "stop": null,
+  "integrity": [],
+  "operational": [],
+  "scope": "debate-variants"
+}

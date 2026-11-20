@@ -1,0 +1,178 @@
+{
+  "scheduleVersion": 2,
+  "design": "debate-variants",
+  "createdAt": "2026-11-20T16:54:29.512Z",
+  "draw": 1,
+  "order": [
+    [
+      "baseline",
+      "references",
+      "open-questions"
+    ],
+    [
+      "open-questions",
+      "baseline",
+      "references"
+    ],
+    [
+      "references",
+      "open-questions",
+      "baseline"
+    ]
+  ],
+  "slots": [
+    {
+      "block": 1,
+      "arm": "baseline",
+      "position": "first"
+    },
+    {
+      "block": 1,
+      "arm": "references",
+      "position": "second"
+    },
+    {
+      "block": 1,
+      "arm": "open-questions",
+      "position": "third"
+    },
+    {
+      "block": 2,
+      "arm": "open-questions",
+      "position": "first"
+    },
+    {
+      "block": 2,
+      "arm": "baseline",
+      "position": "second"
+    },
+    {
+      "block": 2,
+      "arm": "references",
+      "position": "third"
+    },
+    {
+      "block": 3,
+      "arm": "references",
+      "position": "first"
+    },
+    {
+      "block": 3,
+      "arm": "open-questions",
+      "position": "second"
+    },
+    {
+      "block": 3,
+      "arm": "baseline",
+      "position": "third"
+    }
+  ],
+  "protocol": {
+    "id": "PROTOCOL-mad-debate-variants",
+    "version": 2,
+    "hash": "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180"
+  },
+  "fixture": {
+    "version": "labelled-change-1",
+    "materialHash": "sha256:76523deb36aee41eb6ce9aaf1f9a51efbde5b404f839b1b20483016968fd848d",
+    "labelsHash": "sha256:8e95a53afd7ef9216715f90e9a6f28b34c6b60ecca3bff1882eefb83b8a75105"
+  },
+  "codeRevision": {
+    "kind": "known",
+    "value": {
+      "commit": "399d3b3a44aba3f66ba0681343fbb3af1971eaa2",
+      "dirty": false,
+      "entries": []
+    }
+  },
+  "roster": {
+    "slots": [
+      {
+        "slot": "discovery-1",
+        "providerId": "router",
+        "modelId": "nvidia/nemotron-3.5-super-vl:free",
+        "identity": "nemotron-3.5-super-vl:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-2",
+        "providerId": "router",
+        "modelId": "baidu/ernie-5.5-flash-preview:free",
+        "identity": "ernie-5.5-flash-preview:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-3",
+        "providerId": "router",
+        "modelId": "dots-studio/dots-3-note-preview:free",
+        "identity": "dots-3-note-preview:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      }
+    ],
+    "lensSlots": [],
+    "requested": 3,
+    "distinctLineages": 0,
+    "providers": [
+      "router"
+    ]
+  },
+  "config": {
+    "provenance": "live",
+    "changeDiffHash": "sha256:cea5679939f5cb4ccd90230a4eddde861119f375ced04cad474fc2b0ec57e213",
+    "tokenCap": 255000,
+    "spendShares": {
+      "discover": 0.3,
+      "debate": 0.65,
+      "judge": 1
+    },
+    "stopOnUnknownUsage": true,
+    "allowances": {
+      "global": 2585000,
+      "blocks": 1985000,
+      "prefix": 60000,
+      "continuation": 195000,
+      "runCap": 255000
+    },
+    "instructionsDigest": "sha256:bc3ff894dff98a84bd852022dcbaf38623cd65530aa5079c7db75453e6622fc9",
+    "tools": "opencodeTools (adapters/opencode/tools.ts); blame deadline 60000 ms; blame cleanup budget 5000 ms",
+    "gates": "ablation/paired-gates.ts blob af49d57c2f28a4d054c08142dbb96625e39c3f17; phase debate-variants; route api-key; gate 1 CLOSED, gate 2 CLOSED, gate 3 OPEN, gate 4 OPEN, gate 5 CLOSED, gate 6 CLOSED, gate 7 CLOSED, gate 8 OPEN, gate 9 OPEN, gate 10 OPEN, gate 11 CLOSED, gate 12 CLOSED, gate 13 CLOSED, gate 14 CLOSED",
+    "design": "debate-variants",
+    "arms": {
+      "baseline": {
+        "policy": "shipped",
+        "debateReferences": false,
+        "debateMissingEvidence": false
+      },
+      "references": {
+        "policy": "shipped",
+        "debateReferences": true,
+        "debateMissingEvidence": false
+      },
+      "open-questions": {
+        "policy": "shipped",
+        "debateReferences": false,
+        "debateMissingEvidence": true
+      }
+    }
+  },
+  "configDigest": "sha256:17f470dcc0442b53011c9c90102b0012b9ad621b940c6f6d7e0fe409cec8f0f5",
+  "scheduleHash": "sha256:333c894538396566640f853c1e23d07239d14f44b0655dd0fcf0058fbf7649f3"
+}

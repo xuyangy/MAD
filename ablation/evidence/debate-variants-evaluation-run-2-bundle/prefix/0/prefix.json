@@ -1,0 +1,12 @@
+{
+  "prefixEvidenceVersion": 1,
+  "scheduleHash": "sha256:333c894538396566640f853c1e23d07239d14f44b0655dd0fcf0058fbf7649f3",
+  "block": 1,
+  "prefixRunId": {
+    "kind": "known",
+    "value": "run-0mwp7ykjx-0001"
+  },
+  "forked": false,
+  "reason": "the experiment halted: request `request-3` (block 1 prefix, discover/discovery-3 attempt 1) billed an UNKNOWN amount: the usage figure's cached or reasoning count is not a part of its prompt or completion count",
+  "dump": "<out>/prefix/0/run-0mwp7ykjx-0001"
+}

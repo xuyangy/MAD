@@ -1,0 +1,94 @@
+{
+  "kind": "MEASURED RUNTIME CASE — debate-variants run 2 on the api-key route (OpenRouter, :free model ids), under protocol v2: HALTED in block 1's shared prefix when request 3 returned a usage figure MAD cannot place; no request was rate-limited; no continuation started; incomplete",
+  "design": "debate-variants",
+  "run": 2,
+  "status": "HALTED: request `request-3` (block 1 prefix, discover/discovery-3 attempt 1, dots-studio/dots-3-note-preview:free) was settled unknown because the usage figure's cached or reasoning count is not a part of its prompt or completion count; the journal's halt latched, the prefix did not fork, and all nine scheduled continuations are not-attempted; `complete: false`",
+  "authorization": "gate 14, CLOSED at 399d3b3 on the human budget owner's 2026-11-20 authorization of run 2 alone, under PROTOCOL-mad-debate-variants v2 (sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180); the launch, at 399d3b3, recorded gate table blob af49d57c2f28a4d054c08142dbb96625e39c3f17",
+  "reservation": {
+    "path": "ablation/evidence/debate-variants-evaluation-run-2.reservation",
+    "createdAt": "2026-11-20T16:54:28.638Z",
+    "redacted": "its `out` field is `<out>` in the committed file; the launcher wrote the absolute output path there. The file as written had sha256 9c7162db8c625cc7735edd366cbf0a24d61245eb26760ff0d46f3f5dae811bb1; every other field is as written"
+  },
+  "codeRevision": "399d3b3a44aba3f66ba0681343fbb3af1971eaa2, worktree clean",
+  "command": "bun run paired --live --design debate-variants --pin router/nvidia/nemotron-3.5-super-vl:free --provider-url https://openrouter.ai/api/v1 --provider-key-env OPENROUTER_API_KEY --provider-model nvidia/nemotron-3.5-super-vl:free --provider-model baidu/ernie-5.5-flash-preview:free --provider-model dots-studio/dots-3-note-preview:free --directory <labelled-change> --out <out>",
+  "host": "opencode 1.19.5, binary sha256 feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c; the relay held the credential and forwarded to https://openrouter.ai/api/v1 under protocol v2's rate-limit rule (PROTOCOL_V2_RATE_LIMIT_RETRY), as stage 2 printed",
+  "roster": {
+    "resolved": [
+      "discovery-1 router/nvidia/nemotron-3.5-super-vl:free",
+      "discovery-2 router/baidu/ernie-5.5-flash-preview:free",
+      "discovery-3 router/dots-studio/dots-3-note-preview:free"
+    ],
+    "lineages": "all three unverified in MAD's lineage table; roster-single-lineage (DEGRADED ROSTER: 0 distinct verified lineages)"
+  },
+  "schedule": {
+    "hash": "sha256:333c894538396566640f853c1e23d07239d14f44b0655dd0fcf0058fbf7649f3",
+    "draw": 1,
+    "order": {
+      "1": [
+        "baseline",
+        "references",
+        "open-questions"
+      ],
+      "2": [
+        "open-questions",
+        "baseline",
+        "references"
+      ],
+      "3": [
+        "references",
+        "open-questions",
+        "baseline"
+      ]
+    },
+    "startedAt": "2026-11-20T16:54:29.516Z"
+  },
+  "requests": {
+    "journaled": 7,
+    "settledWithUsage": 6,
+    "settledUnknown": 1,
+    "rateLimited": 0,
+    "resent": 0,
+    "bySlot": {
+      "discovery-1": [
+        "request-1",
+        "request-6",
+        "request-7"
+      ],
+      "discovery-2": [
+        "request-2",
+        "request-4",
+        "request-5"
+      ],
+      "discovery-3": [
+        "request-3"
+      ]
+    },
+    "usageTokens": {
+      "input": 16915,
+      "output": 2934,
+      "reasoning": 6185,
+      "cacheRead": 20960,
+      "cacheWrite": 0
+    },
+    "relay": "7 forwarded, 1 refused: an admission refused by the halted journal"
+  },
+  "halt": {
+    "file": "unknown-usage-halt.json",
+    "request": "request-3",
+    "why": "the usage figure's cached or reasoning count is not a part of its prompt or completion count",
+    "source": "the configured endpoint, https://openrouter.ai/api/v1, answered request 3 on dots-studio/dots-3-note-preview:free with a usage figure whose `prompt_tokens_details.cached_tokens` was not a whole number within `prompt_tokens`, or whose `completion_tokens_details.reasoning_tokens` was not a whole number within `completion_tokens` (`usageFrom` in ablation/request-meter.ts). The figure itself was not captured, so which of these, and by how much, is not known"
+  },
+  "slots": "all nine not-attempted, each with the halt as its reason (paired-slots.jsonl)",
+  "read": {
+    "source": "bun run eval-read --bundle <out> (ablation/evidence/debate-variants-evaluation-run-2-eval-read.txt)",
+    "summary": "THIS BUNDLE IS INCOMPLETE; no arm dump was written; block 1's prefix records forked: false, so no contrast is available in any block; eval-read counts 3 newly issued attempts and 46994 executed-here tokens in block 1's prefix as a floor, with 1 unknown-usage turn, and rate-limited 0, re-sent 0, re-sends not issued 0"
+  },
+  "postStop": "the managed host exited with status 143 after SIGTERM; the relay stopped; 0 late usage lines persisted. The launcher reported that the host's plugin install left @opencode-ai/plugin 1.19.5 in its config directory; whether that came from a network fetch during the run was not established",
+  "billing": "every model id was a :free id; MAD's ledger counts tokens, and request 3's are unknown. Provider charges were not independently verified",
+  "bundle": {
+    "committed": "ablation/evidence/debate-variants-evaluation-run-2-bundle, a copy of <out> with SHA256SUMS over the committed files",
+    "changed": "prefix/0/prefix.json's `dump` path is replaced by `<out>/prefix/0/run-0mwp7ykjx-0001`; its original sha256 was d9c8d09929299851a5c50ae5bc819818cc66e8d1155e7fd0c7c96461753f0d28; every other file is byte for byte as written"
+  },
+  "console": "ablation/evidence/debate-variants-evaluation-run-2-console.txt, the launcher's output with paths replaced by placeholders",
+  "wording": "no variant was measured: the run says nothing about the references or open-questions arms against the baseline. It shows that under protocol v2 no request was rate-limited in its first seven, and that one provider's malformed usage figure halts the whole run, here in its first block"
+}

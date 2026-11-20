@@ -1198,12 +1198,13 @@ describe("the debate-variants phase", () => {
         },
       ],
     })
-    // Run 2's record is named by the file it is to be committed as.
     expect(variantEvaluationEvidencePattern(2).test("debate-variants-evaluation-run-2-2026-11-20.json")).toBe(true)
     expect(variantEvaluationEvidencePattern(1).test("debate-variants-evaluation-run-1-2026-11-19.json")).toBe(true)
-    // Run 1's evidence exists in the repository under the name its run's pattern requires.
-    expect(existsSync(join(REPO_ROOT, VARIANT_EVALUATION_RUN.prior[0]!.evidence))).toBe(true)
-    expect(existsSync(join(REPO_ROOT, VARIANT_EVALUATION_RUN.prior[0]!.reservation))).toBe(true)
+    // Every prior run's evidence and reservation exist in the repository.
+    for (const prior of VARIANT_EVALUATION_RUN.prior) {
+      expect(existsSync(join(REPO_ROOT, prior.evidence)), prior.evidence).toBe(true)
+      expect(existsSync(join(REPO_ROOT, prior.reservation)), prior.reservation).toBe(true)
+    }
     // And the gate's own text names run 3 and its reservation, and its note names what closing it needs.
     const gate14 = PAIRED_GATES.find((gate) => gate.number === 14)!
     expect(gate14.requires).toContain("authorizes run 3 (`VARIANT_EVALUATION_RUN`)")

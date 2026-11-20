@@ -1,0 +1,52 @@
+{
+  "entries": [
+    {
+      "slot": "discovery-2",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 4437,
+        "output": 1723,
+        "reasoning": 3447,
+        "cacheRead": 12288,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 12478,
+        "output": 1211,
+        "reasoning": 2738,
+        "cacheRead": 8672,
+        "cacheWrite": 0
+      }
+    }
+  ],
+  "total": {
+    "input": 16915,
+    "output": 2934,
+    "reasoning": 6185,
+    "cacheRead": 20960,
+    "cacheWrite": 0
+  },
+  "cap": 255000,
+  "maxConcurrency": 4,
+  "shares": {
+    "discover": 0.3,
+    "debate": 0.65,
+    "judge": 1
+  },
+  "unknownUsage": [
+    {
+      "slot": "discovery-3",
+      "stage": "discover",
+      "attempt": 1,
+      "executionId": "block-1-prefix/exec-3",
+      "why": "the relay has no usage figure for a physical request of this attempt: the usage figure's cached or reasoning count is not a part of its prompt or completion count"
+    }
+  ],
+  "stopOnUnknownUsage": true
+}

@@ -502,8 +502,7 @@ export function variantEvaluationEvidencePattern(run: number): RegExp {
  * under version 1) and run 2 (authorized 2026-11-20, under version 2) each ran
  * on 2026-11-20 and halted in block 1's shared prefix; both are listed in
  * `prior`, and the launcher refuses run 3 unless each one's reservation and
- * evidence are committed at HEAD. Run 2's evidence is named here by the file
- * its record is to be committed as. Run 3 is defined, not authorized: gate 14
+ * evidence are committed at HEAD, as they are. Run 3 is defined, not authorized: gate 14
  * is OPEN until the budget owner authorizes it. No pin is named.
  */
 export const VARIANT_EVALUATION_RUN: VariantEvaluationRun = Object.freeze({
@@ -1095,7 +1094,7 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "shared prefix: request 3, on dots-studio/dots-3-note-preview:free, returned a usage figure whose cached or " +
       "reasoning count is not a part of its prompt or completion count, and settled unknown; 7 requests journaled, no " +
       "request was rate-limited, the prefix did not fork and all nine continuations are not-attempted, incomplete. Its " +
-      "record is to be committed as ablation/evidence/debate-variants-evaluation-run-2-2026-11-20.json, with its " +
+      "record is ablation/evidence/debate-variants-evaluation-run-2-2026-11-20.json, with its committed " +
       `reservation at ${variantEvaluationReservation(2)}. That authorization is spent too; no further live run is ` +
       "authorized. Run 3 is defined in `VARIANT_EVALUATION_RUN`, with runs 1 and 2 as its prior runs and its own " +
       `reservation ${variantEvaluationReservation(3)}, under the pinned protocol version 2; closing this gate again ` +
