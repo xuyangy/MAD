@@ -62,12 +62,13 @@ sixteen runs executed once, with its kept bundle and the reader's output over it
    `--out`, so that refusal leaves the authorization unused and `--out`
    uncreated, and its dry run reads no revision. A pilot refusal that lists an
    `oauth-pilot-live*` file says never to remove it: another invocation may hold
-   it. On its OAuth route, `bun run paired` also identifies the measured host
-   binary at stage 1 (`identifyBinary`: read and hashed against `MEASURED_HOST`,
-   never started), as `bun run adversarial` does, and requires the frozen
-   protocol v2 to carry `EVALUATION_PROTOCOL.frozenHash`, the hash the paired
-   evaluation ran under, so a re-frozen v2 refuses. The pin authorizes no spend.
-   The api-key route makes neither check.
+   it. On both of its routes, `bun run paired` also identifies the measured host
+   binary at stage 1, before any reservation (`identifyBinary`: read and hashed
+   against `MEASURED_HOST`, never started), as `bun run adversarial` does; stage 2
+   hands the host that path, which re-resolves and hashes it before spawning. On
+   its OAuth route only, it also requires the frozen protocol v2 to carry
+   `EVALUATION_PROTOCOL.frozenHash`, the hash the paired evaluation ran under, so
+   a re-frozen v2 refuses. The pin authorizes no spend.
 7. **Green CI on the exact parent of the spend-gate commit, before the gate
    closes.** A spend gate is closed by a commit that changes its status in
    `ablation/paired-gates.ts`. Before the budget owner makes or approves that
@@ -1020,8 +1021,10 @@ Each stage gates the next, and a failure at any stage exits 1 with no schedule a
 - **Stage 1 — offline checks.** Flags, containment, the bundle root, the frozen protocol, the gate
   table and whether it is committed, the provider block and its credential variable (the pin's model must be one a
   `--provider-model` names, compared as selection compares model ids, so a dated alias of a named model passes; the host's
-  own roster is still checked at stage 2), the Tools wiring and the first
-  worktree-identity comparison; then MAD's own code revision, which must be known and clean (item 6 of
+  own roster is still checked at stage 2), the measured host binary (`identifyBinary`: the `opencode` on PATH,
+  its real path read and hashed against `MEASURED_HOST`, never started; stage 2 hands the host that path, which
+  re-resolves and hashes it before spawning), the
+  Tools wiring and the first worktree-identity comparison; then MAD's own code revision, which must be known and clean (item 6 of
   "Before anything bills"). Every independent check runs and
   every failure prints together; a check that throws (a permission error, say) is a failed check, and
   the others still print. A check whose prerequisite is missing or invalid prints

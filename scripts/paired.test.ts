@@ -287,6 +287,8 @@ function overridesFor(
       scratchParent: env.scratchParent,
       // Never this repository's ablation/evidence: a root beside the scratch parent, where a run past stage 1 writes gate 9's reservation; nothing reads as committed.
       evaluationReservation: { root: join(dirname(env.scratchParent), "reservation-root"), committed: async () => false },
+      // The measured build, faked: stage 1 identifies it by reading and hashing, never by starting it.
+      hostBinary: measuredBinary(),
       ...extra,
     },
   }
@@ -2852,9 +2854,9 @@ describe("a dirty code revision refuses at stage 1 on every route", () => {
 })
 
 // ---------------------------------------------------------------------------
-// Epic-2 retro item 3 — the OAuth route identifies the measured host binary and
-// holds the frozen protocol v2 to the hash the paired evaluation ran under,
-// both at stage 1, before the reservation. The api-key route is unchanged.
+// Epic-2 retro item 3 — both routes identify the measured host binary at stage 1,
+// before the reservation; the OAuth route also holds the frozen protocol v2 to the
+// hash the paired evaluation ran under.
 // ---------------------------------------------------------------------------
 
 describe("the OAuth route's measured host binary and frozen protocol hash (retro item 3)", () => {
@@ -2989,22 +2991,42 @@ describe("the OAuth route's measured host binary and frozen protocol hash (retro
     expect(PROTOCOL_V2_FILE).toBe(join(REPO_ROOT, EVALUATION_PROTOCOL.path))
   })
 
-  test("the api-key route is unchanged: no binary check, and its frozen protocol is not held to the v2 pin", async () => {
-    const env = await setup()
-    const tripped: string[] = []
-    const hostBinary: BinaryIdentityOptions = {
+  test("the api-key route identifies the binary at stage 1, before any reservation, relay or host; its frozen protocol is not held to the v2 pin", async () => {
+    // A binary that cannot be identified refuses at stage 1 and nothing is reserved, started or scheduled.
+    const refused = await setup()
+    const tripwire: BinaryIdentityOptions = {
       binary: "/tripwire/opencode",
       resolveBinary: async () => {
-        tripped.push("resolveBinary")
-        throw new Error("the api-key route identified the binary")
+        throw new Error("no such binary")
       },
     }
-    const { overrides } = overridesFor(env, { gates: closedGates, hostBinary, protocolHash: `sha256:${"0".repeat(64)}` })
+    const blocked = overridesFor(refused, { gates: closedGates, hostBinary: tripwire })
+    const blockedResult = await captured(() => main(argvFor(refused.directory, refused.out), blocked.overrides))
+    expect(blockedResult.code).toBe(1)
+    expect(blockedResult.text).toContain("FAIL  measured host binary")
+    expect(blockedResult.text).toContain("the opencode binary could not be identified: no such binary")
+    expect(blocked.host.started).toEqual([])
+    expect(blocked.meter.started).toEqual([])
+    expect(existsSync(join(dirname(refused.scratchParent), "reservation-root", API_KEY_EVALUATION_RUN.reservation))).toBe(false)
+    await nothingScheduled(refused.out, refused.scratchParent)
+
+    // A build that is not the measured one refuses the same way.
+    const other = await setup()
+    const wrong = overridesFor(other, { gates: closedGates, hostBinary: measuredBinary("/stand-in/other/opencode", WRONG_SHA) })
+    const wrongResult = await captured(() => main(argvFor(other.directory, other.out), wrong.overrides))
+    expect(wrongResult.code).toBe(1)
+    expect(wrongResult.text).toContain("the host is not the measured build")
+    expect(wrong.host.started).toEqual([])
+
+    // The measured build passes, stage 2 spawns the resolved path stage 1 identified (not the path it was given), and the v2 pin is not consulted.
+    const env = await setup()
+    const binary = { ...measuredBinary("/stand-in/bin/opencode"), resolveBinary: async (input: string) => (input === "/stand-in/bin/opencode" ? "/stand-in/real/opencode" : input) }
+    const { overrides, host } = overridesFor(env, { gates: closedGates, hostBinary: binary, protocolHash: `sha256:${"0".repeat(64)}` })
     const result = await captured(() => main(argvFor(env.directory, env.out), overrides))
     expect(result.code, result.text).toBe(0)
-    expect(result.text).not.toContain("measured host binary")
+    expect(result.text).toContain("PASS  measured host binary")
     expect(result.text).toContain("PASS  frozen protocol")
-    expect(tripped).toEqual([])
+    expect(host.started.map((asked) => asked.binary)).toEqual(["/stand-in/real/opencode"])
   })
 })
 
@@ -3183,6 +3205,25 @@ describe("--design debate-variants", () => {
     const schedule = JSON.parse(await readFile(join(env.out, SCHEDULE_FILE), "utf8")) as VariantSchedule
     expect(schedule.config.gates).toBe(variantGatesIdentity(GATES_BLOB, closedGates))
     expect(String(schedule.config.gates)).toContain("gate 14 CLOSED")
+  })
+
+  test("a binary that is not the measured build refuses at stage 1: gate 14's reservation is not made and no relay or host starts", async () => {
+    const env = await setup()
+    const protocol = await frozenVariantProtocol()
+    const { overrides, host, meter } = overridesFor(env, {
+      gates: closedGates,
+      variantProtocolFile: protocol.file,
+      variantProtocol: protocol.pin,
+      hostBinary: measuredBinary("/stand-in/other/opencode", "e".repeat(64)),
+    })
+    const result = await captured(() => main(variantArgv(env), overrides))
+    expect(result.code).toBe(1)
+    expect(result.text).toContain("FAIL  measured host binary")
+    expect(result.text).toContain("the host is not the measured build")
+    expect(existsSync(reservationFile(env))).toBe(false)
+    expect(host.started).toEqual([])
+    expect(meter.started).toEqual([])
+    await nothingScheduled(env.out, env.scratchParent)
   })
 
   test("a protocol file that is not the pinned one refuses at stage 1", async () => {

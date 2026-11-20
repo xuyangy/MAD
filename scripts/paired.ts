@@ -13,7 +13,11 @@
  *
  * 1. **Offline checks.** Flags, containment, the bundle root, the frozen
  *    protocol, the paired gate table (`ablation/paired-gates.ts`), the provider
- *    block, the Tools wiring and the first worktree-identity comparison. Every
+ *    block, the measured host binary (read and hashed against `MEASURED_HOST`,
+ *    never started; stage 2 hands the host that path, which re-resolves and
+ *    hashes it before spawning), the Tools
+ *    wiring and the first worktree-identity comparison, all before the run's
+ *    reservation is written. Every
  *    independent check runs and every failure prints together; a check whose
  *    prerequisite failed prints `not evaluated: <prerequisite>`. No host is
  *    started, no opencode client exists and no network call is made until all of
@@ -673,7 +677,7 @@ export interface PairedOverrides {
   protocolV2File?: string
   /** Test-only: the hash the OAuth route's frozen protocol v2 must carry. Defaults to `EVALUATION_PROTOCOL.frozenHash`, the protocol the paired evaluation ran under. */
   protocolHash?: string
-  /** Test-only: how the OAuth route's stage 1 finds and identifies the opencode binary. Defaults to `identifyBinary`'s own, which are `startManagedHost`'s. */
+  /** Test-only: how stage 1 finds and identifies the opencode binary, on either route. Defaults to `identifyBinary`'s own, which are `startManagedHost`'s. */
   hostBinary?: BinaryIdentityOptions
   /** Story 2-8c3b, test-only: the pins the prepared directory is verified against. Defaults to `OAUTH_PAYLOAD`. */
   payloadPins?: PayloadPins
@@ -1722,7 +1726,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
     let credential: string | undefined
     const provider = flags.provider
     let oauthRoute: OAuthRoute | undefined
-    // The real path stage 1 identified; stage 2 spawns exactly it.
+    // The real path stage 1 identified; stage 2 hands it to the host, which re-resolves and hashes it before spawning.
     let identifiedBinary: string | undefined
     const home = overrides.home ?? homedir()
     const reservationSeam: EvaluationReservationSeam = overrides.evaluationReservation ?? {
@@ -1798,6 +1802,16 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
             : fail("managed host provider block", problems),
         )
       }
+      // The binary stage 2 would spawn, identified before anything is reserved: read and hashed, never started.
+      checks.push(
+        await guarded("measured host binary", async () => {
+          const identified = await identifyBinary(overrides.hostBinary ?? {})
+          if (identified.ok) identifiedBinary = identified.binary
+          return identified.ok
+            ? pass("measured host binary", [`\`${identified.binary}\` has sha256 ${identified.sha256}, the measured build's; read only, not started`])
+            : fail("measured host binary", [identified.reason])
+        }),
+      )
       checks.push(
         await guarded("authorized evaluation run", async () => {
           if (variant) {
@@ -1870,7 +1884,9 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       failed.length > 0 ||
       skipped.length > 0 ||
       interrupted ||
-      (oauthMode ? flags.pins.length === 0 || oauthRoute === undefined : flags.pin === undefined || provider === undefined || credential === undefined) ||
+      (oauthMode
+        ? flags.pins.length === 0 || oauthRoute === undefined
+        : flags.pin === undefined || provider === undefined || credential === undefined || identifiedBinary === undefined) ||
       directory === undefined ||
       out === undefined ||
       wiring === undefined ||
@@ -2017,6 +2033,8 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         started = await (overrides.startHost ?? startManagedHost)({
           block: { ...provider!, baseURL: meter.baseURL },
           credential: meter.hostKey,
+          // The real path stage 1 identified; the host re-resolves and hashes it again before it spawns.
+          ...stageOneBinary(identifiedBinary, overrides.hostBinary),
           verifyDirectories: [directory],
           requestMs: PAIRED_HOST_REQUEST_MS,
           signals: null,
