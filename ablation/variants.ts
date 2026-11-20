@@ -19,6 +19,18 @@ import type { RoutingPolicy } from "../core/domain/run-record.ts"
  */
 export const VARIANT_PROTOCOL_ID = "PROTOCOL-mad-debate-variants"
 
+/**
+ * Protocol v2 (D9): the debate-variants protocol version whose journal accepts
+ * rate-limit re-sends. Under any other version a 429 is an unknown; a later
+ * version accepts them only once this rule names it.
+ */
+export const VARIANT_RATE_LIMIT_RETRY_VERSION = 2
+
+/** Whether a debate-variants protocol of this version defines rate-limit re-sends. */
+export function variantProtocolRetriesRateLimits(protocol: { version: number }): boolean {
+  return protocol.version === VARIANT_RATE_LIMIT_RETRY_VERSION
+}
+
 export type VariantArm = "baseline" | "references" | "open-questions"
 
 /** The arms, in the order their options are listed. */

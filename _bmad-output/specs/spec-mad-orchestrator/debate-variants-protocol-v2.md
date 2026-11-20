@@ -260,8 +260,9 @@ change a person makes after reading it.
   (`rateLimited`, `retryOf`). The relay's record names each planned wait, how long it lasted and
   whether it ran to its end or was cut short (`waitPlannedMs`, `waitedMs`, `waitOutcome`), and each
   re-send (`retryOf`); the launcher prints them when the relay stops. The debate-variants report
-  (`bun run eval-read`) does not yet count them; that rendering is needed before this version is
-  activated.
+  (`bun run eval-read`) counts them for each block's shared prefix and each continuation: the
+  requests settled rate-limited, the re-sends forwarded, and the re-sends settled not issued. A
+  re-send is a step, so it is never a newly issued attempt.
 - **Valid chains only.** The journal admits a re-send only of a request of the same attempt that
   settled rate-limited, once per such request, and at most three deep; on replay, a chain that breaks
   any of these is an integrity failure.

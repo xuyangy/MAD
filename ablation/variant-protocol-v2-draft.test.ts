@@ -54,6 +54,8 @@ describe("the debate-variants protocol v2 draft", () => {
       "it is an unknown amount whatever usage came with it, the halt latches, and it is never re-sent",
       "no other request of the attempt is forwarded",
       "on replay, a chain that breaks any of these is an integrity failure",
+      "the requests settled rate-limited, the re-sends forwarded, and the re-sends settled not issued",
+      "A re-send is a step, so it is never a newly issued attempt.",
     ]) {
       expect(d9, phrase).toContain(phrase)
     }

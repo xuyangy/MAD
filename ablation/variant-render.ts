@@ -13,7 +13,7 @@
  */
 
 import type { BlockPrecision, GateResult, PrecisionInterval, PrecisionRead, VariantPromotion } from "./variant-promotion.ts"
-import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, VariantReadOutcome } from "./variant-read.ts"
+import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, RateLimitCounts, VariantReadOutcome } from "./variant-read.ts"
 
 type VariantRead = Extract<VariantReadOutcome, { kind: "read" }>
 
@@ -31,6 +31,13 @@ export function renderVariantReport(read: VariantRead, precision: PrecisionRead,
     ...schedule.order.map((arms, index) => `  block ${index + 1} order: ${arms.join(", ")}`),
     `  planted-defect recall: ${read.sealProblem === null ? "scored against the committed labelled change" : `missing everywhere (${read.sealProblem})`}`,
     `  newly issued attempts: ${read.journalProblem === null ? "counted from the replayed journal" : `missing everywhere (${read.journalProblem})`}`,
+    `  rate limits: ${
+      !read.rateLimitRetries
+        ? `not applicable (protocol version ${schedule.protocol.version} defines no rate-limit re-sends, so a 429 is an unknown)`
+        : read.journalProblem === null
+          ? "rate-limited requests and their re-sends counted from the replayed journal (protocol D9)"
+          : `missing everywhere (${read.journalProblem})`
+    }`,
     `  adjudication sheet: ${precision.sheetProblem === null ? `${precision.sheet}; blind labelling is a procedure this file cannot show` : `${precision.sheet} (${precision.sheetProblem})`}`,
   ]
   for (const block of read.blocks) {
@@ -64,11 +71,18 @@ function measureText<T>(measure: Measure<T> | undefined, show: (value: T) => str
 const tokensText = (value: { executedHere: number; floor: boolean }) =>
   `${value.executedHere}${value.floor ? " (a floor: usage is not completely known)" : ""}`
 const count = (value: number) => String(value)
+const rateLimitText = (value: RateLimitCounts) =>
+  `rate-limited ${value.rateLimited}, re-sent ${value.resent}, re-sends not issued ${value.resendsNotIssued}`
+
+/** The rate-limit row, printed only when the sealed protocol defines rate-limit re-sends. */
+const rateLimitLines = (indent: string, measure: Measure<RateLimitCounts>): string[] =>
+  measure.kind === "not-applicable" ? [] : [`${indent}rate limits ${measureText(measure, rateLimitText)}`]
 
 function prefixLines(prefix: PrefixRead): string[] {
   return [
     `  shared prefix${prefix.runId === undefined ? "" : ` ${prefix.runId}`}: ${prefix.evidence.problem === null ? "forked" : `does not bind its arms (${prefix.evidence.problem})`}`,
     `    attempts ${measureText(prefix.attempts, count)}; executed-here tokens ${measureText(prefix.tokens, tokensText)}; unknown-usage turns ${measureText(prefix.unknownTurns, count)}`,
+    ...rateLimitLines("    ", prefix.rateLimits),
   ]
 }
 
@@ -84,6 +98,7 @@ function continuationLines(entry: ContinuationRead, precision: BlockPrecision | 
     `    binding: ${entry.problems.length === 0 ? "bound" : `NOT bound — ${entry.problems.join("; ")}`}`,
     `    completed: ${entry.completed ? "yes" : "no"}`,
   ]
+  lines.push(...rateLimitLines("    ", entry.rateLimits))
   const m = entry.measures
   if (m === undefined) return lines
   lines.push(

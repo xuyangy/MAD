@@ -627,7 +627,7 @@ describe("the journal under protocol v2's rate-limit rule", () => {
     await lock.lock.release()
   })
 
-  test("two re-sends asked for one 429 at once: the duplicate stops the runner, so neither branch is forwarded; a chain past three re-sends is refused", async () => {
+  test("two re-sends asked for one 429 at once: the duplicate stops the runner, so neither branch is forwarded; a 429 to the third re-send is unknown, so no fourth is admitted", async () => {
     const { journal } = await journalIn({ rateLimitRetry: true })
     const decision = await journal.admission(binding).admit(discover)
     if (!decision.ok || decision.turn === undefined) throw new Error("not admitted")
@@ -649,13 +649,17 @@ describe("the journal under protocol v2's rate-limit rule", () => {
       await step.settle(zero)
       parent = step.step
     }
+    // The terminal exception: the third re-send's 429 is settled unknown, and the halt latches.
+    const third = deep.journal.bill().requests.find((request) => request.step === parent)!
+    expect([third.state, third.rateLimited, third.why]).toEqual(["unknown", undefined, RATE_LIMITED_UNKNOWN])
+    expect(deep.journal.bill().halt).not.toBeNull()
     const fourth = await attempt.turn.admitStep({ retryOf: parent })
     expect(fourth.ok).toBe(false)
-    expect(deep.journal.bill().stop).toContain("protocol v2 allows 3")
+    expect(deep.journal.bill().stop).toContain("did not settle rate-limited")
     await deep.journal.close()
   })
 
-  test("on replay a broken chain is an integrity failure: an unknown parent, a second re-send, another attempt's parent, a parent not rate-limited, or a fourth re-send", async () => {
+  test("on replay a broken chain is an integrity failure: an unknown parent, a second re-send, another attempt's parent, a parent not rate-limited, or a third re-send settled rate-limited", async () => {
     const issued = (id: string, extra: Record<string, unknown> = {}) =>
       JSON.stringify({ type: "issued", physicalId: id, category: "blocks", block: 1, phase: "prefix", stage: "discover", slot: "discovery-2", attempt: 1, runId: "run-1", scope: "debate-variants", ...extra })
     const limited = (id: string) => JSON.stringify({ type: "settled", physicalId: id, settlement: zero })
@@ -666,15 +670,14 @@ describe("the journal under protocol v2's rate-limit rule", () => {
       ["another attempt's parent", [issued("request-1", { slot: "discovery-1" }), limited("request-1"), issued("request-2", { step: 2, retryOf: "request-1" }), plain("request-2")], "a request of another attempt"],
       ["a parent not rate-limited", [issued("request-1"), plain("request-1"), issued("request-2", { step: 2, retryOf: "request-1" }), plain("request-2")], "which had not settled rate-limited"],
       [
-        "a fourth re-send",
+        "a third re-send settled rate-limited",
         [
           issued("request-1"), limited("request-1"),
           issued("request-2", { step: 2, retryOf: "request-1" }), limited("request-2"),
           issued("request-3", { step: 3, retryOf: "request-2" }), limited("request-3"),
           issued("request-4", { step: 4, retryOf: "request-3" }), limited("request-4"),
-          issued("request-5", { step: 5, retryOf: "request-4" }), plain("request-5"),
         ],
-        "past the 3 protocol v2 allows",
+        "line 8 settles `request-4`, re-send number 3, rate-limited, and protocol v2 settles a 429 to it `unknown`",
       ],
     ]
     for (const [label, rows, expected] of cases) {
@@ -686,6 +689,19 @@ describe("the journal under protocol v2's rate-limit rule", () => {
       expect(replayed.ok, label).toBe(false)
       if (!replayed.ok) expect(replayed.reason, label).toContain(expected)
     }
+  })
+
+  test("on replay a request carries only its issued line's own fields: a stray rateLimited on an issued line marks nothing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "mad-rate-limit-"))
+    scratch.push(dir)
+    const file = join(dir, JOURNAL_FILE)
+    const line = { type: "issued", physicalId: "request-1", category: "blocks", block: 1, phase: "prefix", stage: "discover", slot: "discovery-2", attempt: 1, runId: "run-1", scope: "debate-variants", rateLimited: true, why: "planted" }
+    await writeFile(file, `${JSON.stringify(line)}\n${JSON.stringify({ type: "settled", physicalId: "request-1", settlement: { kind: "usage", tokens: { ...emptyTokenUsage(), input: 7 } } })}\n`)
+    const replayed = await replayPersistedJournal(file, "tokens", "debate-variants", undefined, { rateLimitRetry: true })
+    if (!replayed.ok) throw new Error(replayed.reason)
+    expect(replayed.bill.requests[0]!.rateLimited).toBeUndefined()
+    expect(replayed.bill.requests[0]!.why).toBeUndefined()
+    expect(replayed.bill.requests[0]!.state).toBe("usage")
   })
 
   test("the public replay reads rate-limit lines only when asked to; a valid chain then reads, and a v1 journal reads either way", async () => {

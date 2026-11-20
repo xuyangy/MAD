@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -23,6 +23,7 @@ import { ADJUDICATION_SHEET_FILE, ADJUDICATION_SHEET_VERSION } from "./adjudicat
 import { ADVERSARIAL_DIRECTORY, ADVERSARIAL_SCHEDULE_FILE } from "./adversarial-schedule.ts"
 import { BUNDLE_FILE } from "./bundle.ts"
 import { readBundle } from "./read-bundle.ts"
+import { JOURNAL_FILE } from "./journal.ts"
 import { known } from "./manifest.ts"
 import { createSchedule, SCHEDULE_FILE, sha256 } from "./schedule.ts"
 import { runVariantBlocks } from "./variant-runner.ts"
@@ -49,10 +50,11 @@ const CRITICAL = {
   findings: [{ claim: "The fee is applied before the rate is validated.", reasoning: "NaN total.", severity: "critical", file: "src/pay.ts", startLine: 1, endLine: 1 }],
 }
 
-async function bundle() {
+/** `failPhase`: block 1's continuation of that arm fails at its judge, so later blocks are not attempted. */
+async function bundle(version = 1, failPhase?: string) {
   const root = await tempDir()
   const dir = await tempDir()
-  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: 1\nfrozen_hash: PENDING\n---\n\n# test\n`
+  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: ${version}\nfrozen_hash: PENDING\n---\n\n# test\n`
   const protocolFile = join(dir, "protocol.md")
   await writeFile(protocolFile, pending.replace("frozen_hash: PENDING", `frozen_hash: ${sha256(pending)}`))
   const resolved = selectRoster([candidate("anthropic", "claude-sonnet-4-5"), candidate("openai", "gpt-5")], { slots: 2, providerConfigKey: "provider" })
@@ -72,10 +74,11 @@ async function bundle() {
     worktree: WORKTREE,
     priorWarnings: resolved.warnings,
     clock: fakeClock(),
-    backendFor: (): ModelBackend => ({
+    backendFor: (context): ModelBackend => ({
       capabilities: (): BackendCapabilities => ({ tools: true }),
       async runTurn<T>(slot: string, instructions: string, _prompt: string, schema: ZodType<T>): Promise<Envelope<T>> {
         const role = judgeRoleOf(instructions)
+        if (role !== undefined && context.block === 1 && context.phase === failPhase) throw new Error("socket closed")
         const payload = role !== undefined ? DEFAULT_JUDGE_ANSWERS[role] : instructions === CODING_DISCOVERY_GENERALIST.text ? CRITICAL : { turns: [] }
         return { ok: true, slot, value: schema.parse(payload), tokens: { ...emptyTokenUsage(), input: 10, output: 20 } }
       },
@@ -246,5 +249,74 @@ describe("eval-read", () => {
     const { code, text } = await captured(root)
     expect(code).toBe(0)
     expect(text).not.toContain("MAD debate-variants")
+  })
+})
+
+describe("the rate-limit rows", () => {
+  async function report(root: string): Promise<string> {
+    const read = await readVariantBundle(root)
+    if (read.kind !== "read") throw new Error(read.reason)
+    const precision = await readVariantPrecision(read)
+    return renderVariantReport(read, precision, evaluatePromotion(read, precision))
+  }
+
+  test("under version 1 one header line says they are not applicable, and no phase prints a rate-limit row", async () => {
+    const { root } = await bundle()
+    const text = await report(root)
+    expect(text).toContain("  rate limits: not applicable (protocol version 1 defines no rate-limit re-sends, so a 429 is an unknown)")
+    expect(text).not.toContain("    rate limits ")
+  })
+
+  test("an incomplete version 1 report prints no rate-limit row; an incomplete version 2 report prints one for every slot, bound or not", async () => {
+    // Block 1's references continuation fails, so blocks 2 and 3 are not attempted.
+    for (const version of [1, 2]) {
+      const { root } = await bundle(version, "references")
+      const text = await report(root)
+      const rows = text.match(/    rate limits [^\n]*/g) ?? []
+      if (version === 1) expect(rows).toEqual([])
+      else {
+        expect(rows.length).toBe(12)
+        const block2 = text.slice(text.indexOf("Block 2"), text.indexOf("Block 3"))
+        expect(block2).toContain("    rate limits missing (its prefix evidence is not this schedule's block 2")
+        expect(block2).toMatch(/  references \(\w+\)\n    status: [^\n]*\n    binding: NOT bound[^\n]*\n    completed: no\n    rate limits missing \(this slot's evidence is not bound/)
+      }
+    }
+  })
+
+  test("under version 2 the header says they are counted, and the prefix and every continuation print their counts", async () => {
+    const { root } = await bundle(2)
+    const read = await readVariantBundle(root)
+    if (read.kind !== "read") throw new Error(read.reason)
+    const runId = read.blocks[0]!.continuations.find((entry) => entry.slot.arm === "baseline")!.runId!
+    const row = (physicalId: string, attempt: number, extra: Record<string, unknown> = {}) =>
+      ({ type: "issued", physicalId, category: "blocks", block: 1, phase: "baseline", stage: "judge", slot: "discovery-1", attempt, runId, scope: "debate-variants", ...extra })
+    const limited = { kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 429 } }
+    const lines = [
+      row("r1", 99),
+      { type: "settled", physicalId: "r1", settlement: limited },
+      row("r2", 99, { step: 2, retryOf: "r1" }),
+      { type: "settled", physicalId: "r2", settlement: { kind: "usage", tokens: { ...emptyTokenUsage(), input: 3 } } },
+      row("r3", 98),
+      { type: "settled", physicalId: "r3", settlement: limited },
+      row("r4", 98, { step: 2, retryOf: "r3" }),
+      { type: "settled", physicalId: "r4", settlement: { kind: "not-issued" } },
+    ]
+    await appendFile(join(root, JOURNAL_FILE), lines.map((line) => `${JSON.stringify(line)}\n`).join(""))
+    const text = await report(root)
+    expect(text).toContain("  rate limits: rate-limited requests and their re-sends counted from the replayed journal (protocol D9)")
+    const block1 = text.slice(text.indexOf("Block 1"), text.indexOf("Block 2"))
+    expect(block1).toMatch(/shared prefix [^\n]*\n    attempts [^\n]*\n    rate limits rate-limited 0, re-sent 0, re-sends not issued 0\n/)
+    const baseline = block1.slice(block1.indexOf("  baseline (first)"), block1.indexOf("  references ("))
+    expect(baseline).toContain("    rate limits rate-limited 2, re-sent 1, re-sends not issued 1")
+    expect(text.match(/    rate limits rate-limited /g)?.length).toBe(12)
+  })
+
+  test("under version 2 a journal that does not replay makes the header and every row missing", async () => {
+    const { root } = await bundle(2)
+    const orphan = { type: "issued", physicalId: "orphan", category: "blocks", block: 1, phase: "baseline", stage: "judge", slot: "s", attempt: 9, step: 2, retryOf: "nowhere", runId: "x", scope: "debate-variants" }
+    await appendFile(join(root, JOURNAL_FILE), `${JSON.stringify(orphan)}\n${JSON.stringify({ type: "settled", physicalId: "orphan", settlement: { kind: "usage", tokens: emptyTokenUsage() } })}\n`)
+    const text = await report(root)
+    expect(text).toMatch(/\n  rate limits: missing everywhere \(the journal does not replay: [^\n]*which no earlier line issued/)
+    expect(text).toContain("    rate limits missing (the journal does not replay")
   })
 })

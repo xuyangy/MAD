@@ -209,6 +209,7 @@ function arm(name: string, block: number, spec: ArmSpec): ContinuationRead {
     runId: `${name}-${block}`,
     problems: [],
     completed: true,
+    rateLimits: gone,
     measures,
   }
 }
@@ -222,6 +223,7 @@ function constructed(blocks: BlockSpec[]): { read: Extract<VariantReadOutcome, {
     schedule: { scheduleHash: "sha256:test" } as never,
     sealProblem: null,
     journalProblem: null,
+    rateLimitRetries: false,
     blocks: blocks.map((spec, index) => {
       const block = index + 1
       const continuations = (["baseline", "references", "open-questions"] as const).map((name) => arm(name, block, spec[name] ?? {}))

@@ -635,8 +635,9 @@ class JournalState {
         this.fail({ reason: `request \`${line.physicalId}\` was issued twice`, physicalId: line.physicalId })
         return
       }
-      const { type: _type, ...request } = line
-      this.requests.set(line.physicalId, { ...request, state: "in-flight" })
+      // Only the issued line's own fields are carried: a settlement's marks, such as
+      // \`rateLimited\`, come from a validated settlement and never from an issued line.
+      this.requests.set(line.physicalId, { ...issuedFields(line), state: "in-flight" })
       return
     }
     const request = this.requests.get(line.physicalId)
@@ -1200,12 +1201,39 @@ async function replayFile(file: string, mode?: AccountingMode, scope?: JournalSc
 /** Protocol v2 (D9): the most re-sends that follow one rate-limited request. */
 export const MAX_RATE_LIMIT_RESENDS = 3
 
+/** The fields of an issued line a billed request carries, and no others. */
+function issuedFields(line: IssuedLine): Omit<BilledRequest, "state"> {
+  return {
+    physicalId: line.physicalId,
+    category: line.category,
+    block: line.block,
+    phase: line.phase,
+    stage: line.stage,
+    slot: line.slot,
+    attempt: line.attempt,
+    ...(line.step === undefined ? {} : { step: line.step }),
+    runId: line.runId,
+    ...(line.mode === undefined ? {} : { mode: line.mode }),
+    ...(line.scope === undefined ? {} : { scope: line.scope }),
+    ...(line.retryOf === undefined ? {} : { retryOf: line.retryOf }),
+  }
+}
+
+/** Protocol v2 (D9): how many re-sends deep a request is, counted along its \`retryOf\` links; 0 for a request that re-sends nothing. */
+function resendDepth(requests: ReadonlyMap<string, { retryOf?: string }>, physicalId: string): number {
+  let depth = 0
+  for (let at = requests.get(physicalId)?.retryOf; at !== undefined && depth <= MAX_RATE_LIMIT_RESENDS; at = requests.get(at)?.retryOf) depth += 1
+  return depth
+}
+
 /**
  * Why the journal's rate-limit retries do not form valid chains, or `null`. A
  * step marked `retryOf` must follow, in the file, the issued line of its parent
  * and that parent's `rateLimited` settlement; the parent must be a request of the
  * same attempt (run, category, block, phase, stage, slot and attempt); no parent
- * has two re-sends; and no chain holds more than `MAX_RATE_LIMIT_RESENDS`.
+ * has two re-sends; no chain holds more than `MAX_RATE_LIMIT_RESENDS`; and the
+ * last re-send a chain allows never settles rate-limited, because a 429 to it is
+ * settled `unknown`.
  */
 function retryLineageProblem(lines: readonly JournalLine[]): string | null {
   const issued = new Map<string, { line: IssuedLine; depth: number }>()
@@ -1213,7 +1241,13 @@ function retryLineageProblem(lines: readonly JournalLine[]): string | null {
   const resent = new Set<string>()
   for (const [position, line] of lines.entries()) {
     if (line.type === "settled") {
-      if (line.settlement.kind === "usage" && line.settlement.rateLimited !== undefined) rateLimited.add(line.physicalId)
+      if (line.settlement.kind === "usage" && line.settlement.rateLimited !== undefined) {
+        const depth = issued.get(line.physicalId)?.depth ?? 0
+        if (depth >= MAX_RATE_LIMIT_RESENDS) {
+          return `line ${position + 1} settles \`${line.physicalId}\`, re-send number ${depth}, rate-limited, and protocol v2 settles a 429 to it \`unknown\``
+        }
+        rateLimited.add(line.physicalId)
+      }
       continue
     }
     if (line.type !== "issued") continue
@@ -2227,7 +2261,12 @@ export async function openJournal(
   function settleFor(physicalId: string): (settlement: AdmissionSettlement) => Promise<void> {
     return async (given) => {
       try {
-        const settlement = normalizedSettlement(given, mode, rateLimits)
+        const normalized = normalizedSettlement(given, mode, rateLimits)
+        // Protocol v2 (D9), the terminal exception: a 429 to the last re-send a chain allows is an unknown.
+        const settlement: AdmissionSettlement =
+          normalized.kind === "usage" && normalized.rateLimited !== undefined && resendDepth(state.requests, physicalId) >= MAX_RATE_LIMIT_RESENDS
+            ? { kind: "unknown", why: RATE_LIMITED_UNKNOWN }
+            : normalized
         const request = state.requests.get(physicalId)!
         const previous = state.settlementOf(request)
         if (previous !== undefined && sameJson(previous, settlement)) return

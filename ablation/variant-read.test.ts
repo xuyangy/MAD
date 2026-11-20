@@ -30,7 +30,7 @@ import { createSchedule, SCHEDULE_FILE, sha256, SLOT_STATUS_FILE } from "./sched
 import { runVariantBlocks } from "./variant-runner.ts"
 import { readVariantBundle, referencesOf, type ContinuationRead } from "./variant-read.ts"
 import { createVariantSchedule } from "./variant-schedule.ts"
-import { VARIANT_PROTOCOL_ID } from "./variants.ts"
+import { VARIANT_PROTOCOL_ID, variantProtocolRetriesRateLimits } from "./variants.ts"
 
 const WORKTREE = new URL("..", import.meta.url).pathname
 const ROUTING_PROTOCOL = new URL("../_bmad-output/specs/spec-mad-orchestrator/evaluation-protocol.md", import.meta.url).pathname
@@ -72,11 +72,13 @@ async function bundle(
     fixture?: typeof LABELLED_CHANGE_SEAL
     change?: ReturnType<typeof fakeChange>
     fork?: Parameters<typeof runVariantBlocks>[0]["fork"]
+    /** The sealed protocol's version; 1 when absent. */
+    version?: number
   } = {},
 ) {
   const root = await tempDir()
   const dir = await tempDir()
-  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: 1\nfrozen_hash: PENDING\n---\n\n# test\n`
+  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: ${options.version ?? 1}\nfrozen_hash: PENDING\n---\n\n# test\n`
   const protocolFile = join(dir, "protocol.md")
   await writeFile(protocolFile, pending.replace("frozen_hash: PENDING", `frozen_hash: ${sha256(pending)}`))
   const resolved = selectRoster([candidate("anthropic", "claude-sonnet-4-5"), candidate("openai", "gpt-5")], { slots: 2, providerConfigKey: "provider" })
@@ -480,5 +482,129 @@ describe("referencesOf", () => {
       kind: "measured",
       value: { changes: 2, withValidCitation: 1, flagged: 1, citedShare: { kind: "measured", value: 0.5 } },
     })
+  })
+})
+
+describe("rate limits (protocol v2, D9)", () => {
+  const limited = { kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 429 } }
+  const issued = (physicalId: string, block: number, phase: string, runId: string, attempt: number, extra: Record<string, unknown> = {}) =>
+    ({ type: "issued", physicalId, category: "blocks", block, phase, stage: "judge", slot: "discovery-1", attempt, runId, scope: "debate-variants", ...extra })
+  const settled = (physicalId: string, settlement: unknown) => ({ type: "settled", physicalId, settlement })
+  /** Two chains in one phase: a 429, a re-send answered 429, and a second re-send that settled; then a 429 whose re-send was never forwarded. */
+  const chains = (block: number, phase: string, runId: string, tag: string) => [
+    issued(`${tag}-a1`, block, phase, runId, 98),
+    settled(`${tag}-a1`, limited),
+    issued(`${tag}-a2`, block, phase, runId, 98, { step: 2, retryOf: `${tag}-a1` }),
+    settled(`${tag}-a2`, limited),
+    issued(`${tag}-a3`, block, phase, runId, 98, { step: 3, retryOf: `${tag}-a2` }),
+    settled(`${tag}-a3`, { kind: "usage", tokens: { ...emptyTokenUsage(), input: 7 } }),
+    issued(`${tag}-b1`, block, phase, runId, 99),
+    settled(`${tag}-b1`, limited),
+    issued(`${tag}-b2`, block, phase, runId, 99, { step: 2, retryOf: `${tag}-b1` }),
+    settled(`${tag}-b2`, { kind: "not-issued" }),
+  ]
+  const append = (root: string, rows: unknown[]) => appendFile(join(root, JOURNAL_FILE), rows.map((row) => `${JSON.stringify(row)}\n`).join(""))
+  const zero = { kind: "measured" as const, value: { rateLimited: 0, resent: 0, resendsNotIssued: 0 } }
+
+  test("only version 2 defines them: under version 1 or 3 the measure is not applicable everywhere, and a journal holding rate-limit lines does not replay", async () => {
+    expect([1, 2, 3].map((version) => variantProtocolRetriesRateLimits({ version }))).toEqual([false, true, false])
+    for (const version of [1, 3]) {
+      const { root } = await bundle({ version })
+      const clean = await read(root)
+      expect(clean.rateLimitRetries).toBe(false)
+      for (const block of clean.blocks) {
+        expect(block.prefix.rateLimits).toEqual({ kind: "not-applicable", reason: expect.stringContaining("defines no rate-limit re-sends") })
+        for (const entry of block.continuations) expect(entry.rateLimits.kind).toBe("not-applicable")
+    }
+    await append(root, chains(2, "references", cont(clean, 2, "references").runId!, "x"))
+    const refused = await read(root)
+    expect(refused.journalProblem).toContain("the journal does not replay")
+    expect(cont(refused, 2, "references").measures!.attempts.kind).toBe("missing")
+    }
+  })
+
+  test("under version 2 every phase counts its rate-limited requests and re-sends; a re-send is never a newly issued attempt", async () => {
+    const { root } = await bundle({ version: 2 })
+    const clean = await read(root)
+    expect(clean.rateLimitRetries).toBe(true)
+    expect(clean.journalProblem).toBeNull()
+    for (const block of clean.blocks) {
+      expect(block.prefix.rateLimits).toEqual(zero)
+      for (const entry of block.continuations) expect(entry.rateLimits).toEqual(zero)
+    }
+    const before = cont(clean, 2, "references").measures!.attempts
+    const prefixBefore = clean.blocks[0]!.prefix.attempts
+    if (before.kind !== "measured" || prefixBefore.kind !== "measured") throw new Error("not measured")
+    await append(root, [
+      ...chains(2, "references", cont(clean, 2, "references").runId!, "c"),
+      ...chains(1, "prefix", clean.blocks[0]!.prefix.runId!, "p").slice(0, 4),
+    ])
+    const result = await read(root)
+    expect(result.journalProblem).toBeNull()
+    expect(cont(result, 2, "references").rateLimits).toEqual({ kind: "measured", value: { rateLimited: 3, resent: 2, resendsNotIssued: 1 } })
+    // The two chains' first requests are attempts; their re-sends are steps.
+    expect(cont(result, 2, "references").measures!.attempts).toEqual({ kind: "measured", value: before.value + 2 })
+    expect(result.blocks[0]!.prefix.rateLimits).toEqual({ kind: "measured", value: { rateLimited: 2, resent: 1, resendsNotIssued: 0 } })
+    expect(result.blocks[0]!.prefix.attempts).toEqual({ kind: "measured", value: prefixBefore.value + 1 })
+    // Every other phase is untouched.
+    expect(cont(result, 2, "baseline").rateLimits).toEqual(zero)
+    expect(result.blocks[1]!.prefix.rateLimits).toEqual(zero)
+  })
+
+  test("under version 2 a terminal re-send settled unknown counts as forwarded, and an ordinary step is no re-send", async () => {
+    const { root } = await bundle({ version: 2 })
+    const runId = cont(await read(root), 3, "open-questions").runId!
+    await append(root, [
+      issued("t1", 3, "open-questions", runId, 97),
+      settled("t1", limited),
+      issued("t2", 3, "open-questions", runId, 97, { step: 2, retryOf: "t1" }),
+      settled("t2", limited),
+      issued("t3", 3, "open-questions", runId, 97, { step: 3, retryOf: "t2" }),
+      settled("t3", limited),
+      issued("t4", 3, "open-questions", runId, 97, { step: 4, retryOf: "t3" }),
+      settled("t4", { kind: "unknown", why: "the provider answered HTTP 429, which carries no usage figure" }),
+      issued("s1", 3, "open-questions", runId, 96),
+      settled("s1", { kind: "usage", tokens: { ...emptyTokenUsage(), input: 2 } }),
+      issued("s2", 3, "open-questions", runId, 96, { step: 2 }),
+      settled("s2", { kind: "usage", tokens: { ...emptyTokenUsage(), input: 2 } }),
+    ])
+    const result = await read(root)
+    expect(result.journalProblem).toBeNull()
+    expect(cont(result, 3, "open-questions").rateLimits).toEqual({ kind: "measured", value: { rateLimited: 3, resent: 3, resendsNotIssued: 0 } })
+  })
+
+  test("unbound slots and unbound prefixes: not applicable under version 1, missing with the reason under version 2", async () => {
+    // Block 1's baseline fails at its judge, so blocks 2 and 3 are not attempted and have no prefix evidence.
+    for (const version of [1, 2]) {
+      const { root } = await bundle({ version, fail: (call) => call.block === 1 && call.phase === "baseline" && call.stage === "judge" })
+      const result = await read(root)
+      const later = cont(result, 2, "references")
+      expect(later.measures).toBeUndefined()
+      expect(result.blocks[1]!.prefix.evidence.problem).not.toBeNull()
+      if (version === 1) {
+        expect(later.rateLimits.kind).toBe("not-applicable")
+        expect(result.blocks[1]!.prefix.rateLimits.kind).toBe("not-applicable")
+      } else {
+        expect(later.rateLimits).toEqual({ kind: "missing", reason: expect.stringContaining("not bound") })
+        expect(result.blocks[1]!.prefix.rateLimits).toEqual({ kind: "missing", reason: expect.stringContaining("prefix evidence") })
+        expect(cont(result, 1, "baseline").rateLimits).toEqual(zero)
+      }
+    }
+  })
+
+  test("under version 2 a rate-limit row naming another run makes that phase's figures missing, and a broken chain makes every figure missing", async () => {
+    const { root } = await bundle({ version: 2 })
+    await append(root, chains(3, "baseline", "other", "f").slice(0, 2))
+    const foreign = await read(root)
+    expect(cont(foreign, 3, "baseline").rateLimits).toEqual({ kind: "missing", reason: expect.stringContaining("names run `other`") })
+    expect(cont(foreign, 3, "references").rateLimits).toEqual(zero)
+
+    const second = await bundle({ version: 2 })
+    const runId = cont(await read(second.root), 1, "baseline").runId!
+    await append(second.root, [issued("orphan", 1, "baseline", runId, 97, { step: 2, retryOf: "nowhere" }), settled("orphan", { kind: "usage", tokens: emptyTokenUsage() })])
+    const broken = await read(second.root)
+    expect(broken.journalProblem).toContain("which no earlier line issued")
+    expect(cont(broken, 1, "baseline").rateLimits).toEqual({ kind: "missing", reason: expect.stringContaining("which no earlier line issued") })
+    expect(broken.blocks[0]!.prefix.rateLimits.kind).toBe("missing")
   })
 })

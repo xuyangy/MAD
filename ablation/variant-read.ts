@@ -48,6 +48,16 @@
  *   measure missing rather than filtering it away. A journal that does not
  *   replay in the debate-variants scope, or holds an integrity failure or an
  *   uncertain request, makes it missing for every slot.
+ * - **Rate limits** (protocol v2, D9), from the same rows by the same rules:
+ *   the requests settled as a `rateLimited` known zero, the re-sends
+ *   (`retryOf`) forwarded, and the re-sends admitted but settled `not-issued`.
+ *   A re-send is a step, so it is never a newly issued attempt. The journal is
+ *   read accepting rate-limit lines only when the sealed schedule's protocol
+ *   version defines them (`variantProtocolRetriesRateLimits`). Under any other
+ *   version the measure is not applicable for every prefix and slot, bound or
+ *   not, and a journal holding such lines does not replay. Under that version
+ *   it is reported for every slot: missing, with the reason, for a slot whose
+ *   evidence is not bound.
  * - **The shared prefix** is reported once per block, with its own tokens and
  *   attempts by the same rules, and is never part of a continuation's figures.
  * - **references arm**: position changes, those citing at least one valid
@@ -88,7 +98,7 @@ import { readPrefixEvidence, type PrefixReport } from "./paired-read.ts"
 import { readBundle, type ArmRow, type BundleReadOutcome } from "./read-bundle.ts"
 import { canonicalJson, readStatusLines, SLOT_STATUS_FILE, type SlotStatus } from "./schedule.ts"
 import { readVariantSchedule, type VariantSchedule, type VariantScheduleRead, type VariantSlot } from "./variant-schedule.ts"
-import type { VariantArm } from "./variants.ts"
+import { variantProtocolRetriesRateLimits, type VariantArm } from "./variants.ts"
 
 export type Measure<T> =
   | { kind: "measured"; value: T }
@@ -108,6 +118,16 @@ export interface ContinuationMeasures {
   questionsDelivered: Measure<number>
 }
 
+/** One phase's rate-limit figures under protocol v2 (D9). */
+export interface RateLimitCounts {
+  /** Requests settled as a known zero because the provider answered HTTP 429 before any response body. */
+  rateLimited: number
+  /** Re-sends (`retryOf`) that were forwarded, whatever they settled as. */
+  resent: number
+  /** Re-sends admitted but settled `not-issued`: the chain ended before they were forwarded. */
+  resendsNotIssued: number
+}
+
 export interface ContinuationRead {
   slot: VariantSlot
   /** The slot's last terminal status line, or why none could be read. */
@@ -118,6 +138,8 @@ export interface ContinuationRead {
   problems: string[]
   /** Bound, its slot `completed`, and its manifest finished. */
   completed: boolean
+  /** Read for every slot: not applicable whenever the sealed protocol defines no re-sends, missing for an unbound slot. */
+  rateLimits: Measure<RateLimitCounts>
   /** Present only for a bound slot. */
   measures?: ContinuationMeasures
   /** The bound manifest's canonical findings, for a later reader of the same binding. Present only for a bound slot. */
@@ -131,6 +153,7 @@ export interface PrefixRead {
   tokens: Measure<{ executedHere: number; floor: boolean }>
   unknownTurns: Measure<number>
   attempts: Measure<number>
+  rateLimits: Measure<RateLimitCounts>
 }
 
 export type Contrast =
@@ -154,6 +177,8 @@ export type VariantReadOutcome =
       sealProblem: string | null
       /** Why the journal gave no attempt counts, or `null`. */
       journalProblem: string | null
+      /** Whether the sealed protocol defines rate-limit re-sends, so the journal was read accepting them. */
+      rateLimitRetries: boolean
       blocks: VariantBlockRead[]
     }
   | { kind: "refused"; reason: string }
@@ -223,7 +248,15 @@ async function read(
     }
     blocks.push({ block, prefix, continuations, contrasts: contrastsOf(continuations) })
   }
-  return { kind: "read", root, schedule, sealProblem, journalProblem: journal.ok ? null : journal.reason, blocks }
+  return {
+    kind: "read",
+    root,
+    schedule,
+    sealProblem,
+    journalProblem: journal.ok ? null : journal.reason,
+    rateLimitRetries: journal.rateLimitRetries,
+    blocks,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -314,25 +347,30 @@ async function slotStatuses(root: string, schedule: VariantSchedule): Promise<Ma
   return result
 }
 
-type JournalRows = { ok: true; requests: BilledRequest[] } | { ok: false; reason: string }
+type JournalRows = ({ ok: true; requests: BilledRequest[] } | { ok: false; reason: string }) & { rateLimitRetries: boolean }
 
-/** The journal replayed in the debate-variants scope against the sealed allowances, or why its rows cannot be counted. */
+/**
+ * The journal replayed in the debate-variants scope against the sealed
+ * allowances, accepting rate-limit lines exactly when the sealed protocol
+ * defines them, or why its rows cannot be counted.
+ */
 async function journalRows(root: string, schedule: VariantSchedule): Promise<JournalRows> {
+  const rateLimitRetries = variantProtocolRetriesRateLimits(schedule.protocol)
+  const refuse = (reason: string): JournalRows => ({ ok: false, reason, rateLimitRetries })
   const limits = sealedVariantAllowances(schedule.config.allowances)
-  if (!limits.ok) return { ok: false, reason: `the schedule's allowances cannot be read: ${limits.reason}` }
-  const replayed = await replayPersistedJournal(join(root, JOURNAL_FILE), "tokens", "debate-variants", limits.allowances)
-  if (!replayed.ok) return { ok: false, reason: `the journal does not replay: ${replayed.reason}` }
-  if (!replayed.existed) return { ok: false, reason: "the journal does not exist" }
+  if (!limits.ok) return refuse(`the schedule's allowances cannot be read: ${limits.reason}`)
+  const policy = rateLimitRetries ? { rateLimitRetry: true as const } : {}
+  const replayed = await replayPersistedJournal(join(root, JOURNAL_FILE), "tokens", "debate-variants", limits.allowances, policy)
+  if (!replayed.ok) return refuse(`the journal does not replay: ${replayed.reason}`)
+  if (!replayed.existed) return refuse("the journal does not exist")
   const bill = replayed.bill
-  if (bill.integrity.length > 0) return { ok: false, reason: `the journal records ${bill.integrity.length} integrity failure(s): ${bill.integrity[0]!.reason}` }
-  if (bill.uncertain.length > 0) {
-    return { ok: false, reason: `the journal holds ${bill.uncertain.length} request(s) issued and never settled, so no count is final` }
-  }
-  return { ok: true, requests: bill.requests }
+  if (bill.integrity.length > 0) return refuse(`the journal records ${bill.integrity.length} integrity failure(s): ${bill.integrity[0]!.reason}`)
+  if (bill.uncertain.length > 0) return refuse(`the journal holds ${bill.uncertain.length} request(s) issued and never settled, so no count is final`)
+  return { ok: true, requests: bill.requests, rateLimitRetries }
 }
 
-/** One phase's newly issued attempts: its Blocks rows with no step and not `not-issued`, every row naming `runId`. */
-function attemptsOf(journal: JournalRows, block: number, phase: string, runId: string | undefined): Measure<number> {
+/** One phase's Blocks rows, every row naming `runId`, or why they cannot be counted. */
+function phaseRows(journal: JournalRows, block: number, phase: string, runId: string | undefined): BilledRequest[] | { kind: "missing"; reason: string } {
   if (!journal.ok) return missing(journal.reason)
   if (runId === undefined) return missing("no run id is bound to this phase")
   const rows = journal.requests.filter((request) => request.category === "blocks" && request.block === block && request.phase === phase)
@@ -340,7 +378,34 @@ function attemptsOf(journal: JournalRows, block: number, phase: string, runId: s
   if (foreign !== undefined) {
     return missing(`journal row \`${foreign.physicalId}\` of block ${block} ${phase} names run \`${foreign.runId}\`, not \`${runId}\``)
   }
+  return rows
+}
+
+/** One phase's newly issued attempts: its rows with no step and not `not-issued`. */
+function attemptsOf(journal: JournalRows, block: number, phase: string, runId: string | undefined): Measure<number> {
+  const rows = phaseRows(journal, block, phase, runId)
+  if (!Array.isArray(rows)) return rows
   return measured(rows.filter((request) => request.step === undefined && request.state !== "not-issued").length)
+}
+
+const NO_RATE_LIMIT_RESENDS = notApplicable("the sealed protocol defines no rate-limit re-sends, so a 429 is an unknown")
+
+/** Not applicable when the sealed protocol defines no rate-limit re-sends, otherwise `why`. */
+function rateLimitsOr(journal: JournalRows, why: { kind: "missing"; reason: string }): Measure<RateLimitCounts> {
+  return journal.rateLimitRetries ? why : NO_RATE_LIMIT_RESENDS
+}
+
+/** One phase's rate-limited requests and re-sends, or not applicable when the sealed protocol defines none. */
+function rateLimitsOf(journal: JournalRows, block: number, phase: string, runId: string | undefined): Measure<RateLimitCounts> {
+  if (!journal.rateLimitRetries) return NO_RATE_LIMIT_RESENDS
+  const rows = phaseRows(journal, block, phase, runId)
+  if (!Array.isArray(rows)) return rows
+  const resends = rows.filter((request) => request.retryOf !== undefined)
+  return measured({
+    rateLimited: rows.filter((request) => request.rateLimited === true).length,
+    resent: resends.filter((request) => request.state !== "not-issued").length,
+    resendsNotIssued: resends.filter((request) => request.state === "not-issued").length,
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -494,14 +559,15 @@ async function readPrefix(
   const base = { block, evidence, ...(runId === undefined ? {} : { runId }) }
   if (!own) {
     const why = missing(`its prefix evidence is not this schedule's block ${block}: ${evidence.problem ?? "unreadable"}`)
-    return { ...base, attempts: why, tokens: why, unknownTurns: why }
+    return { ...base, attempts: why, rateLimits: rateLimitsOr(journal, why), tokens: why, unknownTurns: why }
   }
   const attempts = attemptsOf(journal, block, "prefix", runId)
+  const rateLimits = rateLimitsOf(journal, block, "prefix", runId)
   // The fork question is answered above; the record is loaded on identity alone.
   const loaded = await loadPrefixRecord(root, schedule, { block, prefix: { problem: null, evidence: evidence.evidence } })
   if (loaded.kind !== "loaded") {
     const why = missing(`the prefix record is ${loaded.kind}: ${loaded.reasons.join("; ")}`)
-    return { ...base, attempts, tokens: why, unknownTurns: why }
+    return { ...base, attempts, rateLimits, tokens: why, unknownTurns: why }
   }
   // The very file `loadPrefixRecord` resolved, contained and bound, read once
   // more for its ledger, and held to the same run id.
@@ -511,8 +577,8 @@ async function readPrefix(
     : record.runId !== runId
       ? { ok: false as const, reason: `\`${loaded.file}\` names run \`${record.runId}\`, not the prefix \`${runId}\`` }
       : record.ledger
-  if (!ledger.ok) return { ...base, attempts, tokens: missing(ledger.reason), unknownTurns: missing(ledger.reason) }
-  return { ...base, attempts, ...usageMeasures(ledger.ledger) }
+  if (!ledger.ok) return { ...base, attempts, rateLimits, tokens: missing(ledger.reason), unknownTurns: missing(ledger.reason) }
+  return { ...base, attempts, rateLimits, ...usageMeasures(ledger.ledger) }
 }
 
 // ---------------------------------------------------------------------------
@@ -568,7 +634,8 @@ async function readContinuation(
   sealProblem: string | null,
   matcher: DefectMatcher,
 ): Promise<ContinuationRead> {
-  const unbound = (problem: string): ContinuationRead => ({ slot, status, problems: [problem], completed: false })
+  const unboundRateLimits = rateLimitsOr(journal, missing("this slot's evidence is not bound, so no journal rows are its own"))
+  const unbound = (problem: string): ContinuationRead => ({ slot, status, problems: [problem], completed: false, rateLimits: unboundRateLimits })
   if (rows === null) return unbound(bundleProblem!)
   const row = rowFor(rows, slot)
   if (typeof row === "string") return unbound(`no readable manifest: ${row}`)
@@ -577,7 +644,7 @@ async function readContinuation(
   const record = await readRecord(rows.root, row.directory, prefixRunId ?? null)
   if (!record.ok) problems.push(`its record.json is not readable: ${record.reason}`)
   else if (record.runId !== runId) problems.push(`its record.json names run \`${record.runId}\`, not the manifest's \`${runId}\``)
-  if (problems.length > 0 || !record.ok) return { slot, status, runId, problems, completed: false }
+  if (problems.length > 0 || !record.ok) return { slot, status, runId, problems, completed: false, rateLimits: unboundRateLimits }
 
   // Completed is three agreeing facts: the slot's terminal line says completed
   // for this run, and the manifest reads as a finished run (completed, or
@@ -591,6 +658,7 @@ async function readContinuation(
     runId,
     problems,
     completed,
+    rateLimits: rateLimitsOf(journal, slot.block, slot.arm, runId),
     measures: measuresOf(slot.arm, row.findings, record.ledger, journal, slot.block, runId, sealProblem, matcher),
     findings: row.findings,
   }
