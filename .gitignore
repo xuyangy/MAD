@@ -57,3 +57,4 @@ adjudication.json
 
 node_modules
 *.tsbuildinfo
+/.archify
