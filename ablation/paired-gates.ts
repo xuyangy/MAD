@@ -49,11 +49,10 @@
  * `VARIANT_EVALUATION_RUN` names, under the frozen protocol `VARIANT_PROTOCOL`
  * pins. Gate 13 is CLOSED on the launcher's fake-only tests; `VARIANT_PROTOCOL`
  * pins version 2, frozen on 2026-11-20 (version 1, frozen on 2026-11-19, is the
- * protocol run 1 ran under); gate 14 is CLOSED on the budget owner's
- * authorization of run 2 alone (2026-11-20), the run `VARIANT_EVALUATION_RUN`
- * names, with run 1 as its prior run. Run 1's authorization (2026-11-19) is
- * used: run 1 ran on 2026-11-20 and halted. The launcher reserves run 2 before
- * any host or relay starts, so a second start refuses. The engineering gates 1, 2, 5 and 6,
+ * protocol run 1 ran under); gate 14 is OPEN, because the budget owner's
+ * authorizations of run 1 (2026-11-19) and run 2 (2026-11-20) are both used:
+ * each ran on 2026-11-20 and halted. `VARIANT_EVALUATION_RUN` now names run 3,
+ * with runs 1 and 2 as its prior runs, and no one has authorized it. The engineering gates 1, 2, 5 and 6,
  * which check the host, the worktree and the Tools port that launch shares,
  * name the phase in `alsoRequiredFor` and are required for it too. Only an
  * engineering gate may name another phase: gate 9, the routing evaluation's
@@ -499,24 +498,27 @@ export function variantEvaluationEvidencePattern(run: number): RegExp {
 
 /**
  * The one debate-variants evaluation run gate 14 covers, on the api-key route:
- * run 2, under the pinned protocol version 2. Run 1, authorized on 2026-11-19,
- * ran on 2026-11-20 under version 1 and halted
- * (ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json); its
- * reservation and evidence are committed and listed in `prior`, and the
- * launcher refuses run 2 unless both stay committed at HEAD. Gate 14 is
- * CLOSED on the budget owner's authorization of run 2 alone (2026-11-20); the
- * launcher reserves it before any host or relay starts, and once the
- * reservation exists the authorization is used whatever the outcome. No pin is
- * named.
+ * run 3, under the pinned protocol version 2. Run 1 (authorized 2026-11-19,
+ * under version 1) and run 2 (authorized 2026-11-20, under version 2) each ran
+ * on 2026-11-20 and halted in block 1's shared prefix; both are listed in
+ * `prior`, and the launcher refuses run 3 unless each one's reservation and
+ * evidence are committed at HEAD. Run 2's evidence is named here by the file
+ * its record is to be committed as. Run 3 is defined, not authorized: gate 14
+ * is OPEN until the budget owner authorizes it. No pin is named.
  */
 export const VARIANT_EVALUATION_RUN: VariantEvaluationRun = Object.freeze({
-  run: 2,
-  reservation: variantEvaluationReservation(2),
+  run: 3,
+  reservation: variantEvaluationReservation(3),
   prior: Object.freeze([
     Object.freeze({
       run: 1,
       reservation: variantEvaluationReservation(1),
       evidence: "ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json",
+    }),
+    Object.freeze({
+      run: 2,
+      reservation: variantEvaluationReservation(2),
+      evidence: "ablation/evidence/debate-variants-evaluation-run-2-2026-11-20.json",
     }),
   ]),
 })
@@ -1061,7 +1063,7 @@ export const PAIRED_GATES: readonly PairedGate[] = [
     phase: "debate-variants",
     routes: ["api-key"],
     owner: HUMAN_BUDGET_OWNER,
-    status: "CLOSED",
+    status: "OPEN",
     requires:
       `the budget owner freezes ${VARIANT_PROTOCOL_ID} at ${VARIANT_PROTOCOL.path}, records its version and frozen_hash in ` +
       `\`VARIANT_PROTOCOL\`, and authorizes run ${VARIANT_EVALUATION_RUN.run} (\`VARIANT_EVALUATION_RUN\`) of the three ` +
@@ -1070,19 +1072,6 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       `${VARIANT_EVALUATION_RUN.reservation} exclusively before it starts a host or a relay, and refuses while it exists on ` +
       "disk or is committed at HEAD. Gate 9 authorizes the routing evaluation only and never stands in for it, nor does " +
       "this gate for gate 9. No story closes it",
-    evidence:
-      "the human budget owner, on 2026-11-20, typed as the argument of `/backlog-bridge-loop` in the Claude Code session of " +
-      '2026-11-20: "I authorize debate-variants run 2: close gate 14 in ablation/paired-gates.ts with my authorization as ' +
-      'evidence, using the frozen VARIANT_ALLOWANCES under protocol v2 — do not start the run". It authorizes run 2 only ' +
-      `(\`VARIANT_EVALUATION_RUN\`, reservation ${variantEvaluationReservation(2)}, with run 1 as its prior run), on the ` +
-      `api-key route, under ${VARIANT_PROTOCOL_ID} v2 (frozen 2026-11-20, pinned in \`VARIANT_PROTOCOL\`), in ledger ` +
-      "tokens at the frozen thresholds: global 2,585,000, Blocks 1,985,000, prefix 60,000 per block, continuation 195,000 " +
-      "per arm per block, run cap 255,000. These are admission thresholds, not a bill: admitted work may overshoot them, " +
-      "the host may make requests MAD does not meter, and nothing here bounds provider pricing or quota. Under version 2 a " +
-      "pre-body HTTP 429 is a known zero that the relay re-sends to the same model at most three times, each re-send " +
-      "admitted against the same thresholds; a 429 to the third re-send, or a rate limit reported after the response " +
-      "began, settles unknown and halts the run. The run was not started by this closure; once its reservation exists, " +
-      "the authorization is used whatever the outcome",
     note:
       "the human budget owner, on 2026-11-19, typed as the argument of `/backlog-bridge-loop` in the Claude Code session of " +
       '2026-11-19: "I authorize debate-variants run 1: close gate 14 in ablation/paired-gates.ts with my authorization as ' +
@@ -1097,9 +1086,20 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "(HALTED in block 1's shared prefix: request 7, on baidu/ernie-5.5-flash-preview:free, was answered HTTP 429 and " +
       "settled unknown; 7 requests journaled, the prefix did not fork and all nine continuations are not-attempted, " +
       `incomplete), with its committed reservation at ${variantEvaluationReservation(1)}. That authorization is spent. ` +
-      "Run 2 is defined in `VARIANT_EVALUATION_RUN`, with run 1 as its prior run and its own reservation " +
-      `${variantEvaluationReservation(2)}, under the pinned protocol version 2; this gate's evidence is the budget ` +
-      "owner's authorization of run 2"
+      "The human budget owner, on 2026-11-20, typed as the argument of `/backlog-bridge-loop` in the Claude Code session " +
+      'of 2026-11-20: "I authorize debate-variants run 2: close gate 14 in ablation/paired-gates.ts with my authorization ' +
+      'as evidence, using the frozen VARIANT_ALLOWANCES under protocol v2 — do not start the run". It authorized run 2 ' +
+      `only (reservation ${variantEvaluationReservation(2)}, run 1 as its prior run), on the api-key route, under ` +
+      `${VARIANT_PROTOCOL_ID} v2 (frozen 2026-11-20, pinned in \`VARIANT_PROTOCOL\`), in ledger tokens at the same ` +
+      "frozen thresholds. Run 2 ran on 2026-11-20 on the same three OpenRouter free models and HALTED in block 1's " +
+      "shared prefix: request 3, on dots-studio/dots-3-note-preview:free, returned a usage figure whose cached or " +
+      "reasoning count is not a part of its prompt or completion count, and settled unknown; 7 requests journaled, no " +
+      "request was rate-limited, the prefix did not fork and all nine continuations are not-attempted, incomplete. Its " +
+      "record is to be committed as ablation/evidence/debate-variants-evaluation-run-2-2026-11-20.json, with its " +
+      `reservation at ${variantEvaluationReservation(2)}. That authorization is spent too; no further live run is ` +
+      "authorized. Run 3 is defined in `VARIANT_EVALUATION_RUN`, with runs 1 and 2 as its prior runs and its own " +
+      `reservation ${variantEvaluationReservation(3)}, under the pinned protocol version 2; closing this gate again ` +
+      "needs the budget owner's authorization of run 3"
   },
 ]
 

@@ -3187,7 +3187,7 @@ describe("--design debate-variants", () => {
     expect(String(schedule.config.gates)).toContain("; phase debate-variants; route api-key; ")
     const reservation = JSON.parse(await readFile(reservationFile(env), "utf8"))
     expect(reservation).toMatchObject({
-      run: 2,
+      run: 3,
       design: "debate-variants",
       route: "api-key",
       gateTableBlob: GATES_BLOB,
@@ -3287,18 +3287,19 @@ describe("--design debate-variants", () => {
     expect(block1).toMatch(/shared prefix [^\n]*\n    attempts [^\n]*\n    rate limits rate-limited 1, re-sent 1, re-sends not issued 0\n/)
   })
 
-  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the gates and the pinned v2 pass, run 2 is reserved, and the relay runs under D9", async () => {
+  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the pinned v2 passes and gate 14 refuses at stage 1: runs 1 and 2 used their authorizations", async () => {
     const env = await setup()
     const real = join(REPO_ROOT, VARIANT_EVALUATION_RUN.reservation)
     const before = existsSync(real) ? await readFile(real, "utf8") : null
-    const { overrides, meter } = overridesFor(env)
+    const { overrides, host, meter } = overridesFor(env)
     const result = await captured(() => main(variantArgv(env), overrides))
-    expect(result.code, result.text).toBe(0)
+    expect(result.code).toBe(1)
     expect(result.text).toContain(`PASS  frozen protocol`)
     expect(result.text).toContain(`${VARIANT_PROTOCOL.id} v${VARIANT_PROTOCOL.version} ${VARIANT_PROTOCOL.frozenHash}, the protocol \`VARIANT_PROTOCOL\` pins`)
-    expect(result.text).not.toContain("REFUSED")
-    expect(JSON.parse(await readFile(reservationFile(env), "utf8"))).toMatchObject({ run: 2, design: "debate-variants", protocol: { version: 2, hash: VARIANT_PROTOCOL.frozenHash } })
-    expect(meter.started).toEqual([{ upstream: PROVIDER_URL, credential: KEY, rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY }])
+    expect(result.text).toContain("REFUSED: gate 14 (debate-variants evaluation spend authorization) is OPEN")
+    expect(existsSync(reservationFile(env))).toBe(false)
+    expect(host.started).toEqual([])
+    expect(meter.started).toEqual([])
     // The repository's own reservation is left as it was, whether or not a real run has made it.
     expect(existsSync(real) ? await readFile(real, "utf8") : null).toBe(before)
   })
@@ -3319,15 +3320,18 @@ describe("--design debate-variants", () => {
     }
   })
 
-  test("run 2 refuses at stage 1, before any reservation, host or relay, unless run 1's reservation and evidence are committed at HEAD", async () => {
+  test("run 3 refuses at stage 1, before any reservation, host or relay, unless runs 1 and 2's reservations and evidence are all committed at HEAD", async () => {
     const protocol = await frozenVariantProtocol()
-    expect(VARIANT_EVALUATION_RUN).toMatchObject({ run: 2, prior: [{ run: 1 }] })
-    // The identity rules accept run 2 as shipped; only the reservation state refuses it here.
+    expect(VARIANT_EVALUATION_RUN).toMatchObject({ run: 3, prior: [{ run: 1 }, { run: 2 }] })
+    // The identity rules accept run 3 as shipped; only the reservation state refuses it here.
     expect(variantEvaluationIdentityProblems()).toEqual([])
-    for (const missing of ["reservation", "evidence"] as const) {
+    const files = VARIANT_EVALUATION_RUN.prior.flatMap((prior) => [
+      { run: prior.run, what: "reservation" as const, path: prior.reservation },
+      { run: prior.run, what: "evidence" as const, path: prior.evidence },
+    ])
+    for (const missing of files) {
       const env = await setup()
-      const prior = VARIANT_EVALUATION_RUN.prior[0]!
-      const committed = async (relative: string) => (missing === "reservation" ? relative === prior.evidence : relative === prior.reservation)
+      const committed = async (relative: string) => files.some((file) => file !== missing && file.path === relative)
       const { overrides, host, meter } = overridesFor(env, {
         gates: closedGates,
         variantProtocolFile: protocol.file,
@@ -3335,8 +3339,8 @@ describe("--design debate-variants", () => {
         evaluationReservation: { root: join(dirname(env.scratchParent), "reservation-root"), committed },
       })
       const result = await captured(() => main(variantArgv(env), overrides))
-      expect(result.code).toBe(1)
-      expect(result.text).toContain(`run 1's ${missing} \`${prior[missing]}\` is not committed at HEAD: an earlier run must stay on record before run 2 is reserved`)
+      expect(result.code, missing.path).toBe(1)
+      expect(result.text).toContain(`run ${missing.run}'s ${missing.what} \`${missing.path}\` is not committed at HEAD: an earlier run must stay on record before run 3 is reserved`)
       expect(existsSync(reservationFile(env))).toBe(false)
       expect(host.started).toEqual([])
       expect(meter.started).toEqual([])
@@ -3351,7 +3355,7 @@ describe("--design debate-variants", () => {
     const { overrides, host } = overridesFor(env, { gates: closedGates, variantProtocolFile: protocol.file, variantProtocol: protocol.pin })
     const used = await captured(() => main(variantArgv(env), overrides))
     expect(used.code).toBe(1)
-    expect(used.text).toContain(`the reservation \`${VARIANT_EVALUATION_RUN.reservation}\` already exists: gate 14's one authorized evaluation (run 2) was already used`)
+    expect(used.text).toContain(`the reservation \`${VARIANT_EVALUATION_RUN.reservation}\` already exists: gate 14's one authorized evaluation (run 3) was already used`)
     expect(host.started).toEqual([])
 
     const other = await setup()
