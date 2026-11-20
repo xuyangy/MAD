@@ -2051,7 +2051,7 @@ describe("the launch holds every authorization-enforcing value to HEAD", () => {
     })
   }
 
-  test("payload pins resolved to the stand-ins' and held to the shipped scope refuse on all three digests", async () => {
+  test("payload pins resolved to the stand-ins' and held to the shipped scope refuse on all three digests, and on the shipped build gate 11 did not measure", async () => {
     const env = await setup()
     const before = await productionReservation()
     const { result, hosts } = await launched(env, { gate11Scope: undefined })
@@ -2064,8 +2064,9 @@ describe("the launch holds every authorization-enforcing value to HEAD", () => {
     ]) {
       expect(result.text).toContain(`${label} differs from gate 11's evidence scope: expected "${expected}", actual "${actual}"`)
     }
-    expect(result.text).not.toContain(`${GATE_11_PIN_LABELS.hostVersion} differs`)
-    expect(result.text).not.toContain(`${GATE_11_PIN_LABELS.hostSha256} differs`)
+    // MEASURED_HOST was re-measured for gates 1 and 2 only; gate 11's scope still names the build its evidence came from.
+    expect(result.text).toContain(`${GATE_11_PIN_LABELS.hostVersion} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.host.version}", actual "${MEASURED_HOST.version}"`)
+    expect(result.text).toContain(`${GATE_11_PIN_LABELS.hostSha256} differs from gate 11's evidence scope: expected "${GATE_11_EVIDENCE_SCOPE.host.sha256}", actual "${MEASURED_HOST.sha256}"`)
     expect(result.text).not.toContain("stage 2 of 4")
     await nothingCreated(env, hosts, before)
   })

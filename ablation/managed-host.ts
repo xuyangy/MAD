@@ -131,13 +131,14 @@ import { probeStoreAfterRun, readStoreCounts, storeGuard } from "./oauth-store.t
  * The opencode build the accounting probe measured. The managed host refuses any
  * other. It binds the launcher to this one machine's binary: another install of
  * the same version has another hash until it is re-measured (`ablation/LIVE-RUN.md`,
- * "Re-measuring"). Set from `ablation/evidence/host-accounting-2026-09-24-relay.json`, the
- * probe's run through the relay (story 2-8c2), taken on the same build as story 2-8c's.
+ * "Re-measuring"). Set from `ablation/evidence/host-accounting-2026-11-20-relay.json`, the
+ * probe's run through the relay on opencode 1.19.5. Story 2-8c's and 2-8c2's runs, and the
+ * OAuth and adversarial evidence, were taken on opencode 1.18.32.
  */
 export const MEASURED_HOST = {
-  version: "1.18.32",
-  sha256: "5c944e90c2b3ac6bf6c9425b40b670b9950a0d4a3c0e6775470b93afc6c3dd6e",
-  evidence: "ablation/evidence/host-accounting-2026-09-24-relay.json",
+  version: "1.19.5",
+  sha256: "feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c",
+  evidence: "ablation/evidence/host-accounting-2026-11-20-relay.json",
 } as const
 
 /**
@@ -154,8 +155,9 @@ export const OAUTH_PAYLOAD = {
     lockSha256: "8a4718c3e8f67b23bef90833295fd68ecc953f8ead04278dd76b8a7f60c186c8",
     treeDigest: "bdced1b7417dceae5b74e4c935b8794dc738c80416aa8ffc88cf70d16cf27f1a",
   },
-  // 1.18.5, not the host's 1.18.32: opencode 1.18.32's config-directory installer compares dependency names only,
-  // never versions, so a seeded 1.18.5 satisfies it and it fetches nothing (2-8c3-design.md, "Config-directory dependencies").
+  // 1.18.5, not the host's version: opencode 1.18.32's config-directory installer was observed to compare dependency
+  // names only, never versions, so a seeded 1.18.5 satisfied it and it fetched nothing (2-8c3-design.md,
+  // "Config-directory dependencies"). That is unverified on opencode 1.19.5, the current `MEASURED_HOST`.
   configSeed: {
     dir: "config-seed",
     package: "@opencode-ai/plugin@1.18.5",

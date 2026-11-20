@@ -566,11 +566,11 @@ export interface Gate11MeasuredPair {
  * and the exact `provider/model` pairs it measured. A pair is an exact string;
  * another model on a measured provider is not covered by it.
  *
- * The build and the payload pins are the values of `MEASURED_HOST` and
- * `OAUTH_PAYLOAD` (ablation/managed-host.ts), which the launcher's own checks
- * refuse on. They are repeated here, and tests hold the three copies and the
- * evidence file equal, so none of them moves without gate 11 being evidenced
- * again. The adversarial launcher also compares, at stage 1
+ * The build is the one the evidence measured, opencode 1.18.32; the payload
+ * pins are `OAUTH_PAYLOAD`'s (ablation/managed-host.ts), and tests hold them,
+ * this value and the evidence file equal. `MEASURED_HOST` has since moved to
+ * opencode 1.19.5, which gate 11 has not measured, so the pin check below
+ * refuses it. The adversarial launcher compares, at stage 1
  * (`gate11PinProblems`), `MEASURED_HOST` and the payload pins it resolved for
  * the run with this value; only its tests hand it another scope, to match their
  * stand-in payload pins. Covering another pair, build or payload takes new evidence and a
@@ -692,7 +692,7 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "the usage the provider returned for it or as unknown, and a request after a failed one in the same attempt is " +
       "refused, never forwarded",
     evidence:
-      "`bun run accounting-probe` drove the measured opencode 1.18.32 host through the relay (ablation/request-meter.ts) " +
+      "`bun run accounting-probe` drove the measured opencode 1.19.5 host through the relay (ablation/request-meter.ts) " +
       "to the local stub, zero-bill. All eight scenarios HOLD: success, persistent 500, 429 then success, 400, hang past " +
       "the adapter timeout, host-tool step, unoffered tool, and a step refused mid-turn. Every request the stub received " +
       "had a durable `issued` line before it was forwarded and a `settled` line equal to what the stub served, or " +
@@ -701,7 +701,8 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "attempt ended (H1). The step refused by the journal reached nothing (S1). Attribution uses the session id the " +
       "measured host sends in `x-session-affinity` and `X-Session-Id` (A1), a fact about this build, not an opencode " +
       "contract. Any provider error status is settled unknown, which latches the journal's halt. Only one-slot discover " +
-      "on block 1's prefix was driven. Evidence file: ablation/evidence/host-accounting-2026-09-24-relay.json. Tests: " +
+      "on block 1's prefix was driven. Evidence file: ablation/evidence/host-accounting-2026-11-20-relay.json (the same " +
+      "eight scenarios also HOLD on opencode 1.18.32: ablation/evidence/host-accounting-2026-09-24-relay.json). Tests: " +
       "ablation/request-meter.test.ts, ablation/journal.test.ts, scripts/accounting-probe.test.ts",
   },
   {
@@ -715,12 +716,13 @@ export const PAIRED_GATES: readonly PairedGate[] = [
     requires: "the journal's global, Blocks and phase gates verified against a real host before the first paid request",
     evidence:
       "`bun run accounting-probe` (scripts/accounting-probe.ts) on the managed host (ablation/managed-host.ts, the " +
-      "measured opencode 1.18.32 build) seeded one journal per gate and drove the real discover stage, a real " +
+      "measured opencode 1.19.5 build) seeded one journal per gate and drove the real discover stage, a real " +
       "OpencodeModelBackend and the journal's admission: the global, Blocks and phase gates each refused inside the " +
       "journal's admission, before any backend call, with 0 backend calls and 0 stub requests. Only block 1's prefix " +
       "phase was exercised, with one slot; no concurrent or multi-slot admission was tested. Story 2-8c2's run of the " +
       "probe, with the relay between the host and the stub, showed the same three refusals. Evidence file: " +
-      "ablation/evidence/host-accounting-2026-09-24-relay.json (story 2-8c's run: " +
+      "ablation/evidence/host-accounting-2026-11-20-relay.json (on opencode 1.18.32: " +
+      "ablation/evidence/host-accounting-2026-09-24-relay.json, and story 2-8c's run without the relay, " +
       "ablation/evidence/host-accounting-2026-09-24.json). Tests: scripts/accounting-probe.test.ts",
   },
   {
@@ -849,7 +851,10 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "unmeasured. The pilot's sandbox does not show production egress control: the runtime code-fetch risk stays open on an " +
       "unsandboxed launch. Earlier runs: run 1 (ablation/evidence/oauth-pilot-live-2026-09-28.json) stopped at attempt 1 on a " +
       "token-refresh 401 (ablation/evidence/oauth-pilot-diagnosis-2026-09-28.json); run 2 " +
-      "(ablation/evidence/oauth-pilot-live-run-2-2026-09-29.json) was refused at host preflight with no attempt",
+      "(ablation/evidence/oauth-pilot-live-run-2-2026-09-29.json) was refused at host preflight with no attempt. This " +
+      "evidence was measured on opencode 1.18.32. `MEASURED_HOST` is now opencode 1.19.5, and the api-key accounting probe " +
+      "that measured it covers no OAuth transport, so the OAuth evidence must be reviewed on the new build before any " +
+      "future OAuth authorization",
   },
   {
     number: 8,
@@ -967,7 +972,8 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "deadline stop; that does not establish behaviour when that limit expires or whether the provider's work stops when " +
       "the wait ends. The " +
       "launcher changes of stories 2-7f3 and 2-7f4 came after the measurement and were not measured. Nothing here says what " +
-      "a real provider, account, cache or quota does",
+      "a real provider, account, cache or quota does. `MEASURED_HOST` is opencode 1.19.5, which this evidence did not " +
+      "measure, so the adversarial launcher refuses it on the scope's build pins",
   },
   {
     number: 12,

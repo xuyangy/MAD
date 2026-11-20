@@ -40,11 +40,11 @@
  *
  * ## An allowlist tied to one schema
  *
- * `STORE_TABLES` names tables of the pinned opencode 1.18.32 schema (`MEASURED_HOST`
- * in `ablation/managed-host.ts`). Every other table of that schema (`project`,
- * `event` and the rest) is unguarded, and a table a newer schema adds goes unseen.
- * The binary pin is what makes a version change visible: the managed host refuses
- * any other build before the spawn.
+ * `STORE_TABLES` names tables taken from the opencode 1.18.32 schema, and is
+ * unverified on opencode 1.19.5, the current `MEASURED_HOST` (`ablation/managed-host.ts`).
+ * Every other table of that schema (`project`, `event` and the rest) is unguarded,
+ * and a table a newer schema adds goes unseen. The binary pin makes a version change
+ * visible: the managed host refuses any other build before the spawn.
  *
  * ## The probe's placeholder stores
  *

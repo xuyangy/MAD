@@ -674,11 +674,14 @@ describe("LIVE-RUN.md documents the adversarial suite that is actually shipped",
     expect(text).toContain("`--provider-mode api-key`, `--server`, `--target` and `--directory` are refused at parse")
     expect(text).toContain("**Stage 1 refuses on the shipped tree, and a refusal writes nothing.**")
     expect(text).toContain(
-      "Gate 10 is OPEN, because its run-1 authorization is used (run 1 ran on 2026-10-14; see [`ADVERSARIAL.md`](ADVERSARIAL.md)), and run 1's reservation is committed, so with `--oauth-provider anthropic --pin anthropic/claude-sonnet-5` the command refuses at stage 1 on both.",
+      "Gate 10 is OPEN, because its run-1 authorization is used (run 1 ran on 2026-10-14; see [`ADVERSARIAL.md`](ADVERSARIAL.md)), and run 1's reservation is committed, so with `--oauth-provider anthropic --pin anthropic/claude-sonnet-5` the command refuses at stage 1 on both, and on the gate 11 evidence scope pins:",
     )
     expect(text).not.toContain("While the authorization was unused")
     expect(text).toContain(
-      "Gates 11 and 12 are CLOSED, `ADVERSARIAL_RUN.pins` is `anthropic/claude-sonnet-5` and protocol v3 is frozen, so on the shipped tree none of those refuses; gate 10 and the used reservation do.",
+      "Gates 11 and 12 are CLOSED, `ADVERSARIAL_RUN.pins` is `anthropic/claude-sonnet-5` and protocol v3 is frozen, so on the shipped tree none of those refuses; gate 10, the used reservation and the gate 11 build pins do.",
+    )
+    expect(text).toContain(
+      "and on the gate 11 evidence scope pins: `MEASURED_HOST` is opencode 1.19.5 and gate 11's scope names 1.18.32, the build its evidence measured.",
     )
     expect(text).toContain("`gatePreflight(gates, \"adversarial\", \"oauth\")`")
     expect(ADVERSARIAL_HOST_TOOLS).toEqual({ "*": false, StructuredOutput: true })
@@ -1004,7 +1007,8 @@ describe("LIVE-RUN.md documents the paired launcher that is actually shipped", (
       "the first `--pin` decides it",
       "frozen on 2026-10-02: stage 1 refuses a v2 file that is not frozen, whose `frozen_hash` does not match its bytes, or whose hash is not `EVALUATION_PROTOCOL.frozenHash`",
       "not that a build elsewhere or later reproduces it",
-      "compares dependency names only, never versions",
+      "installer was observed to compare dependency names only, never versions",
+      "That is unverified on opencode 1.19.5, the current `MEASURED_HOST`.",
       "`stop()` removes only the private root",
       "by `file://`",
       "The probe-only `baseURL` overrides are never passed by the launcher",
@@ -1405,7 +1409,7 @@ describe("LIVE-RUN.md documents the OAuth pre-run guards", () => {
       "`opencode.db`, its `-wal` and its `-shm`, where present, regular files: a symlink refuses",
       "a WAL-mode database and its `-wal` are copied into a private temporary directory and counted there",
       "no byte of them changes",
-      "**The tables are an allowlist tied to the pinned opencode 1.18.32 schema.**",
+      "**The tables are an allowlist derived from the opencode 1.18.32 schema, unverified on opencode 1.19.5, the current `MEASURED_HOST`.**",
       "a table a newer schema adds goes unseen",
       "the binary pin (`MEASURED_HOST`)",
       "the unguarded tables are unguarded",
@@ -1531,7 +1535,8 @@ describe("LIVE-RUN.md documents the adversarial zero-bill probe that was actuall
     const text = await section()
     const file = await evidence()
     expect(text).toContain(`\`${EVIDENCE}\``)
-    expect(text).toContain(`the measured opencode (${file.host.version})`)
+    expect(text).toContain(`the committed evidence below was taken on ${file.host.version}`)
+    expect(text).toContain(`the measured opencode (\`MEASURED_HOST\`, now ${MEASURED_HOST.version};`)
     expect(file.host.matchesMeasuredHost).toBe(true)
     expect(file.story).toBe("2-7f2")
     for (const transport of file.transports) {
