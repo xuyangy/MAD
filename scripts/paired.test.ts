@@ -3287,19 +3287,18 @@ describe("--design debate-variants", () => {
     expect(block1).toMatch(/shared prefix [^\n]*\n    attempts [^\n]*\n    rate limits rate-limited 1, re-sent 1, re-sends not issued 0\n/)
   })
 
-  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the protocol passes and gate 14 refuses at stage 1: run 1's authorization is spent", async () => {
+  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the gates and the pinned v2 pass, run 2 is reserved, and the relay runs under D9", async () => {
     const env = await setup()
     const real = join(REPO_ROOT, VARIANT_EVALUATION_RUN.reservation)
     const before = existsSync(real) ? await readFile(real, "utf8") : null
-    const { overrides, host, meter } = overridesFor(env)
+    const { overrides, meter } = overridesFor(env)
     const result = await captured(() => main(variantArgv(env), overrides))
-    expect(result.code).toBe(1)
+    expect(result.code, result.text).toBe(0)
     expect(result.text).toContain(`PASS  frozen protocol`)
     expect(result.text).toContain(`${VARIANT_PROTOCOL.id} v${VARIANT_PROTOCOL.version} ${VARIANT_PROTOCOL.frozenHash}, the protocol \`VARIANT_PROTOCOL\` pins`)
-    expect(result.text).toContain("REFUSED: gate 14 (debate-variants evaluation spend authorization) is OPEN")
-    expect(existsSync(reservationFile(env))).toBe(false)
-    expect(host.started).toEqual([])
-    expect(meter.started).toEqual([])
+    expect(result.text).not.toContain("REFUSED")
+    expect(JSON.parse(await readFile(reservationFile(env), "utf8"))).toMatchObject({ run: 2, design: "debate-variants", protocol: { version: 2, hash: VARIANT_PROTOCOL.frozenHash } })
+    expect(meter.started).toEqual([{ upstream: PROVIDER_URL, credential: KEY, rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY }])
     // The repository's own reservation is left as it was, whether or not a real run has made it.
     expect(existsSync(real) ? await readFile(real, "utf8") : null).toBe(before)
   })
