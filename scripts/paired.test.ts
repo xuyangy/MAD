@@ -39,7 +39,7 @@ import {
 } from "../ablation/managed-host.ts"
 import type { PairedPhaseContext } from "../ablation/paired.ts"
 import { API_KEY_EVALUATION_RUN, EVALUATION_PROTOCOL, EVALUATION_RUN, PAIRED_GATES, type PairedGate } from "../ablation/paired-gates.ts"
-import type { RequestMeter, RequestMeterOptions } from "../ablation/request-meter.ts"
+import type { RelayEvent, RequestMeter, RequestMeterOptions } from "../ablation/request-meter.ts"
 import { readFrozenProtocol, SCHEDULE_FILE, SLOT_STATUS_FILE, START_MARKER_FILE, sha256, type PairedSchedule } from "../ablation/schedule.ts"
 import { VARIANT_EVALUATION_RUN, VARIANT_PROTOCOL } from "../ablation/paired-gates.ts"
 import type { VariantSchedule } from "../ablation/variant-schedule.ts"
@@ -302,7 +302,7 @@ const RELAY_URL = "http://127.0.0.1:9/relay"
 const RELAY_HOST_KEY = "mad-relay-host-key-test"
 
 /** A relay that listens nowhere: it records what it was started with and how often it was stopped. */
-function scriptedMeter() {
+function scriptedMeter(events: RelayEvent[] = []) {
   const started: RequestMeterOptions[] = []
   let stops = 0
   return {
@@ -314,7 +314,7 @@ function scriptedMeter() {
         baseURL: RELAY_URL,
         hostKey: RELAY_HOST_KEY,
         open: () => ({ close: async () => ({ kind: "usage", tokens: emptyTokenUsage(), physicalRequests: 0 }) }),
-        events: () => [],
+        events: () => events.map((event) => ({ ...event })),
         stop: async () => {
           stops += 1
         },
@@ -1094,6 +1094,22 @@ describe("the Tools report", () => {
  * configures, under selection's identity rule, or stage 1 refuses before the
  * reservation, relay and host. The provider id here is not a built-in one.
  */
+describe("protocol v2's rate-limit retries (draft) are reported, and never enabled by the launcher", () => {
+  test("the launcher starts the relay without a rate-limit policy, and prints each rate-limited request, its wait and its re-send when the relay stops", async () => {
+    const env = await setup()
+    const meter = scriptedMeter([
+      { at: 1, session: "ses-1", path: "/chat/completions", outcome: "forwarded", step: 1, status: 429, waitPlannedMs: 10_000, waitedMs: 10_002, waitOutcome: "completed" },
+      { at: 2, session: "ses-1", path: "/chat/completions", outcome: "forwarded", step: 2, status: 200, retryOf: 1 },
+    ])
+    const { overrides } = overridesFor(env, { gates: closedGates, startMeter: meter.startMeter })
+    const result = await captured(() => main(argvFor(env.directory, env.out), overrides))
+    expect(meter.started.length).toBe(1)
+    expect(meter.started[0]!.rateLimitRetry).toBeUndefined()
+    expect(result.text).toContain("rate-limited step 1 (session ses-1): HTTP 429 settled zero; wait planned 10000 ms, completed after 10002 ms")
+    expect(result.text).toContain("re-sent step 1 as step 2 (session ses-1): HTTP 200")
+  })
+})
+
 describe("stage 1 refuses an api-key pin no --provider-model configures", () => {
   const argvWith = (env: { directory: string; out: string }, pin: string, models: string[], equals = false) => [
     "bun",

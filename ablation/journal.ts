@@ -97,6 +97,7 @@ import type {
   AdmittedTurn,
   RequestAdmission,
   StepDecision,
+  StepRetry,
 } from "../core/ports/admission.ts"
 import type { LateUsageReport, LateUsageReporter } from "../core/ports/late-usage.ts"
 import {
@@ -310,6 +311,8 @@ export interface IssuedLine {
   mode?: "attempts"
   /** Present exactly in the adversarial suite's journal (story 2-7e) and in a debate-variants journal. */
   scope?: "adversarial" | "debate-variants"
+  /** Protocol v2 (D9): the physical id of the rate-limited request of the same attempt this step re-sends. */
+  retryOf?: string
 }
 
 export interface SettledLine {
@@ -354,6 +357,10 @@ export interface BilledRequest {
   executionId?: string
   /** The late figure that recovered an `unknown`. */
   late?: TokenUsage
+  /** Protocol v2 (D9): settled zero because the provider answered HTTP 429 before any response body. */
+  rateLimited?: true
+  /** Protocol v2 (D9): carried from the `issued` line of a step that re-sends a rate-limited request. */
+  retryOf?: string
 }
 
 export interface IntegrityFailure {
@@ -531,9 +538,18 @@ const UNCOUNTABLE_USAGE = "the settled usage figure was not five finite, non-neg
  * and an identical repeat of the same malformed figure compares equal to it.
  * Reading a field may throw (a getter); the caller records that as a runner stop.
  */
-function normalizedSettlement(settlement: AdmissionSettlement, mode: AccountingMode): AdmissionSettlement {
+function normalizedSettlement(settlement: AdmissionSettlement, mode: AccountingMode, rateLimits = false): AdmissionSettlement {
   if (settlement === null || typeof settlement !== "object") {
     return { kind: "unknown", why: "the settlement was not an object" }
+  }
+  if (settlement.kind === "usage" && settlement.rateLimited !== undefined) {
+    // Protocol v2 (D9): a pre-body 429 is a known zero only in a journal opened to
+    // accept it; anywhere else it is the unknown protocol v1 bills it as.
+    if (!rateLimits) return { kind: "unknown", why: RATE_LIMITED_UNKNOWN }
+    if (settlement.rateLimited?.status !== 429 || !countable(settlement.tokens) || !isZero(tokensOf(settlement.tokens))) {
+      return { kind: "unknown", why: "a rate-limited settlement carried a figure other than zero" }
+    }
+    return { kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 429 } }
   }
   if (settlement.kind === "usage") {
     return countable(settlement.tokens)
@@ -552,6 +568,13 @@ function normalizedSettlement(settlement: AdmissionSettlement, mode: AccountingM
     }
   }
   return { kind: "unknown", why: "the settlement named no recognised outcome" }
+}
+
+/** What protocol v1 bills a 429 as, and what a rate-limited settlement reads as outside a journal opened to accept it. */
+export const RATE_LIMITED_UNKNOWN = "the provider answered HTTP 429, which carries no usage figure"
+
+function isZero(tokens: TokenUsage): boolean {
+  return tokens.input === 0 && tokens.output === 0 && tokens.reasoning === 0 && tokens.cacheRead === 0 && tokens.cacheWrite === 0
 }
 
 const ADMISSION_STAGES: readonly string[] = ["discover", "debate", "judge"]
@@ -640,6 +663,7 @@ class JournalState {
     if (settlement.kind === "usage" && countable(settlement.tokens)) {
       request.state = "usage"
       request.tokens = tokensOf(settlement.tokens)
+      if (settlement.rateLimited !== undefined) request.rateLimited = true
       return
     }
     if (settlement.kind === "not-issued") {
@@ -709,7 +733,9 @@ class JournalState {
   settlementOf(request: BilledRequest): AdmissionSettlement | undefined {
     switch (request.state) {
       case "usage":
-        return { kind: "usage", tokens: request.tokens! }
+        return request.rateLimited === true
+          ? { kind: "usage", tokens: request.tokens!, rateLimited: { status: 429 } }
+          : { kind: "usage", tokens: request.tokens! }
       case "not-issued":
         return { kind: "not-issued" }
       case "unknown":
@@ -980,13 +1006,25 @@ function isLine(value: unknown): value is JournalLine {
       typeof line.runId === "string" &&
       line.runId.length > 0 &&
       (line.mode === undefined || line.mode === "attempts") &&
-      (line.scope === undefined || line.scope === "adversarial" || line.scope === "debate-variants")
+      (line.scope === undefined || line.scope === "adversarial" || line.scope === "debate-variants") &&
+      (line.retryOf === undefined || (typeof line.retryOf === "string" && line.retryOf.length > 0 && line.step !== undefined))
     )
   }
   if (line.type === "settled") {
     const settlement = line.settlement as Record<string, unknown> | null
     if (settlement === null || typeof settlement !== "object") return false
-    if (settlement.kind === "usage") return countable(settlement.tokens)
+    if (settlement.kind === "usage") {
+      if (settlement.rateLimited === undefined) return countable(settlement.tokens)
+      const mark = settlement.rateLimited as Record<string, unknown> | null
+      return (
+        mark !== null &&
+        typeof mark === "object" &&
+        mark.status === 429 &&
+        Object.keys(mark).length === 1 &&
+        countable(settlement.tokens) &&
+        isZero(tokensOf(settlement.tokens as TokenUsage))
+      )
+    }
     if (settlement.kind === "unknown") {
       return (
         typeof settlement.why === "string" &&
@@ -1031,7 +1069,7 @@ function scopeModeProblem(file: string, scope: JournalScope, mode: AccountingMod
  * whose scope is not `scope` when `scope` is given. With `scope` absent the
  * file's own is used (paired for a file with no `issued` line).
  */
-async function replayFile(file: string, mode?: AccountingMode, scope?: JournalScope, allowances?: JournalAllowances): Promise<Replayed> {
+async function replayFile(file: string, mode?: AccountingMode, scope?: JournalScope, allowances?: JournalAllowances, rateLimits = false): Promise<Replayed> {
   let text: string
   try {
     text = await readFile(file, "utf8")
@@ -1135,6 +1173,16 @@ async function replayFile(file: string, mode?: AccountingMode, scope?: JournalSc
     }
   }
   for (const [position, line] of lines.entries()) {
+    const rateLimitLine = (line.type === "issued" && line.retryOf !== undefined) || (line.type === "settled" && line.settlement.kind === "usage" && line.settlement.rateLimited !== undefined)
+    if (rateLimitLine && replayScope !== "debate-variants") {
+      return { ok: false, reason: `line ${position + 1} of the journal \`${file}\` records a rate-limit retry, which only a debate-variants journal holds` }
+    }
+    if (rateLimitLine && !rateLimits) {
+      return {
+        ok: false,
+        reason: `line ${position + 1} of the journal \`${file}\` records a rate-limit retry (protocol v2, D9), and the journal was read without accepting them`,
+      }
+    }
     if (replayMode === "attempts" && line.type === "issued" && line.step !== undefined) {
       return { ok: false, reason: `line ${position + 1} of the journal \`${file}\` is a step line, which an attempt-mode journal never holds` }
     }
@@ -1142,9 +1190,49 @@ async function replayFile(file: string, mode?: AccountingMode, scope?: JournalSc
       return { ok: false, reason: `line ${position + 1} of the journal \`${file}\` carries \`abandoned\`, which a token-mode journal never holds` }
     }
   }
+  const lineage = retryLineageProblem(lines)
+  if (lineage !== null) return { ok: false, reason: `integrity failure: the journal \`${file}\` ${lineage}` }
   const state = new JournalState(replayMode, replayScope, allowances)
   for (const line of lines) state.apply(line)
   return { ok: true, state, existed: true }
+}
+
+/** Protocol v2 (D9): the most re-sends that follow one rate-limited request. */
+export const MAX_RATE_LIMIT_RESENDS = 3
+
+/**
+ * Why the journal's rate-limit retries do not form valid chains, or `null`. A
+ * step marked `retryOf` must follow, in the file, the issued line of its parent
+ * and that parent's `rateLimited` settlement; the parent must be a request of the
+ * same attempt (run, category, block, phase, stage, slot and attempt); no parent
+ * has two re-sends; and no chain holds more than `MAX_RATE_LIMIT_RESENDS`.
+ */
+function retryLineageProblem(lines: readonly JournalLine[]): string | null {
+  const issued = new Map<string, { line: IssuedLine; depth: number }>()
+  const rateLimited = new Set<string>()
+  const resent = new Set<string>()
+  for (const [position, line] of lines.entries()) {
+    if (line.type === "settled") {
+      if (line.settlement.kind === "usage" && line.settlement.rateLimited !== undefined) rateLimited.add(line.physicalId)
+      continue
+    }
+    if (line.type !== "issued") continue
+    let depth = 0
+    if (line.retryOf !== undefined) {
+      const parent = issued.get(line.retryOf)
+      const at = `line ${position + 1} re-sends \`${line.retryOf}\``
+      if (parent === undefined) return `${at}, which no earlier line issued`
+      const same = (["runId", "category", "block", "phase", "stage", "slot", "attempt"] as const).every((key) => parent.line[key] === line[key])
+      if (!same) return `${at}, a request of another attempt`
+      if (!rateLimited.has(line.retryOf)) return `${at}, which had not settled rate-limited`
+      if (resent.has(line.retryOf)) return `${at}, which an earlier line already re-sent`
+      depth = parent.depth + 1
+      if (depth > MAX_RATE_LIMIT_RESENDS) return `${at}, its re-send number ${depth}, past the ${MAX_RATE_LIMIT_RESENDS} protocol v2 allows`
+      resent.add(line.retryOf)
+    }
+    issued.set(line.physicalId, { line, depth })
+  }
+  return null
 }
 
 export type PersistedReplay =
@@ -1166,12 +1254,16 @@ export async function replayPersistedJournal(
   mode?: AccountingMode,
   scope?: JournalScope,
   allowances?: JournalAllowances,
+  policy: JournalPolicy = {},
 ): Promise<PersistedReplay> {
   const scopeProblem = scopeValueProblem(scope)
   if (scopeProblem !== null) return { ok: false, reason: scopeProblem }
+  if (policy.rateLimitRetry === true && scope !== "debate-variants") {
+    return { ok: false, reason: "only a debate-variants journal is read accepting rate-limit retries, and it was read in another scope" }
+  }
   const sealed = sealedJournalAllowances(mode, scope, allowances)
   if (!sealed.ok) return { ok: false, reason: sealed.reason }
-  const replayed = await replayFile(file, mode, scope, sealed.allowances)
+  const replayed = await replayFile(file, mode, scope, sealed.allowances, policy.rateLimitRetry === true)
   if (!replayed.ok) return replayed
   replayed.state.interrupt()
   return {
@@ -1392,6 +1484,17 @@ export function attemptModeStopReason(reason: string): string {
 export type JournalOpened = { ok: true; journal: PairedJournal } | { ok: false; reason: string }
 
 /**
+ * How a journal treats a provider's HTTP 429 (PROTOCOL-mad-debate-variants v2,
+ * D9). Absent, a 429 is the unknown it has always been, and the halt latches.
+ * With `rateLimitRetry`, a debate-variants journal records a pre-body 429 as a
+ * known zero marked `rateLimited`, and admits a step that re-sends it, marked
+ * `retryOf`, against the same allowances as any step.
+ */
+export interface JournalPolicy {
+  rateLimitRetry?: true
+}
+
+/**
  * Open the journal under a lock the caller already holds.
  *
  * Existing lines are replayed first: spend from every category counts toward
@@ -1442,6 +1545,7 @@ export async function openJournal(
   mode: AccountingMode = "tokens",
   scope: JournalScope = "paired",
   allowances?: JournalAllowances,
+  policy: JournalPolicy = {},
 ): Promise<JournalOpened> {
   const root = resolve(bundleRoot)
   const file = join(root, JOURNAL_FILE)
@@ -1454,12 +1558,16 @@ export async function openJournal(
   if (scope === "debate-variants" && mode !== "tokens") {
     return { ok: false, reason: `a debate-variants journal counts tokens, and it was opened in ${mode} mode` }
   }
+  if (policy.rateLimitRetry === true && scope !== "debate-variants") {
+    return { ok: false, reason: `only a debate-variants journal accepts rate-limit retries, and it was opened in the ${scope} scope` }
+  }
+  const rateLimits = policy.rateLimitRetry === true
   // The journal's own copy, taken before the first await and used by the
   // replay, the gates, the bill and every later flush.
   const sealed = sealedJournalAllowances(mode, scope, allowances)
   if (!sealed.ok) return { ok: false, reason: sealed.reason }
   const limits = sealed.allowances
-  const replayed = await replayFile(file, mode, scope, limits)
+  const replayed = await replayFile(file, mode, scope, limits, rateLimits)
   if (!replayed.ok) return { ok: false, reason: replayed.reason }
   const state = replayed.state
   state.interrupt()
@@ -1663,6 +1771,8 @@ export async function openJournal(
     spec: AdmitSpec,
     /** Called inside the queue with a step's physical id, once its line is durable. */
     issued?: (physicalId: string) => void,
+    /** Protocol v2 (D9): the rate-limited request this step re-sends. */
+    retryOf?: string,
   ): Promise<AdmissionDecision> => {
     const refuse = (decision: AdmissionDecision & { ok: false }): AdmissionDecision => {
       spec.record(decision, request)
@@ -1732,6 +1842,7 @@ export async function openJournal(
           slot: request.slot,
           attempt: request.attempt,
           ...(request.step === undefined ? {} : { step: request.step }),
+          ...(retryOf === undefined ? {} : { retryOf }),
           runId,
           ...(mode === "attempts" ? { mode: "attempts" as const } : {}),
           ...(scope === "adversarial" ? { scope: "adversarial" as const } : {}),
@@ -2012,21 +2123,53 @@ export async function openJournal(
       }
     }
     const steps: string[] = []
+    /** Protocol v2 (D9): each rate-limited request of this attempt that a re-send was asked for, with its chain depth. */
+    const resent = new Set<string>()
+    const depth = new Map<string, number>()
     let metered = false
     let settledByStage = false
     let nextStep = 2
     const settleFirst = settleFor(firstId)
     const turn: AdmittedTurn = {
-      async admitStep(): Promise<StepDecision> {
+      async admitStep(retry?: StepRetry): Promise<StepDecision> {
         if (settledByStage) {
           return { ok: false, cause: "runner-stop", reason: "the attempt was already settled, so no further request may be admitted in it" }
+        }
+        let retryOf: string | undefined
+        if (retry !== undefined) {
+          // Protocol v2 (D9): only a journal opened to accept retries admits one, and
+          // only of a request of this attempt that settled rate-limited.
+          // Checked and claimed before any await, so two calls for one parent cannot both pass.
+          const target = retry.retryOf === 1 ? firstId : steps[retry.retryOf - 2]
+          const parentDepth = target === undefined ? 0 : (depth.get(target) ?? 0)
+          const problem = !rateLimits
+            ? "this journal was not opened to accept rate-limit retries"
+            : target === undefined
+              ? `this attempt has no step ${String(retry.retryOf)}`
+              : state.requests.get(target)?.rateLimited !== true
+                ? `request \`${target}\` did not settle rate-limited`
+                : resent.has(target)
+                  ? `request \`${target}\` was already re-sent`
+                  : parentDepth + 1 > MAX_RATE_LIMIT_RESENDS
+                    ? `request \`${target}\` is re-send number ${parentDepth}, and protocol v2 allows ${MAX_RATE_LIMIT_RESENDS}`
+                    : null
+          if (problem !== null) {
+            state.stop ??= `a rate-limit retry was asked for and refused: ${problem}`
+            return refuseAsStop(spec.runner) as StepDecision
+          }
+          resent.add(target!)
+          retryOf = target
         }
         const step = nextStep
         nextStep += 1
         const decision = await admitWith(
           { stage: request.stage, slot: request.slot, attempt: request.attempt, step },
           spec,
-          (physicalId) => steps.push(physicalId),
+          (physicalId) => {
+            steps.push(physicalId)
+            if (retryOf !== undefined) depth.set(physicalId, (depth.get(retryOf) ?? 0) + 1)
+          },
+          retryOf,
         )
         if (!decision.ok) return decision
         return { ok: true, step, settle: decision.settle }
@@ -2041,7 +2184,7 @@ export async function openJournal(
       // With no step admitted and nothing settled by a meter, the stage's figure is the first request's, as it always was.
       if (!metered && steps.length === 0) return settleFirst(given)
       try {
-        crossCheck(firstId, [firstId, ...steps], normalizedSettlement(given, mode))
+        crossCheck(firstId, [firstId, ...steps], normalizedSettlement(given, mode, rateLimits))
       } catch (error) {
         state.stop ??= `a settlement could not be cross-checked: ${messageOf(error)}`
       }
@@ -2084,7 +2227,7 @@ export async function openJournal(
   function settleFor(physicalId: string): (settlement: AdmissionSettlement) => Promise<void> {
     return async (given) => {
       try {
-        const settlement = normalizedSettlement(given, mode)
+        const settlement = normalizedSettlement(given, mode, rateLimits)
         const request = state.requests.get(physicalId)!
         const previous = state.settlementOf(request)
         if (previous !== undefined && sameJson(previous, settlement)) return
@@ -2120,7 +2263,7 @@ export async function openJournal(
           return outcome
         }
         try {
-          const disk = await replayFile(file, mode, scope, limits)
+          const disk = await replayFile(file, mode, scope, limits, rateLimits)
           if (!disk.ok) return fail(disk.reason)
           const persist = async (line: JournalLine): Promise<boolean> => {
             try {

@@ -1456,6 +1456,14 @@ function stopMeter(managed: ManagedSlot): Promise<void> {
       const refused = events.filter((event) => event.outcome === "refused")
       console.log(`\nRelay stopped: ${events.length - refused.length} request(s) forwarded, ${refused.length} refused.`)
       for (const event of refused) console.log(`  refused ${event.path} (session ${event.session ?? "none"}): ${event.reason}`)
+      // Protocol v2 (D9): every rate-limited request, its wait, and every re-send.
+      for (const event of events) {
+        if (event.waitPlannedMs !== undefined) {
+          const waited = event.waitOutcome === undefined ? "not begun" : `${event.waitOutcome} after ${event.waitedMs} ms`
+          console.log(`  rate-limited step ${event.step} (session ${event.session ?? "none"}): HTTP 429 settled zero; wait planned ${event.waitPlannedMs} ms, ${waited}`)
+        }
+        if (event.retryOf !== undefined) console.log(`  re-sent step ${event.retryOf} as step ${event.step} (session ${event.session ?? "none"}): HTTP ${event.status ?? "none"}`)
+      }
     },
     (error: unknown) => console.log(`\nRELAY STOP FAILED: ${messageOf(error)}`),
   )

@@ -968,7 +968,11 @@ the nine slots. **With the shipped table it refuses at stage 1 on gate 14:** the
 (`ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json`): it HALTED in block 1's shared
 prefix when request 7 was answered HTTP 429 and settled unknown, so no continuation started. Its
 reservation is committed, so a second start of run 1 refuses too; another run needs a new run in a
-reviewed change and the budget owner's authorization.
+reviewed change and the budget owner's authorization. A draft protocol v2
+(`_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v2.md`, not frozen, binding nothing)
+changes one rule: a pre-body HTTP 429 is a known zero and the relay re-sends it, at most three times,
+before the halt (`RateLimitRetryPolicy` in `ablation/request-meter.ts`, `JournalPolicy` in
+`ablation/journal.ts`). The launcher does not enable it: it holds every run to the pinned version 1.
 Read the bundle with `bun run eval-read --bundle <out>`, which prints the debate-variants report.
 
 ### The paired gates

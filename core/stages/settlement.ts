@@ -14,7 +14,7 @@
  * ended, so it is not abandoned unless the backend said so.
  */
 
-import type { AdmissionSettlement, AdmissionStage, AdmittedTurn, StepDecision } from "../ports/admission.ts"
+import type { AdmissionSettlement, AdmissionStage, AdmittedTurn, StepDecision, StepRetry } from "../ports/admission.ts"
 import { endedBeforePrompt, type Envelope } from "../ports/model-backend.ts"
 
 export function settlementOf(envelope: Envelope<unknown>, threw: boolean): AdmissionSettlement {
@@ -53,7 +53,7 @@ export function stageGatedTurn(
 ): AdmittedTurn | undefined {
   if (turn === undefined) return undefined
   return {
-    async admitStep(): Promise<StepDecision> {
+    async admitStep(retry?: StepRetry): Promise<StepDecision> {
       if (!mayStep()) {
         return {
           ok: false,
@@ -61,7 +61,7 @@ export function stageGatedTurn(
           reason: `the run's own ledger refused a further ${stage} request inside this attempt`,
         }
       }
-      return turn.admitStep()
+      return turn.admitStep(retry)
     },
     settleFirst: (settlement) => turn.settleFirst(settlement),
   }

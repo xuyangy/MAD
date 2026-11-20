@@ -61,15 +61,32 @@ export interface AdmissionRequest {
  *   present), carried neither field, or `runTurn` threw. `executionId` is present
  *   only when the backend supplied one. `abandoned` is carried from the
  *   envelope's `usageUnknown`: the attempt did not end within its bound.
+ *   `rateLimited` marks a physical request the provider answered HTTP 429
+ *   before any response body: no output was produced, so its figure is zero
+ *   (PROTOCOL-mad-debate-variants v2, D9). Only a journal opened to accept such
+ *   settlements keeps the mark; any other reads it as the `unknown` a 429 was.
  * - `not-issued` — no prompt for the attempt reached the host: the signal had
  *   fired by the time admission resolved, so the stage never called `runTurn`,
  *   or the backend ended the turn before its prompt (`endedBeforePrompt`).
  *   Nothing was billed.
  */
 export type AdmissionSettlement =
-  | { kind: "usage"; tokens: TokenUsage }
+  | { kind: "usage"; tokens: TokenUsage; rateLimited?: RateLimitedMark }
   | { kind: "unknown"; why: string; executionId?: string; abandoned?: true }
   | { kind: "not-issued" }
+
+/** A physical request answered HTTP 429 before any response body (see `AdmissionSettlement`). */
+export interface RateLimitedMark {
+  status: 429
+}
+
+/**
+ * Asks for a step that re-sends a rate-limited request of the same attempt:
+ * `retryOf` is that request's step (1 for the attempt's first).
+ */
+export interface StepRetry {
+  retryOf: number
+}
 
 export type SettleRequest = (settlement: AdmissionSettlement) => Promise<void>
 
@@ -101,14 +118,16 @@ export type StepDecision =
  *   gates the attempt passed, in the same order: the stage's ledger gate (the
  *   stage wraps the handle with it), then the experiment's. It never rejects, and
  *   an `ok` step is durable before it resolves. The returned `settle` has the
- *   contract of an attempt's.
+ *   contract of an attempt's. With `retry`, the step re-sends the named
+ *   rate-limited request; it is admitted against the same allowances as any
+ *   step.
  * - `settleFirst` settles the attempt's first physical request with that
  *   request's own figure. Once it is called, the stage's later settlement of the
  *   attempt is a cross-check against the sum of the attempt's physical requests.
  *   It writes nothing and cannot change any request's state. It never rejects.
  */
 export interface AdmittedTurn {
-  admitStep(): Promise<StepDecision>
+  admitStep(retry?: StepRetry): Promise<StepDecision>
   settleFirst(settlement: AdmissionSettlement): Promise<void>
 }
 

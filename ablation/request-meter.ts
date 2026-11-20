@@ -40,13 +40,24 @@
  *   it upstream. The host holds only the host key, so the host process never
  *   holds the real one.
  *
+ * - **Rate limits, under protocol v2 only.** With `rateLimitRetry` (PROTOCOL-mad-debate-variants
+ *   v2, D9), a forwarded request the provider answers HTTP 429 before any body is
+ *   settled zero and marked `rateLimited`, and the relay itself re-sends the same
+ *   body to the same model after a wait: the `Retry-After` or `X-RateLimit-Reset`
+ *   the 429 named, else 10, 30 then 60 seconds, each capped at 120 seconds. Each
+ *   re-send is a step admitted with `retryOf` against the same allowances, and is
+ *   forwarded only once admitted. A fourth 429 settles `unknown` and is passed to
+ *   the host, as every 429 is without the option. A 429 inside a stream that had
+ *   begun is not a pre-body 429 and is not retried. The host sees only the last
+ *   answer, so its own retry rule is unchanged.
+ *
  * Every refusal is a local `400`, which the measured host does not retry (the
  * probe's `400` scenario).
  */
 
 import { randomUUID } from "node:crypto"
 
-import type { AdmissionSettlement, AdmittedTurn, StepDecision } from "../core/ports/admission.ts"
+import type { AdmissionSettlement, AdmittedTurn, StepDecision, StepRetry } from "../core/ports/admission.ts"
 import { addTokens, emptyTokenUsage, type TokenUsage } from "../core/domain/run-record.ts"
 import type { MeteredUsage, RequestMeterPort, MeteredSession } from "../adapters/opencode/model-backend.ts"
 import { credentialLengthProblem, redactText, secretForms } from "./managed-host.ts"
@@ -72,6 +83,90 @@ const DROPPED_REQUEST_HEADERS = ["host", "authorization", "x-api-key", "api-key"
 /** Response headers never passed back to the host. */
 const DROPPED_RESPONSE_HEADERS = ["content-length", "content-encoding", "transfer-encoding", "connection", "set-cookie"]
 
+/** Protocol v2 (D9): the settlement reason for a rate limit the provider reported after its response began. */
+export const IN_BODY_RATE_LIMIT = "the provider reported a rate limit after its response began, so what it billed is unknown"
+
+/** PROTOCOL-mad-debate-variants v2, D9: how the relay re-sends a request the provider answered HTTP 429 before any body. */
+export interface RateLimitRetryPolicy {
+  /** The waits used when a 429 names none, in order; their count is the most re-sends of one request. */
+  delaysMs: readonly number[]
+  /** No wait, named or default, is longer. */
+  capMs: number
+  /** Injected in tests; resolves after `ms`, or early when `signal` aborts. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>
+}
+
+/** Protocol v2's rule: three re-sends, waiting 10, 30 then 60 seconds when the 429 names no wait, each capped at 120 seconds. */
+export const PROTOCOL_V2_RATE_LIMIT_RETRY: RateLimitRetryPolicy = Object.freeze({ delaysMs: Object.freeze([10_000, 30_000, 60_000]), capMs: 120_000 })
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const IMF_FIXDATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/
+const RFC850_DATE = /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2})-([A-Z][a-z]{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$/
+const ASCTIME_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([A-Z][a-z]{2}) ([ \d]\d) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/
+
+/**
+ * An HTTP-date (RFC 9110 section 5.6.7) in milliseconds since the epoch, or
+ * `null`: an IMF-fixdate, or one of the two obsolete forms, all in UTC. A
+ * two-digit rfc850 year more than 50 years ahead of `now` is read as the most
+ * recent past year with those digits.
+ */
+export function httpDate(text: string, now: number): number | null {
+  const at = (year: number, month: string, day: number, hours: number, minutes: number, seconds: number): number | null => {
+    const index = MONTHS.indexOf(month)
+    if (index < 0 || day < 1 || day > 31 || hours > 23 || minutes > 59 || seconds > 60) return null
+    const ms = Date.UTC(year, index, day, hours, minutes, seconds)
+    return new Date(ms).getUTCDate() === day ? ms : null
+  }
+  let match = IMF_FIXDATE.exec(text)
+  if (match !== null) return at(Number(match[3]), match[2]!, Number(match[1]), Number(match[4]), Number(match[5]), Number(match[6]))
+  match = RFC850_DATE.exec(text)
+  if (match !== null) {
+    const current = new Date(now).getUTCFullYear()
+    let year = current - (current % 100) + Number(match[3])
+    if (year > current + 50) year -= 100
+    return at(year, match[2]!, Number(match[1]), Number(match[4]), Number(match[5]), Number(match[6]))
+  }
+  match = ASCTIME_DATE.exec(text)
+  if (match !== null) return at(Number(match[6]), match[1]!, Number(match[2]!.trim()), Number(match[3]), Number(match[4]), Number(match[5]))
+  return null
+}
+
+/**
+ * The wait a 429's headers name, in milliseconds, or `null` when they name none.
+ * `Retry-After` is whole seconds or an HTTP-date (`httpDate`), and anything else
+ * there is ignored; then `X-RateLimit-Reset`, an epoch in milliseconds
+ * (OpenRouter's form) or seconds, or a number of seconds to wait.
+ */
+export function namedWaitMs(headers: Headers, now: number): number | null {
+  const retryAfter = headers.get("retry-after")?.trim()
+  if (retryAfter !== undefined && retryAfter !== "") {
+    // RFC 9110: delay-seconds, or an HTTP-date in any of its three formats. Anything else names no wait.
+    if (/^\d+$/.test(retryAfter)) return Number(retryAfter) * 1000
+    const date = httpDate(retryAfter, now)
+    if (date !== null) return Math.max(0, date - now)
+  }
+  const reset = headers.get("x-ratelimit-reset")?.trim()
+  if (reset !== undefined && /^\d+(\.\d+)?$/.test(reset)) {
+    const value = Number(reset)
+    if (value >= 1e12) return Math.max(0, Math.round(value - now))
+    if (value >= 1e9) return Math.max(0, Math.round(value * 1000 - now))
+    return Math.max(0, Math.round(value * 1000))
+  }
+  return null
+}
+
+const abortableSleep = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    const timer = setTimeout(done, ms)
+    function done(): void {
+      clearTimeout(timer)
+      signal.removeEventListener("abort", done)
+      resolve()
+    }
+    signal.addEventListener("abort", done)
+  })
+
 export interface RequestMeterOptions {
   /** The provider's base URL, as `--provider-url` gave it. */
   upstream: string
@@ -82,6 +177,8 @@ export interface RequestMeterOptions {
   /** How long `close` waits for an aborted request or a pending admission; defaults to five seconds. */
   closeWaitMs?: number
   now?: () => number
+  /** PROTOCOL-mad-debate-variants v2, D9; absent, a 429 settles unknown as under v1. Its journal must be opened to accept it. */
+  rateLimitRetry?: RateLimitRetryPolicy
 }
 
 /** One request the relay received, whether or not it went upstream. */
@@ -102,6 +199,13 @@ export interface RelayEvent {
   settlement?: AdmissionSettlement
   /** Milliseconds from the session's close to the upstream request's end, when close ended it. */
   closedAfterClose?: number
+  /** Protocol v2 (D9): the step this request re-sends after a 429. */
+  retryOf?: number
+  /** Protocol v2 (D9): the wait the relay planned after this request's 429, before re-sending it. */
+  waitPlannedMs?: number
+  /** Protocol v2 (D9): how long that wait actually lasted, and whether it ran to its end or was cut short by the attempt ending. */
+  waitedMs?: number
+  waitOutcome?: "completed" | "cancelled"
 }
 
 export interface RequestMeter extends RequestMeterPort {
@@ -166,10 +270,24 @@ export function usageFrom(value: unknown): TokenUsage | string {
   return { input: prompt - cached, output: completion - reasoning, reasoning, cacheRead: cached, cacheWrite: 0 }
 }
 
+/**
+ * Whether a parsed response object reports a rate limit as an error: an `error`
+ * whose `code` is 429 or `rate_limit_exceeded`, or whose
+ * `metadata.error_type` is `rate_limit_exceeded` (OpenRouter's mid-stream form).
+ */
+export function reportsRateLimit(parsed: unknown): boolean {
+  const error = (parsed as { error?: unknown } | null)?.error
+  if (error === null || typeof error !== "object") return false
+  const { code, type, metadata } = error as { code?: unknown; type?: unknown; metadata?: { error_type?: unknown } }
+  return code === 429 || code === "429" || code === "rate_limit_exceeded" || type === "rate_limit_exceeded" || metadata?.error_type === "rate_limit_exceeded"
+}
+
 /** Reads SSE text as it arrives and keeps the last `usage` a data line carried. */
 class UsageScanner {
   private buffer = ""
   usage: TokenUsage | null = null
+  /** Whether a data line reported a rate limit as an error (`reportsRateLimit`). */
+  rateLimited = false
   /** Why a line that carried usage could not be read, if one could not. */
   unusable: string | null = null
 
@@ -200,6 +318,7 @@ class UsageScanner {
       if (data.includes("usage")) this.unusable ??= "a stream line that names usage was not JSON"
       return
     }
+    if (reportsRateLimit(parsed)) this.rateLimited = true
     const usage = (parsed as { usage?: unknown } | null)?.usage
     if (usage === undefined || usage === null) return
     const mapped = usageFrom(usage)
@@ -239,6 +358,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
   const send = options.fetch ?? ((request: Request) => fetch(request))
   const now = options.now ?? Date.now
   const closeWaitMs = options.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS
+  const retryPolicy = options.rateLimitRetry
   const hostKey = `${RELAY_KEY_PREFIX}${randomUUID()}`
   const secrets = secretForms(options.credential)
   const sessions = new Map<string, SessionState>()
@@ -270,19 +390,24 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     session: SessionState,
     step: number,
     settle: (settlement: AdmissionSettlement) => Promise<void>,
+    resent = 0,
+    retryOf?: number,
   ): Promise<Response> => {
-    const event: RelayEvent = { at: now(), session: session.id, path: rest, outcome: "forwarded", step }
+    const event: RelayEvent = { at: now(), session: session.id, path: rest, outcome: "forwarded", step, ...(retryOf === undefined ? {} : { retryOf }) }
     log.push(event)
     let resolveSettled!: (settlement: AdmissionSettlement) => void
     const settled = new Promise<AdmissionSettlement>((resolve) => (resolveSettled = resolve))
     const unknown = (why: string): AdmissionSettlement => ({ kind: "unknown", why: redact(why) })
     /** Settles once, whichever of the response, the stream or the close wait comes first. `failed` refuses the session's next request as a retry. */
-    const finish = async (settlement: AdmissionSettlement, failed: boolean): Promise<void> => {
+    /** `hold` keeps the session busy: a rate-limited request's re-send owns it until that re-send forwards or stops. */
+    const finish = async (settlement: AdmissionSettlement, failed: boolean, hold = false): Promise<void> => {
       if (event.settlement !== undefined) return
       event.settlement = settlement
       if (session.closedAt !== undefined) event.closedAfterClose = now() - session.closedAt
-      session.busy = false
-      session.abort = undefined
+      if (!hold) {
+        session.busy = false
+        session.abort = undefined
+      }
       if (failed) session.failed = true
       try {
         await settle(settlement)
@@ -316,6 +441,68 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     }
     event.status = response.status
 
+    if (response.status === 429 && retryPolicy !== undefined && resent < retryPolicy.delaysMs.length && !session.closed) {
+      // Protocol v2 (D9): a 429 before any body produced nothing, so it is a known
+      // zero, and the relay re-sends the same body itself once the wait is over.
+      // The session stays busy from here until the re-send is forwarded or the
+      // chain stops, so no other request of the attempt can slip in between.
+      const named = namedWaitMs(response.headers, now())
+      const waitMs = Math.min(named ?? retryPolicy.delaysMs[resent]!, retryPolicy.capMs)
+      event.waitPlannedMs = waitMs
+      const waiting = new AbortController()
+      session.abort = waiting
+      const hostGone = (): void => waiting.abort()
+      request.signal.addEventListener("abort", hostGone)
+      const ended = (): string | null =>
+        session.closed ? "its attempt ended" : request.signal.aborted ? "the host abandoned the request" : null
+      /** Ends the chain: the session is released as failed, so the host's next request is refused as a retry. */
+      const stop = (why: string): Response => {
+        request.signal.removeEventListener("abort", hostGone)
+        session.failed = true
+        session.busy = false
+        session.abort = undefined
+        return refuse({ session: session.id, path: rest }, why)
+      }
+      // The status has arrived, so the 429 is recorded as zero now, before its body is disposed
+      // of; the disposal is not awaited, so a provider that holds the body open delays nothing.
+      const recorded = finish({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 429 } }, false, true)
+      void response.body?.cancel().catch(() => undefined)
+      await recorded
+      const before = ended()
+      if (before !== null) return stop(`${before} before a rate-limited request was re-sent`)
+      const began = now()
+      await (retryPolicy.sleep ?? abortableSleep)(waitMs, waiting.signal)
+      event.waitedMs = now() - began
+      event.waitOutcome = waiting.signal.aborted ? "cancelled" : "completed"
+      const during = ended()
+      if (during !== null) return stop(`${during} while a rate-limited request waited to be re-sent`)
+      // The admission, the last check that the attempt and the host request are still
+      // there, and the start of the re-send happen in one continuation, which `close`
+      // awaits: nothing can end the attempt between the check and the send, and a
+      // re-send that is not sent is settled not-issued before `close` returns.
+      const admitting = (async (): Promise<{ forwarded: Promise<Response> } | { stopped: string }> => {
+        let decision: StepDecision
+        try {
+          decision = await session.admitted.admitStep({ retryOf: step } satisfies StepRetry)
+        } catch (error) {
+          decision = { ok: false, cause: "runner-stop", reason: `the re-send's admission failed: ${messageOf(error)}` }
+        }
+        if (!decision.ok) return { stopped: `the re-send of a rate-limited request was refused: ${decision.reason}` }
+        const gone = ended()
+        if (gone !== null) {
+          await decision.settle({ kind: "not-issued" }).catch(() => undefined)
+          return { stopped: `${gone} while its re-send was being admitted` }
+        }
+        request.signal.removeEventListener("abort", hostGone)
+        return { forwarded: forward(request, body, rest, session, decision.step, decision.settle, resent + 1, step) }
+      })()
+      session.admitting = admitting
+      const outcome = await admitting
+      session.admitting = undefined
+      if ("stopped" in outcome) return stop(outcome.stopped)
+      return outcome.forwarded
+    }
+
     if (!response.ok) {
       let text = ""
       try {
@@ -341,12 +528,14 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       }
       let usage: TokenUsage | string
       try {
-        usage = usageFrom((JSON.parse(text) as { usage?: unknown }).usage)
+        const parsed = JSON.parse(text) as { usage?: unknown }
+        // Protocol v2 (D9): a rate limit reported in a body that had begun is not a pre-body 429, so it is unknown.
+        usage = retryPolicy !== undefined && reportsRateLimit(parsed) ? IN_BODY_RATE_LIMIT : usageFrom(parsed.usage)
       } catch {
         usage = "the provider's response was not JSON"
       }
       // A complete answer with no figure is unknown, and not a failure: the host's next request is a step, not a retry.
-      await finish(typeof usage === "string" ? unknown(usage) : { kind: "usage", tokens: usage }, false)
+      await finish(typeof usage === "string" ? unknown(usage) : { kind: "usage", tokens: usage }, usage === IN_BODY_RATE_LIMIT)
       return new Response(text, { status: response.status, headers: passHeaders(response) })
     }
 
@@ -359,6 +548,12 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
           const { done, value } = await reader.read()
           if (done) {
             scanner.end()
+            // Protocol v2 (D9): a rate limit reported inside a stream that had begun is unknown, whatever usage came with it, and is never re-sent.
+            if (retryPolicy !== undefined && scanner.rateLimited) {
+              await finish(unknown(IN_BODY_RATE_LIMIT), true)
+              stream.close()
+              return
+            }
             const why = scanner.unusable ?? (scanner.usage === null ? "the provider's stream ended with no usage figure" : null)
             await finish(why === null ? { kind: "usage", tokens: scanner.usage! } : unknown(why), false)
             stream.close()
