@@ -967,6 +967,18 @@ scenarios (success, 429 then success, 400 and a host-tool step, once per provide
 provider's stub, and every figure recorded is the one its own provider served. Gates 1 and 2 were closed on evidence
 from a one-upstream relay on the real host, and nothing in the gate table changes with this.
 
+**Check before authorizing: `--check`.** The same command with `--check` in place of `--live` runs stages 1
+to 3 for real and stops: the managed host and the relay start, the host's config, provider registry and roster
+are verified, the worktree is rechecked, and then both are stopped. Nothing is reserved, no schedule is sealed,
+no model session is opened, and nothing is billed. An OPEN authorization gate that the run would be refused on
+is printed and consulted as if closed (`check: gate 14 (…) is OPEN; --check consults it as if closed`); every
+engineering gate is held exactly as for a run. On the api-key route, `--check` also asks each provider for its
+model list (`GET <url>/models`, with that provider's credential; not a completion, so nothing is billed) and
+refuses unless the URL answers, the credential is accepted and every `--provider-model` is listed (an id may
+carry Google's `models/` prefix). It ends `CHECK PASSED` with exit 0. A refusal it shows would have spent the
+run's authorization under `--live`, since the reservation is made at the end of stage 1; a pass does not show
+that any model call will succeed.
+
 Once gate 9 is closed, it authorizes one named run, `API_KEY_EVALUATION_RUN` (run 1) in `ablation/paired-gates.ts`. Stage 1's
 "authorized evaluation run" check holds it to the shared run-identity rules (`ablation/launch-contract.ts`)
 and refuses while its reservation `ablation/evidence/paired-api-key-evaluation-run-1.reservation` exists on
@@ -1110,10 +1122,10 @@ copy, removed on success, on refusal, on a thrown error and on SIGINT or SIGTERM
 
 ### What it refuses, before anything bills
 
-- a missing `--live`, `--pin`, `--directory`, `--out`, `--provider-url`, `--provider-key-env` or
+- a missing `--live` (or `--check`), `--pin`, `--directory`, `--out`, `--provider-url`, `--provider-key-env` or
   `--provider-model`, a relative `--directory` or `--out`, a flag given twice (`--provider-model` is
-  given once per model), `--live=<value>`, any flag it does not know, and any positional or single-dash
-  argument;
+  given once per model), `--live=<value>` or `--check=<value>`, `--live` with `--check`, any flag it does
+  not know, and any positional or single-dash argument;
 - **`--server`**, in any form: the launcher trusts no host it did not start;
 - a provider URL that is not http(s), carries a user name, a password, a query string or a fragment,
   or uses plain http to anything but 127.0.0.1, ::1 or localhost; a credential variable name that is

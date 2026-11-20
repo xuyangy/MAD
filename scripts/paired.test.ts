@@ -61,6 +61,7 @@ import {
   apiKeyEvaluationIdentityProblems,
   apiKeyEvaluationRunProblems,
   credentialRouteProblems,
+  providerReachability,
   evaluationIdentityProblems,
   evaluationRunProblems,
   GATE_TABLE_FILE,
@@ -714,7 +715,7 @@ describe("flags", () => {
   test("each flag problem names its flag", async () => {
     const env = await setup()
     const cases: [string[], string][] = [
-      [["bun", "paired", "--pin", "a/b", "--directory", env.directory, "--out", env.out], "--live is required"],
+      [["bun", "paired", "--pin", "a/b", "--directory", env.directory, "--out", env.out], "--live or --check is required"],
       [["bun", "paired", "--live", "--directory", env.directory, "--out", env.out], "--pin provider/model is required"],
       [["bun", "paired", "--live", "--pin", "a/b", "--directory", env.directory], "--out is required"],
       [["bun", "paired", "--live", "--pin", "a/b", "--directory", env.directory, "--out", "relative/bundle"], "--out must be an absolute path"],
@@ -845,7 +846,7 @@ describe("the source keeps the four stages in order", () => {
     const body = source.slice(source.indexOf("export async function main"))
     const markers = [
       "// ---- STAGE 1: offline checks ----",
-      "gatePreflight(gates",
+      "gatePreflight(consulted",
       "toolsWiringProblem(wiring)",
       "worktreeIdentity(directory, reference, git)",
       "// ---- STAGE 2: managed host, client and roster ----",
@@ -3735,5 +3736,101 @@ describe("several providers on the api-key route: --provider-id groups", () => {
     expect(credentialRouteProblems(block(ROUTER_URL), GOOGLE_KEY)).toEqual([
       "provider `p` reaches openrouter.ai, and its credential variable `K` does not hold an OpenRouter key (`sk-or-`)",
     ])
+  })
+})
+
+describe("--check: stages 1 to 3 against the real host and providers, nothing reserved, scheduled or billed", () => {
+  const checkArgv = (env: { directory: string; out: string }, design: string[] = ["--design", "debate-variants"]) =>
+    namedArgv(env.directory, env.out, namedProviderFlags(), design).map((arg) => (arg === "--live" ? "--check" : arg))
+  /** A provider that lists every model it is configured with, for the key it is given, and records what it was asked. */
+  const listing = (lists: Record<string, string[]>, keys: Record<string, string>) => {
+    const asked: { url: string; authorization: string }[] = []
+    const providerFetch = async (url: string, init: { headers: Record<string, string> }) => {
+      asked.push({ url, authorization: init.headers.authorization! })
+      const base = Object.keys(lists).find((prefix) => url.startsWith(prefix))!
+      if (init.headers.authorization !== `Bearer ${keys[base]}`) return new Response("{}", { status: 401 })
+      return Response.json({ data: lists[base]!.map((id) => ({ id })) })
+    }
+    return { asked, providerFetch }
+  }
+  const healthy = () =>
+    listing(
+      { [ROUTER_URL]: [...ROUTER_MODELS, "other/model:free"], [GOOGLE_URL]: GOOGLE_MODELS.map((model) => `models/${model}`) },
+      { [ROUTER_URL]: ROUTER_KEY, [GOOGLE_URL]: GOOGLE_KEY },
+    )
+
+  test("the flag: alone it checks; with --live, with a value or twice it is refused; --live alone is unchanged", () => {
+    expect(parseFlags(checkArgv({ directory: "/w", out: "/o" })).check).toBe(true)
+    expect(parseFlags(namedArgv("/w", "/o")).check).toBe(false)
+    expect(parseFlags([...checkArgv({ directory: "/w", out: "/o" }), "--live"]).problems).toContain(
+      "--live and --check exclude each other: --check reserves nothing and runs no model session. Pass one.",
+    )
+    expect(parseFlags(checkArgv({ directory: "/w", out: "/o" }).map((arg) => (arg === "--check" ? "--check=yes" : arg))).problems).toContain(
+      "--check takes no value; it received `--check=yes`.",
+    )
+    expect(parseFlags([...checkArgv({ directory: "/w", out: "/o" }), "--check"]).problems).toContain("--check was given 2 times. Pass it once.")
+  })
+
+  test("with gate 14 OPEN as shipped, every stage passes, each provider is reached for its model list only, and nothing is reserved, scheduled or run", async () => {
+    const env = await setup()
+    const provider = healthy()
+    const { overrides, host, meter, backend } = overridesFor(env, { env: NAMED_ENV, enumerate: namedCandidates, providerFetch: provider.providerFetch })
+    const result = await captured(() => main(checkArgv(env), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(result.text).toContain("check: gate 14 (debate-variants evaluation spend authorization) is OPEN; --check consults it as if closed")
+    expect(result.text).toContain("check: no reservation is made; the run's authorization stays unused")
+    expect(result.text).toContain(`PASS  provider \`router\` at ${ROUTER_URL}/models accepts \`${ROUTER_KEY_ENV}\` and lists ${ROUTER_MODELS.join(", ")}`)
+    expect(result.text).toContain(`PASS  provider \`google\` at ${GOOGLE_URL}/models accepts \`${GOOGLE_KEY_ENV}\` and lists ${GOOGLE_MODELS.join(", ")}`)
+    expect(result.text).toContain("stage 3 of 4")
+    expect(result.text).toContain("CHECK PASSED: stages 1 to 3 passed against the real host and providers. Nothing was reserved, scheduled or billed")
+    expect(result.text).not.toContain("stage 4 of 4")
+    expect(provider.asked).toEqual([
+      { url: `${ROUTER_URL}/models`, authorization: `Bearer ${ROUTER_KEY}` },
+      { url: `${GOOGLE_URL}/models`, authorization: `Bearer ${GOOGLE_KEY}` },
+    ])
+    expect(existsSync(join(dirname(env.scratchParent), "reservation-root", VARIANT_EVALUATION_RUN.reservation))).toBe(false)
+    expect(existsSync(join(env.out, SCHEDULE_FILE))).toBe(false)
+    expect(existsSync(join(env.out, START_MARKER_FILE))).toBe(false)
+    expect(host.started).toHaveLength(1)
+    expect(host.stops()).toBe(1)
+    expect(meter.started).toHaveLength(1)
+    expect(meter.stops()).toBe(1)
+    expect(backend.calls).toEqual([])
+    for (const key of [ROUTER_KEY, GOOGLE_KEY]) expect(result.text).not.toContain(key)
+  })
+
+  test("a provider that refuses the key, does not list a model, answers no list or cannot be reached fails the check at stage 2, naming no credential", async () => {
+    const cases: [string, Parameters<typeof providerReachability>[2], string][] = [
+      ["a refused key", async () => new Response("{}", { status: 401 }), `provider \`router\`: ${ROUTER_URL}/models answered HTTP 401 with the credential from \`${ROUTER_KEY_ENV}\``],
+      ["a missing model", async () => Response.json({ data: [{ id: "nvidia/nemotron-test:free" }] }), `provider \`router\` does not list \`baidu/ernie-test:free\` at ${ROUTER_URL}/models`],
+      ["no list", async () => Response.json({ models: [] }), `provider \`router\`: ${ROUTER_URL}/models answered without a model list, so its models could not be checked`],
+      ["unreachable", async () => { throw new Error(`connect failed with Bearer ${ROUTER_KEY}`) }, `provider \`router\`: ${ROUTER_URL}/models could not be read: connect failed with Bearer [REDACTED]`],
+    ]
+    const block = { id: "router", npm: OPENAI_COMPATIBLE_NPM, baseURL: ROUTER_URL, apiKeyEnv: ROUTER_KEY_ENV, models: ROUTER_MODELS }
+    for (const [name, send, problem] of cases) {
+      const reach = await providerReachability([block], [ROUTER_KEY], send)
+      expect(reach.problems, name).toEqual([problem])
+      expect(reach.lines, name).toEqual([])
+      expect(JSON.stringify(reach), name).not.toContain(ROUTER_KEY)
+    }
+    // Through the launcher: refused at stage 2, before any schedule.
+    const env = await setup()
+    const { overrides } = overridesFor(env, { env: NAMED_ENV, enumerate: namedCandidates, providerFetch: async () => new Response("{}", { status: 401 }) })
+    const result = await captured(() => main(checkArgv(env), overrides))
+    expect(result.code).toBe(1)
+    expect(result.text).toContain("REFUSED at stage 2 (provider reachability)")
+    expect(result.text).not.toContain("CHECK PASSED")
+    expect(existsSync(join(env.out, SCHEDULE_FILE))).toBe(false)
+  })
+
+  test("an OPEN engineering gate still refuses at stage 1: --check excuses authorization gates only", async () => {
+    const env = await setup()
+    const gates = PAIRED_GATES.map((gate) => (gate.number === 1 ? { ...gate, status: "OPEN" as const, evidence: undefined } : gate))
+    const { overrides, host } = overridesFor(env, { gates, env: NAMED_ENV, enumerate: namedCandidates, providerFetch: healthy().providerFetch })
+    const result = await captured(() => main(checkArgv(env), overrides))
+    expect(result.code).toBe(1)
+    expect(result.text).toContain("REFUSED: gate 1 (host request accounting) is OPEN")
+    expect(result.text).not.toContain("REFUSED: gate 14")
+    expect(host.started).toEqual([])
   })
 })

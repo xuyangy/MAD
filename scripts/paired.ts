@@ -9,7 +9,11 @@
  *
  * It runs the protocol's three paired blocks (`ablation/paired.ts`) over the
  * sealed labelled change, and only after a preflight in ONE FIXED SEQUENCE in
- * which each stage gates the next:
+ * which each stage gates the next. With `--check` in place of `--live` it runs
+ * stages 1 to 3 and stops: no reservation, no schedule, no model session; an
+ * OPEN authorization gate the run would be refused on is reported and consulted
+ * as if closed, and each api-key provider is asked for its model list
+ * (`providerReachability`):
  *
  * 1. **Offline checks.** Flags, containment, the bundle root, the frozen
  *    protocol, the paired gate table (`ablation/paired-gates.ts`), the provider
@@ -686,6 +690,8 @@ export interface Runner {
 /** What `main` takes from outside. Every default is the shipped behaviour. */
 export interface PairedOverrides {
   gates?: readonly PairedGate[]
+  /** Test-only: how `--check` asks each provider for its model list. Defaults to `fetch`. */
+  providerFetch?: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>
   /** Starts the managed host. Defaults to `startManagedHost`. */
   startHost?: (options: ManagedHostOptions) => Promise<ManagedHostStart>
   /** Story 2-8c3b, test-only: the protocol file the OAuth route reads. Defaults to `PROTOCOL_V2_FILE`. */
@@ -760,7 +766,7 @@ const VALUE_FLAGS = new Set([
 ])
 const API_KEY_FLAGS = ["provider-id", "provider-url", "provider-key-env", "provider-model"] as const
 const OAUTH_FLAGS = ["oauth-provider", "oauth-data-dir", "oauth-prepared"] as const
-const KNOWN_FLAGS = new Set<string>(["live", ...VALUE_FLAGS])
+const KNOWN_FLAGS = new Set<string>(["live", "check", ...VALUE_FLAGS])
 
 export const matchesFlag = (arg: string, name: string) => arg === `--${name}` || arg.startsWith(`--${name}=`)
 
@@ -796,6 +802,11 @@ export function parsePin(value: string): Pin | undefined {
 
 export interface ParsedFlags {
   problems: string[]
+  /**
+   * `--check`: stages 1 to 3 against the real host and providers, then stop. No reservation is made, no schedule is
+   * sealed and no model session is opened; an OPEN authorization gate is reported, not refused.
+   */
+  check: boolean
   /** `--design`: the routing evaluation (`routing`, the default) or `debate-variants`. */
   design: "routing" | "debate-variants"
   /** Story 2-8c3b — `--provider-mode`, `api-key` when absent. */
@@ -823,7 +834,7 @@ export interface ParsedFlags {
 export function parseFlags(argv: readonly string[]): ParsedFlags {
   const args = argv.slice(2)
   const problems: string[] = []
-  const parsed: ParsedFlags = { problems, design: "routing", mode: "api-key", pins: [], namedProviders: false, unusable: {} }
+  const parsed: ParsedFlags = { problems, check: false, design: "routing", mode: "api-key", pins: [], namedProviders: false, unusable: {} }
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!
@@ -831,7 +842,7 @@ export function parseFlags(argv: readonly string[]): ParsedFlags {
       const name = arg.slice(2).split("=")[0]!
       if (!KNOWN_FLAGS.has(name)) {
         problems.push(
-          `\`${arg}\` is not a flag this command knows. It takes --live, --pin, --directory, --out, --provider-id, --provider-url, ` +
+          `\`${arg}\` is not a flag this command knows. It takes --live or --check, --pin, --directory, --out, --provider-id, --provider-url, ` +
             "--provider-key-env, --provider-model and --design only; with --provider-mode oauth, --oauth-provider, --oauth-data-dir " +
             "and --oauth-prepared in place of the --provider-* flags.",
         )
@@ -844,13 +855,23 @@ export function parseFlags(argv: readonly string[]): ParsedFlags {
   }
 
   const live = args.filter((arg) => matchesFlag(arg, "live"))
-  if (live.length === 0) {
-    problems.push("--live is required. This command runs against real providers once every gate is closed, and says so by name.")
-  } else if (live.some((arg) => arg !== "--live")) {
-    problems.push(`--live takes no value; it received \`${live.find((arg) => arg !== "--live")}\`.`)
-  } else if (live.length > 1) {
-    problems.push(`--live was given ${live.length} times. Pass it once.`)
+  const check = args.filter((arg) => matchesFlag(arg, "check"))
+  if (live.length === 0 && check.length === 0) {
+    problems.push(
+      "--live or --check is required. --live runs against real providers once every gate is closed, and says so by name; " +
+        "--check runs stages 1 to 3 and stops, reserving, scheduling and billing nothing.",
+    )
+  } else if (live.length > 0 && check.length > 0) {
+    problems.push("--live and --check exclude each other: --check reserves nothing and runs no model session. Pass one.")
+  } else {
+    const [name, given] = live.length > 0 ? ["live", live] : ["check", check]
+    if (given.some((arg) => arg !== `--${name}`)) {
+      problems.push(`--${name} takes no value; it received \`${given.find((arg) => arg !== `--${name}`)}\`.`)
+    } else if (given.length > 1) {
+      problems.push(`--${name} was given ${given.length} times. Pass it once.`)
+    }
   }
+  parsed.check = check.length > 0 && live.length === 0
 
   const mode = valueFlag(args, "provider-mode")
   if (!mode.ok) problems.push(mode.message)
@@ -1801,7 +1822,18 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
     const phase: GatePhase = variant ? "debate-variants" : "evaluation"
     // The variant gate identity is the statuses this preflight read, captured now and sealed as read.
     const variantGateStatuses = gates.map((gate) => ({ ...gate }))
-    const gateCheck = variant ? gatePreflight(gates, phase, route, undefined, undefined, variantPin) : gatePreflight(gates, phase, route)
+    // `--check` authorizes nothing and reserves nothing, so an OPEN authorization gate is reported rather than refused;
+    // every engineering gate is held exactly as for a run.
+    const refusing = new Set(
+      (variant ? gatePreflight(gates, phase, route, undefined, undefined, variantPin) : gatePreflight(gates, phase, route)).problems.map(
+        (problem) => Number(/^gate (\d+) /.exec(problem)?.[1]),
+      ),
+    )
+    const unauthorized = flags.check
+      ? gates.filter((gate) => gate.kind === "authorization" && gate.status === "OPEN" && refusing.has(gate.number))
+      : []
+    const consulted = unauthorized.length === 0 ? gates : gates.map((gate) => (unauthorized.includes(gate) ? { ...gate, status: "CLOSED" as const, evidence: CHECK_ONLY_EVIDENCE } : gate))
+    const gateCheck = variant ? gatePreflight(consulted, phase, route, undefined, undefined, variantPin) : gatePreflight(consulted, phase, route)
     let table: GateTableState
     try {
       table = await (overrides.gateTable ?? (() => gateTableState(git, REPO_ROOT)))()
@@ -1813,6 +1845,12 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         ? pass("gate table committed", [`${GATE_TABLE_FILE} is HEAD's blob ${table.blob}`])
         : fail("gate table committed", [table.why]),
     )
+    if (unauthorized.length > 0) {
+      console.log(
+        `  check: ${unauthorized.map((gate) => `gate ${gate.number} (${gate.name})`).join(", ")} is OPEN; --check consults it ` +
+          "as if closed and reserves nothing, and a live run still needs its owner to close it",
+      )
+    }
     checks.push(
       gateCheck.ok
         ? pass(`paired gates (ablation/paired-gates.ts, phase ${phase})`, gateCheck.lines)
@@ -2083,7 +2121,9 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
     if (dirty.length > 0) return refusal("stage 1 (code revision)", dirty, DIRTY_REVISION_NEXT_STEP, preexisting)
 
     // Story 2-8d: the OAuth route uses gate 4's one authorization here, before any host or network activity.
-    if (oauthMode) {
+    if (flags.check) {
+      console.log("  check: no reservation is made; the run's authorization stays unused")
+    } else if (oauthMode) {
       const reserved = await reserveEvaluationRun(reservationSeam.root, {
         run: EVALUATION_RUN.run,
         story: "2-8d",
@@ -2270,6 +2310,18 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       )
     }
     for (const slot of roster.slots) console.log(`  ${slot.slot}: ${slot.providerId}/${slot.modelId}`)
+    // `--check` asks each real provider for its model list with its own credential: no completion, nothing billed.
+    if (flags.check && !oauthMode) {
+      const reach = await providerReachability(providers!, credentials!, overrides.providerFetch ?? fetch)
+      for (const line of reach.lines) console.log(`  ${line}`)
+      if (reach.problems.length > 0) {
+        return refusal(
+          "stage 2 (provider reachability)",
+          reach.problems,
+          "fix each provider's URL, credential variable or model ids, and run the check again.",
+        )
+      }
+    }
     for (const warning of warnings) console.log(`  warning ${warning.code}: ${warning.message}`)
     const rosterProblems = oauthMode || flags.pin === undefined ? oauthRosterProblems(roster, warnings, flags.pins) : rosterProblemsFor(roster, warnings, flags.pin)
     if (rosterProblems.length > 0) {
@@ -2326,6 +2378,15 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
     }
     console.log(`  PASS  \`${directory}\` is still exactly the sealed labelled change`)
     if (interrupted) return refusal("stage 3 (recheck)", ["the preflight was interrupted"], "run the command again.")
+    if (flags.check) {
+      console.log(
+        "\nCHECK PASSED: stages 1 to 3 passed against the real host" +
+          (oauthMode ? "" : " and providers") +
+          ". Nothing was reserved, scheduled or billed; the host and relay are stopped next. " +
+          "A live run repeats every check and still needs every gate closed.",
+      )
+      return 0
+    }
     prepared = {
       pins: flags.pins,
       directory,
@@ -2718,6 +2779,60 @@ export function rosterProblemsFor(roster: Roster, warnings: readonly Warning[], 
     }
   }
   return problems
+}
+
+/** The evidence `--check` lends an OPEN authorization gate it consults as closed; it is never recorded. */
+const CHECK_ONLY_EVIDENCE = "--check consults this OPEN authorization gate as closed and reserves nothing"
+
+/** How long `--check` waits for one provider's model list. */
+export const PROVIDER_CHECK_MS = 15_000
+
+/**
+ * `--check`, stage 2: each provider's `GET <url>/models` with its own credential, and every configured model in what it
+ * lists (an id may carry a `models/` prefix, as Google's does). Not a completion, so nothing is billed; it shows the
+ * URL answers, the credential is accepted and the models are offered, which stage 2 of a run cannot, since the host's
+ * registry is MAD's own config. A provider that answers without a list is reported, and nothing is assumed.
+ */
+export async function providerReachability(
+  providers: readonly ProviderBlock[],
+  credentials: readonly string[],
+  send: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>,
+): Promise<{ lines: string[]; problems: string[] }> {
+  const lines: string[] = []
+  const problems: string[] = []
+  const secrets = credentials.flatMap((credential) => secretForms(credential))
+  for (const [index, provider] of providers.entries()) {
+    const url = `${provider.baseURL.replace(/\/+$/, "")}/models`
+    let listed: Set<string>
+    try {
+      const response = await send(url, { headers: { authorization: `Bearer ${credentials[index]!}` }, signal: AbortSignal.timeout(PROVIDER_CHECK_MS) })
+      if (!response.ok) {
+        problems.push(`provider \`${provider.id}\`: ${url} answered HTTP ${response.status} with the credential from \`${provider.apiKeyEnv}\``)
+        continue
+      }
+      const body = (await response.json()) as { data?: unknown }
+      if (!Array.isArray(body.data)) {
+        problems.push(`provider \`${provider.id}\`: ${url} answered without a model list, so its models could not be checked`)
+        continue
+      }
+      listed = new Set(
+        body.data.flatMap((entry) => {
+          const id = (entry as { id?: unknown } | null)?.id
+          return typeof id === "string" ? [id.replace(/^models\//, "")] : []
+        }),
+      )
+    } catch (error) {
+      problems.push(`provider \`${provider.id}\`: ${url} could not be read: ${redactText(messageOf(error), secrets)}`)
+      continue
+    }
+    const missing = provider.models.filter((model) => !listed.has(model))
+    if (missing.length > 0) {
+      problems.push(`provider \`${provider.id}\` does not list ${missing.map((model) => `\`${model}\``).join(", ")} at ${url}`)
+    } else {
+      lines.push(`PASS  provider \`${provider.id}\` at ${url} accepts \`${provider.apiKeyEnv}\` and lists ${provider.models.join(", ")}`)
+    }
+  }
+  return { lines, problems }
 }
 
 /** The providers as a reservation and a sealed schedule record them: no credential, only the variable's NAME. */
