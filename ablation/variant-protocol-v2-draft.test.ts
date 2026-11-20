@@ -56,6 +56,7 @@ describe("the debate-variants protocol v2 draft", () => {
       "on replay, a chain that breaks any of these is an integrity failure",
       "the requests settled rate-limited, the re-sends forwarded, and the re-sends settled not issued",
       "A re-send is a step, so it is never a newly issued attempt.",
+      "an event larger than that is likewise an unknown amount",
     ]) {
       expect(d9, phrase).toContain(phrase)
     }

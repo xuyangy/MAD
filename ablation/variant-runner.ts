@@ -9,8 +9,10 @@
  * 2. verify the schedule against this runner's own protocol, fixture, code
  *    revision, roster, change and config (`verifyVariantSchedule`), and read
  *    the sealed allowances;
- * 3. open the journal in the debate-variants scope with those allowances, and
- *    refuse when it is already halted or stopped;
+ * 3. open the journal in the debate-variants scope with those allowances,
+ *    accepting rate-limit re-sends exactly when the sealed protocol defines
+ *    them (`variantProtocolRetriesRateLimits`, protocol v2's D9), and refuse
+ *    when it is already halted or stopped;
  * 4. write the start marker without overwrite, before anything can bill;
  * 5. for each block in order: `prepareReview` (the shared prefix), then one
  *    fork per planned slot, then `continueReview` for the three arms in the
@@ -46,7 +48,7 @@ import {
 } from "./paired.ts"
 import { START_MARKER_FILE, writeStartMarker } from "./schedule.ts"
 import { variantConfigProblem, verifyVariantSchedule, type VariantSchedule, type VariantSlot } from "./variant-schedule.ts"
-import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, type VariantArm, type VariantArmOptions } from "./variants.ts"
+import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, variantProtocolRetriesRateLimits, type VariantArm, type VariantArmOptions } from "./variants.ts"
 
 /**
  * The same inputs as `runPairedBlocks`; the schedule at the bundle root is a
@@ -158,7 +160,9 @@ export async function runVariantBlocks(given: RunVariantBlocksInput): Promise<Va
     })
     if (!index.ok) return await refuse(`the bundle index could not be written: ${index.reason}`)
 
-    const opened = await openJournal(root, lock, () => input.clock.now(), undefined, "tokens", "debate-variants", limits.allowances)
+    // The sealed protocol, not the caller, decides whether a pre-body 429 is a known zero that may be re-sent.
+    const policy = variantProtocolRetriesRateLimits(schedule.protocol) ? { rateLimitRetry: true as const } : {}
+    const opened = await openJournal(root, lock, () => input.clock.now(), undefined, "tokens", "debate-variants", limits.allowances, policy)
     if (!opened.ok) return await refuse(opened.reason)
     journal = opened.journal
 

@@ -20,7 +20,9 @@ import type { BackendCapabilities, Envelope, ModelBackend } from "../core/ports/
 import { selectRoster } from "../core/roster/select.ts"
 import { candidate, DEFAULT_JUDGE_ANSWERS, fakeChange, fakeClock, judgeRoleOf } from "../core/test-support/fakes.ts"
 import { LABELLED_CHANGE_SEAL } from "../fixtures/seeded-defects/seal.ts"
-import { JOURNAL_FILE } from "./journal.ts"
+import { JOURNAL_FILE, RATE_LIMITED_UNKNOWN } from "./journal.ts"
+import { readVariantBundle } from "./variant-read.ts"
+import type { AdmittedTurn } from "../core/ports/admission.ts"
 import { writeArmDump } from "./bundle.ts"
 import { buildManifest, known, MANIFEST_FILE, type RunManifest } from "./manifest.ts"
 import { identityOf, runPairedBlocks, type PairedPhaseContext } from "./paired.ts"
@@ -87,15 +89,15 @@ function scripted(fail?: (call: Call) => boolean) {
   return { calls, backendFor }
 }
 
-async function variantProtocol(): Promise<string> {
+async function variantProtocol(version = 1): Promise<string> {
   const dir = await tempDir()
-  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: 1\nfrozen_hash: PENDING\n---\n\n# test\n`
+  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: ${version}\nfrozen_hash: PENDING\n---\n\n# test\n`
   const file = join(dir, "protocol.md")
   await writeFile(file, pending.replace("frozen_hash: PENDING", `frozen_hash: ${sha256(pending)}`))
   return file
 }
 
-async function sealed(options: { draw?: number; fail?: (call: Call) => boolean; clock?: Clock } = {}) {
+async function sealed(options: { draw?: number; fail?: (call: Call) => boolean; clock?: Clock; version?: number } = {}) {
   const root = await tempDir()
   const resolved = selectRoster([candidate("anthropic", "claude-sonnet-4-5"), candidate("openai", "gpt-5")], {
     slots: 2,
@@ -103,7 +105,7 @@ async function sealed(options: { draw?: number; fail?: (call: Call) => boolean; 
   })
   const base = {
     bundleRoot: root,
-    protocolFile: await variantProtocol(),
+    protocolFile: await variantProtocol(options.version),
     fixture: LABELLED_CHANGE_SEAL,
     codeRevision: known({ commit: "abc123", dirty: false }),
     roster: resolved.roster,
@@ -430,5 +432,67 @@ describe("the variant manifest binding", () => {
       expect(parsed.ok, reason).toBe(false)
       if (!parsed.ok) expect(parsed.reason).toContain(reason)
     }
+  })
+})
+
+describe("runVariantBlocks — rate limits follow the sealed protocol (protocol v2, D9)", () => {
+  /**
+   * The first physical request of block 1's first prefix attempt is answered HTTP 429 before any body,
+   * as the relay settles it; the backend then asks for its re-send, as the relay does, and that re-send
+   * carries the attempt's whole figure.
+   */
+  function rateLimitedOnce(input: RunVariantBlocksInput) {
+    const asked: { ok: boolean; reason?: string }[] = []
+    // Discovery slots run concurrently: the first call claims the 429 before any await.
+    let claimed = false
+    const inner = input.backendFor
+    const backendFor: RunVariantBlocksInput["backendFor"] = (context, reporter) => {
+      const backend = inner(context, reporter)
+      return {
+        ...backend,
+        async runTurn<T>(slot: string, instructions: string, prompt: string, schema: ZodType<T>, signal?: AbortSignal, admitted?: AdmittedTurn): Promise<Envelope<T>> {
+          if (!claimed && context.block === 1 && context.phase === "prefix" && admitted !== undefined) {
+            claimed = true
+            await admitted.settleFirst({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 429 } })
+            const step = await admitted.admitStep({ retryOf: 1 })
+            asked.push(step.ok ? { ok: true } : { ok: false, reason: step.reason })
+            if (!step.ok) throw new Error(`the re-send was refused: ${step.reason}`)
+            await step.settle({ kind: "usage", tokens: { ...emptyTokenUsage(), input: 10, output: 20 } })
+          }
+          return backend.runTurn(slot, instructions, prompt, schema, signal, admitted)
+        },
+      }
+    }
+    return { asked, input: { ...input, backendFor } }
+  }
+  const journalLines = async (root: string) =>
+    (await readFile(join(root, JOURNAL_FILE), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, any>)
+
+  test("under version 2 the journal accepts the re-send: the 429 is a known zero, the run completes, and the reader counts it", async () => {
+    const { root, input } = await sealed({ version: 2 })
+    const scripted = rateLimitedOnce(input)
+    const outcome = await runVariantBlocks(scripted.input)
+    if (!outcome.ok) throw new Error(outcome.reason)
+    expect(scripted.asked).toEqual([{ ok: true }])
+    expect(outcome.complete).toBe(true)
+    const lines = await journalLines(root)
+    expect(lines.filter((line) => line.type === "settled" && line.settlement.rateLimited !== undefined)).toHaveLength(1)
+    expect(lines.filter((line) => line.type === "issued" && line.retryOf !== undefined)).toHaveLength(1)
+    const read = await readVariantBundle(root)
+    if (read.kind !== "read") throw new Error(read.reason)
+    expect(read.blocks[0]!.prefix.rateLimits).toEqual({ kind: "measured", value: { rateLimited: 1, resent: 1, resendsNotIssued: 0 } })
+  })
+
+  test("under version 1 the same 429 is an unknown: the re-send is refused, nothing is re-sent, and the run halts", async () => {
+    const { root, input } = await sealed({ version: 1 })
+    const scripted = rateLimitedOnce(input)
+    const outcome = await runVariantBlocks(scripted.input)
+    if (!outcome.ok) throw new Error(outcome.reason)
+    expect(scripted.asked).toEqual([{ ok: false, reason: expect.any(String) }])
+    expect(outcome.complete).toBe(false)
+    expect(outcome.slots.every((slot) => slot.status === "not-attempted")).toBe(true)
+    const lines = await journalLines(root)
+    expect(lines.some((line) => line.type === "issued" && line.retryOf !== undefined)).toBe(false)
+    expect(lines.find((line) => line.type === "settled" && line.settlement.kind === "unknown")?.settlement.why).toBe(RATE_LIMITED_UNKNOWN)
   })
 })

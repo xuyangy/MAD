@@ -254,8 +254,10 @@ change a person makes after reading it.
   ends the chain, and a re-send admitted after that is settled not issued. A re-send that admission
   refuses ends the chain the same way. A rate limit reported **after the response began** — an error
   naming a rate limit inside a stream, or in a body with a success status — is not a pre-body 429: it
-  is an unknown amount whatever usage came with it, the halt latches, and it is never re-sent. The
-  host sees only the last answer, so its own retry rule is unchanged.
+  is an unknown amount whatever usage came with it, the halt latches, and it is never re-sent. A
+  stream is read for one event by event, as the SSE format frames them, up to a bounded size per
+  event; an event larger than that is likewise an unknown amount. The host sees only the last
+  answer, so its own retry rule is unchanged.
 - **Reported.** Every `rateLimited` request and every re-send stay in the journal and in its bill
   (`rateLimited`, `retryOf`). The relay's record names each planned wait, how long it lasted and
   whether it ran to its end or was cut short (`waitPlannedMs`, `waitedMs`, `waitOutcome`), and each

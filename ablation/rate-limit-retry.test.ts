@@ -14,7 +14,17 @@ import { emptyTokenUsage } from "../core/domain/run-record.ts"
 import type { AdmissionSettlement, AdmittedTurn, StepDecision, StepRetry } from "../core/ports/admission.ts"
 import { stageGatedTurn } from "../core/stages/settlement.ts"
 import { acquireLock, JOURNAL_FILE, openJournal, RATE_LIMITED_UNKNOWN, replayPersistedJournal, type PairedJournal } from "./journal.ts"
-import { httpDate, IN_BODY_RATE_LIMIT, namedWaitMs, PROTOCOL_V2_RATE_LIMIT_RETRY, startRequestMeter, type RateLimitRetryPolicy, type RequestMeter } from "./request-meter.ts"
+import {
+  httpDate,
+  IN_BODY_RATE_LIMIT,
+  namedWaitMs,
+  OVERSIZED_STREAM_EVENT,
+  PROTOCOL_V2_RATE_LIMIT_RETRY,
+  StreamEventReader,
+  startRequestMeter,
+  type RateLimitRetryPolicy,
+  type RequestMeter,
+} from "./request-meter.ts"
 
 const CREDENTIAL = "sk-test-relay-credential-0123456789"
 
@@ -134,6 +144,83 @@ describe("namedWaitMs", () => {
 
   test("protocol v2's rule is three re-sends at 10, 30 and 60 seconds, capped at 120", () => {
     expect(PROTOCOL_V2_RATE_LIMIT_RETRY).toMatchObject({ delaysMs: [10_000, 30_000, 60_000], capMs: 120_000 })
+  })
+})
+
+describe("StreamEventReader (protocol v2, D9)", () => {
+  const read = (chunks: string[], limit?: number) => {
+    const reader = new StreamEventReader(limit)
+    for (const chunk of chunks) reader.push(chunk)
+    return reader
+  }
+  const limited = `{"error":{"code":429}}`
+
+  test("an event is read at its blank line, under LF, CR or CRLF framing, a CRLF split across chunks included", () => {
+    for (const end of ["\n", "\r", "\r\n"]) {
+      const open = read([`data: ${limited}${end}`])
+      expect(open.rateLimited, JSON.stringify(end)).toBe(false)
+      open.push(end)
+      expect(open.rateLimited, JSON.stringify(end)).toBe(true)
+      expect(read([`data: {"error":${end}data: {"code":429}}${end}${end}`]).rateLimited, JSON.stringify(end)).toBe(true)
+    }
+    // CR then LF in the next chunk is one line end, not a blank line: the event is still whole.
+    const split = read([`data: {"error":\r`, `\ndata: {"code":429}}\r`, `\n\r\n`])
+    expect(split.rateLimited).toBe(true)
+    const notYet = read([`data: {"error":\r`, `\ndata: {"code":429}}\r`, `\n`])
+    expect(notYet.rateLimited).toBe(false)
+  })
+
+  test("the event's data is read whole: a nested rate-limit object, comments, other fields, `data:` without a space and non-JSON data", () => {
+    expect(read([`data: {"metadata":\ndata: ${limited}\ndata: }\n\n`]).rateLimited).toBe(false)
+    expect(read([`: keep-alive\nevent: error\nid: 7\ndata:${limited}\n\n`]).rateLimited).toBe(true)
+    expect(read([`data: not json\n\ndata: [DONE]\n\n`]).rateLimited).toBe(false)
+    expect(read([`data: ${JSON.stringify({ error: { code: 500 } })}\n\n`]).rateLimited).toBe(false)
+  })
+
+  test("usage is read from whole events under any framing, the last figure kept; an event naming usage that is not JSON makes it unusable", () => {
+    const usage = { prompt_tokens: 100, completion_tokens: 7, total_tokens: 107 }
+    for (const end of ["\n", "\r", "\r\n"]) {
+      const reader = read([`data: {"choices":[]}${end}${end}data: {"choices":[],${end}data: "usage":${JSON.stringify(usage)}}${end}${end}data: [DONE]${end}${end}`])
+      reader.end()
+      expect(reader.usage, JSON.stringify(end)).toMatchObject({ input: 100, output: 7 })
+      expect(reader.unusable, JSON.stringify(end)).toBeNull()
+    }
+    const broken = read([`data: {"usage": nope}\n\n`])
+    expect(broken.unusable).toContain("was not JSON")
+  })
+
+  test("it reads in one forward pass: four megabytes of short LF-framed events in one chunk take well under a second", () => {
+    const chunk = ": keep-alive\n\n".repeat(300_000)
+    const began = performance.now()
+    const reader = read([chunk])
+    expect(performance.now() - began).toBeLessThan(1_000)
+    expect(reader.oversized).toBe(false)
+  })
+
+  test("an event the stream did not end is read at end(); one past the limit is oversized and nothing more is read", () => {
+    const tail = read([`data: ${limited}`])
+    expect(tail.rateLimited).toBe(false)
+    tail.end()
+    expect(tail.rateLimited).toBe(true)
+    // The limit is per event: many small events pass, one large event does not.
+    const many = read(Array.from({ length: 50 }, () => `data: {"n":1}\n\n`), 32)
+    expect(many.oversized).toBe(false)
+    const large = read([`data: {"pad":"${"x".repeat(40)}"}\n`, `data: {"code":429}}\n\n`], 32)
+    expect(large.oversized).toBe(true)
+    expect(large.rateLimited).toBe(false)
+    // An unterminated line counts toward the limit too.
+    expect(read(["data: ", "x".repeat(40)], 32).oversized).toBe(true)
+  })
+
+  test("once the figure is unknown it reads nothing more: no buffer grows, and later events change nothing", () => {
+    const over = read(["data: ", "x".repeat(40)], 32)
+    over.push("y".repeat(10_000))
+    over.push(`\n\ndata: {"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}\n\n`)
+    over.end()
+    expect([over.oversized, over.rateLimited, over.usage]).toEqual([true, false, null])
+    expect((over as unknown as { line: string }).line).toBe("")
+    const limitedFirst = read([`data: ${limited}\n\n`, `${"z".repeat(10_000)}\n`, "z".repeat(10_000)], 32)
+    expect([limitedFirst.rateLimited, limitedFirst.oversized]).toEqual([true, false])
   })
 })
 
@@ -463,6 +550,217 @@ describe("the relay holds the attempt through a re-send chain (deferred fakes)",
     expect(response.status).toBe(400)
     expect(fake.first).toEqual([zero])
     expect(calls).toBe(1)
+  })
+
+  /** Resolves once `ready` holds, or fails the test after two seconds. */
+  async function until(ready: () => boolean, what: string): Promise<void> {
+    const deadline = Date.now() + 2_000
+    while (!ready()) {
+      if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+  }
+
+  /** A provider whose bodies stay open until the relay aborts or cancels them; each request's signal is kept. */
+  function heldUpstream(answer: (call: number, open: ReadableStreamDefaultController<Uint8Array>) => Response | ((controller: ReadableStreamDefaultController<Uint8Array>) => Response)) {
+    const signals: AbortSignal[] = []
+    const fetch = async (request: Request): Promise<Response> => {
+      signals.push(request.signal)
+      let made: Response | undefined
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          request.signal.addEventListener("abort", () => controller.error(new Error("aborted upstream")))
+          const result = answer(signals.length, controller)
+          made = typeof result === "function" ? result(controller) : result
+        },
+      })
+      return made === undefined ? new Response(body) : new Response(body, { status: made.status, headers: made.headers })
+    }
+    return { signals, fetch }
+  }
+
+  /** The host's request on a session, abortable, never rejecting. */
+  function hostCall(meter: RequestMeter, session: string) {
+    const host = new AbortController()
+    const response = fetch(`${meter.baseURL}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${meter.hostKey}`, "x-session-affinity": session, "X-Session-Id": session },
+      body: BODY,
+      signal: host.signal,
+    }).catch(() => null)
+    return { host, response }
+  }
+
+  test("a 429 to the third re-send is settled unknown, and the real journal's halt latches, while its body is still open; closing the attempt then aborts that upstream request", async () => {
+    const upstream = heldUpstream(() => new Response(null, { status: 429 }))
+    const meter = startRequestMeter({ upstream: "http://127.0.0.1:9/v1", credential: CREDENTIAL, closeWaitMs: 200, fetch: upstream.fetch, rateLimitRetry: { ...PROTOCOL_V2_RATE_LIMIT_RETRY, sleep: async () => undefined } })
+    cleanups.push(() => meter.stop())
+    const { journal } = await journalIn({ rateLimitRetry: true })
+    const decision = await journal.admission(binding).admit(discover)
+    if (!decision.ok || decision.turn === undefined) throw new Error("not admitted")
+    const session = meter.open("ses-t", decision.turn)
+    const call = hostCall(meter, "ses-t")
+    await until(() => journal.bill().halt !== null, "the halt")
+    expect(upstream.signals.length).toBe(4)
+    expect(journal.bill().requests.map((request) => [request.state, request.rateLimited, request.why])).toEqual([
+      ["usage", true, undefined],
+      ["usage", true, undefined],
+      ["usage", true, undefined],
+      ["unknown", undefined, "the provider answered HTTP 429, which carries no usage figure"],
+    ])
+    // The fourth body is still open; the attempt's close still reaches it.
+    expect(upstream.signals[3]!.aborted).toBe(false)
+    await session.close()
+    expect(upstream.signals[3]!.aborted).toBe(true)
+    call.host.abort()
+    await call.response
+    await journal.close()
+  })
+
+  test("once the early-settled 429's body ends, the session is released: the host's next request is refused as a retry, not as one still open", async () => {
+    const opened: ReadableStreamDefaultController<Uint8Array>[] = []
+    const upstream = heldUpstream((_call, controller) => {
+      opened.push(controller)
+      return new Response(null, { status: 429 })
+    })
+    const meter = startRequestMeter({ upstream: "http://127.0.0.1:9/v1", credential: CREDENTIAL, closeWaitMs: 200, fetch: upstream.fetch, rateLimitRetry: { ...PROTOCOL_V2_RATE_LIMIT_RETRY, sleep: async () => undefined } })
+    cleanups.push(() => meter.stop())
+    const fake = fakeTurn()
+    const session = meter.open("ses-r", fake.turn)
+    const call = hostCall(meter, "ses-r")
+    await until(() => fake.steps[2]?.settlements.length === 1, "the third re-send's settlement")
+    const whileOpen = await hostRequest(meter, "ses-r")
+    expect(await whileOpen.text()).toContain("another request of the same attempt is still open")
+    opened[3]!.close()
+    expect((await call.response)?.status).toBe(429)
+    const after = await hostRequest(meter, "ses-r")
+    expect(await after.text()).toContain("it follows a failed request of the same attempt")
+    await session.close()
+  })
+
+  test("any other error status keeps protocol v1's timing under v2: a held-open HTTP 500 is settled only once its body ends", async () => {
+    let open: ReadableStreamDefaultController<Uint8Array> | undefined
+    const upstream = heldUpstream((_call, controller) => {
+      open = controller
+      return new Response(null, { status: 500 })
+    })
+    const meter = startRequestMeter({ upstream: "http://127.0.0.1:9/v1", credential: CREDENTIAL, closeWaitMs: 200, fetch: upstream.fetch, rateLimitRetry: { ...PROTOCOL_V2_RATE_LIMIT_RETRY, sleep: async () => undefined } })
+    cleanups.push(() => meter.stop())
+    const { journal } = await journalIn({ rateLimitRetry: true })
+    const decision = await journal.admission(binding).admit(discover)
+    if (!decision.ok || decision.turn === undefined) throw new Error("not admitted")
+    const session = meter.open("ses-5", decision.turn)
+    const call = hostCall(meter, "ses-5")
+    await until(() => upstream.signals.length === 1, "the request")
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(journal.bill().halt).toBeNull()
+    expect(journal.bill().requests[0]!.state).toBe("in-flight")
+    open!.close()
+    await call.response
+    await until(() => journal.bill().halt !== null, "the halt")
+    expect(journal.bill().requests[0]).toMatchObject({ state: "unknown", why: "the provider answered HTTP 500, which carries no usage figure" })
+    await session.close()
+    await journal.close()
+  })
+
+  for (const [label, event, contentType] of [
+    ["on one data line", `data: ${JSON.stringify({ error: { code: 429, metadata: { error_type: "rate_limit_exceeded" } } })}\n\n`],
+    ["across two data lines of one event", `data: {"error":\ndata: {"code":429}}\n\n`],
+    ["in an event framed by CR alone", `data: {"error":\rdata: {"code":429,"message":"rate limited"}}\r\r`],
+    ["under a mixed-case media type with a parameter", `data: ${JSON.stringify({ error: { code: 429 } })}\n\n`, "Text/Event-Stream; charset=UTF-8"],
+  ] as [string, string, string?][]) {
+    test(`a rate limit reported inside a stream ${label} is settled unknown, and the halt latches, while the stream is open; closing the attempt then aborts the stream upstream`, async () => {
+      const usage = { prompt_tokens: 100, completion_tokens: 7, total_tokens: 107 }
+      const upstream = heldUpstream((_call, controller) => {
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [], usage })}\n\n${event}`))
+        return new Response(null, { headers: { "content-type": contentType ?? "text/event-stream" } })
+      })
+      const meter = startRequestMeter({ upstream: "http://127.0.0.1:9/v1", credential: CREDENTIAL, closeWaitMs: 200, fetch: upstream.fetch, rateLimitRetry: { ...PROTOCOL_V2_RATE_LIMIT_RETRY, sleep: async () => undefined } })
+      cleanups.push(() => meter.stop())
+      const { journal } = await journalIn({ rateLimitRetry: true })
+      const decision = await journal.admission(binding).admit(discover)
+      if (!decision.ok || decision.turn === undefined) throw new Error("not admitted")
+      const session = meter.open("ses-u", decision.turn)
+      const response = await hostRequest(meter, "ses-u")
+      const reader = response.body!.getReader()
+      await reader.read()
+      await until(() => journal.bill().halt !== null, "the halt")
+      // Usage arrived before the error, and the figure is still unknown.
+      expect(journal.bill().requests[0]).toMatchObject({ state: "unknown", why: IN_BODY_RATE_LIMIT })
+      expect(upstream.signals[0]!.aborted).toBe(false)
+      await session.close()
+      expect(upstream.signals[0]!.aborted).toBe(true)
+      await reader.cancel().catch(() => undefined)
+      expect(journal.bill().requests[0]).toMatchObject({ state: "unknown", why: IN_BODY_RATE_LIMIT })
+      await journal.close()
+    })
+  }
+
+  /** A v2 relay whose provider streams `text` after a usage chunk and ends; the journal's bill once the host has read it all. */
+  async function streamed(text: string, policy: boolean) {
+    const usage = { prompt_tokens: 100, completion_tokens: 7, total_tokens: 107 }
+    const meter = startRequestMeter({
+      upstream: "http://127.0.0.1:9/v1",
+      credential: CREDENTIAL,
+      closeWaitMs: 200,
+      fetch: async () => new Response(`data: ${JSON.stringify({ choices: [], usage })}\n\n${text}`, { headers: { "content-type": "text/event-stream" } }),
+      ...(policy ? { rateLimitRetry: { ...PROTOCOL_V2_RATE_LIMIT_RETRY, sleep: async () => undefined } } : {}),
+    })
+    cleanups.push(() => meter.stop())
+    const { journal } = await journalIn(policy ? { rateLimitRetry: true } : undefined)
+    const decision = await journal.admission(binding).admit(discover)
+    if (!decision.ok || decision.turn === undefined) throw new Error("not admitted")
+    const session = meter.open("ses-e", decision.turn)
+    await (await hostRequest(meter, "ses-e")).text()
+    await session.close()
+    const bill = journal.bill()
+    await journal.close()
+    return bill
+  }
+
+  test("under v2 a CR-framed stream with valid usage settles that usage, with no halt", async () => {
+    const usage = { prompt_tokens: 100, completion_tokens: 7, total_tokens: 107 }
+    const bill = await streamed(`data: {"choices":[{"delta":{"content":"hi"}}]}\r\rdata: ${JSON.stringify({ choices: [], usage })}\r\rdata: [DONE]\r\r`, true)
+    expect(bill.requests[0]).toMatchObject({ state: "usage", tokens: { input: 100, output: 7 } })
+    expect(bill.halt).toBeNull()
+  })
+
+  test("under v2 an oversized event held open is settled unknown, and the halt latches, before the stream ends; closing the attempt aborts it upstream", async () => {
+    const upstream = heldUpstream((_call, controller) => {
+      controller.enqueue(new TextEncoder().encode(`data: ${"x".repeat(1_048_600)}`))
+      return new Response(null, { headers: { "content-type": "text/event-stream" } })
+    })
+    const meter = startRequestMeter({ upstream: "http://127.0.0.1:9/v1", credential: CREDENTIAL, closeWaitMs: 200, fetch: upstream.fetch, rateLimitRetry: { ...PROTOCOL_V2_RATE_LIMIT_RETRY, sleep: async () => undefined } })
+    cleanups.push(() => meter.stop())
+    const { journal } = await journalIn({ rateLimitRetry: true })
+    const decision = await journal.admission(binding).admit(discover)
+    if (!decision.ok || decision.turn === undefined) throw new Error("not admitted")
+    const session = meter.open("ses-o", decision.turn)
+    const response = await hostRequest(meter, "ses-o")
+    const reader = response.body!.getReader()
+    await reader.read()
+    await until(() => journal.bill().halt !== null, "the halt")
+    expect(journal.bill().requests[0]).toMatchObject({ state: "unknown", why: OVERSIZED_STREAM_EVENT })
+    expect(upstream.signals[0]!.aborted).toBe(false)
+    await session.close()
+    expect(upstream.signals[0]!.aborted).toBe(true)
+    await reader.cancel().catch(() => undefined)
+    await journal.close()
+  })
+
+  test("a rate-limit object nested inside a larger event is not a rate limit, though one of its lines alone would read as one", async () => {
+    const bill = await streamed(`data: {"metadata":\ndata: {"error":{"code":429}}\ndata: }\n\ndata: [DONE]\n\n`, true)
+    expect(bill.requests[0]).toMatchObject({ state: "usage", tokens: { input: 100, output: 7 } })
+    expect(bill.halt).toBeNull()
+  })
+
+  test("under v2 an event too large to read for a rate limit makes the figure unknown; without the option the stream is not read for one", async () => {
+    const huge = `data: ${"x".repeat(1_048_600)}\n\n`
+    const v2 = await streamed(huge, true)
+    expect(v2.requests[0]).toMatchObject({ state: "unknown", why: OVERSIZED_STREAM_EVENT })
+    expect(v2.halt).toContain(OVERSIZED_STREAM_EVENT)
+    const v1 = await streamed(`${huge}data: {"error":\rdata: {"code":429}}\r\r`, false)
+    expect(v1.requests[0]).toMatchObject({ state: "usage", tokens: { input: 100, output: 7 } })
   })
 
   test("a re-send that admission refuses ends the chain: the host's next request on the attempt is refused as a retry", async () => {

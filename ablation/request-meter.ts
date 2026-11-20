@@ -48,8 +48,14 @@
  *   re-send is a step admitted with `retryOf` against the same allowances, and is
  *   forwarded only once admitted. A fourth 429 settles `unknown` and is passed to
  *   the host, as every 429 is without the option. A 429 inside a stream that had
- *   begun is not a pre-body 429 and is not retried. The host sees only the last
- *   answer, so its own retry rule is unchanged.
+ *   begun is not a pre-body 429 and is not retried. A stream is read for its
+ *   usage and for one event by event, as the SSE format frames it
+ *   (`StreamEventReader`), at most `RATE_LIMIT_EVENT_LIMIT` characters per
+ *   event; an event past that makes the figure unknown too, since nothing then
+ *   shows it carried no rate limit. Each of these unknowns is settled, and the journal's halt latched, as
+ *   soon as the status or the stream's event establishes it, before the rest of
+ *   the body is read. The host sees only the last answer, so its own retry rule
+ *   is unchanged.
  *
  * Every refusal is a local `400`, which the measured host does not retry (the
  * probe's `400` scenario).
@@ -282,12 +288,10 @@ export function reportsRateLimit(parsed: unknown): boolean {
   return code === 429 || code === "429" || code === "rate_limit_exceeded" || type === "rate_limit_exceeded" || metadata?.error_type === "rate_limit_exceeded"
 }
 
-/** Reads SSE text as it arrives and keeps the last `usage` a data line carried. */
+/** Protocol v1: reads SSE text as it arrives and keeps the last `usage` a data line carried. */
 class UsageScanner {
   private buffer = ""
   usage: TokenUsage | null = null
-  /** Whether a data line reported a rate limit as an error (`reportsRateLimit`). */
-  rateLimited = false
   /** Why a line that carried usage could not be read, if one could not. */
   unusable: string | null = null
 
@@ -316,6 +320,119 @@ class UsageScanner {
     } catch {
       // A line that is not JSON carries no figure; only one that names usage can hide one.
       if (data.includes("usage")) this.unusable ??= "a stream line that names usage was not JSON"
+      return
+    }
+    const usage = (parsed as { usage?: unknown } | null)?.usage
+    if (usage === undefined || usage === null) return
+    const mapped = usageFrom(usage)
+    if (typeof mapped === "string") this.unusable ??= mapped
+    else this.usage = mapped
+  }
+}
+
+/** Protocol v2 (D9): the most characters of one stream event, its unfinished line included, read for a rate limit. */
+export const RATE_LIMIT_EVENT_LIMIT = 1_048_576
+
+/** Protocol v2 (D9): why a stream whose event was too large to read for a rate limit has an unknown figure. */
+export const OVERSIZED_STREAM_EVENT = `a stream event exceeded the ${RATE_LIMIT_EVENT_LIMIT} characters read for a rate limit, so what the provider billed is unknown`
+
+/**
+ * Protocol v2 (D9): reads a stream as the SSE format frames it, for its usage
+ * and for a rate limit, in one forward pass. Lines end at CR, LF or CRLF, a CRLF
+ * split across chunks included; a blank line ends an event; a field's value
+ * loses one leading space; a comment line is skipped. Each complete event's
+ * data lines, joined with newlines, are read once: a rate limit
+ * (`reportsRateLimit`) is recorded, and a `usage` figure is kept as
+ * `UsageScanner` keeps one. An event the stream did not end is read at `end()`
+ * too. It holds at most `limit` characters of one event; past that it records
+ * `oversized`, because an earlier usage figure cannot show that the rest
+ * carries no rate limit. Once it has found a rate limit or an oversized event
+ * the figure is unknown whatever follows, so it reads nothing more.
+ */
+export class StreamEventReader {
+  rateLimited = false
+  oversized = false
+  usage: TokenUsage | null = null
+  /** Why an event that carried usage could not be read, if one could not. */
+  unusable: string | null = null
+  private line = ""
+  private data: string[] = []
+  private size = 0
+  private skipLineFeed = false
+
+  constructor(private readonly limit = RATE_LIMIT_EVENT_LIMIT) {}
+
+  /** Whether the stream's figure is already unknown, so nothing more is read. */
+  get decided(): boolean {
+    return this.rateLimited || this.oversized
+  }
+
+  push(text: string): void {
+    let start = 0
+    for (let at = 0; at < text.length && !this.decided; at += 1) {
+      const code = text.charCodeAt(at)
+      if (this.skipLineFeed) {
+        this.skipLineFeed = false
+        if (code === 10) {
+          start = at + 1
+          continue
+        }
+      }
+      if (code !== 10 && code !== 13) continue
+      this.grow(text.slice(start, at))
+      if (this.oversized) return
+      const line = this.line
+      this.line = ""
+      this.field(line)
+      this.skipLineFeed = code === 13
+      start = at + 1
+    }
+    if (!this.decided && start < text.length) this.grow(text.slice(start))
+  }
+
+  end(): void {
+    if (this.decided) return
+    if (this.line.length > 0) this.field(this.line)
+    this.line = ""
+    this.dispatch()
+  }
+
+  private grow(part: string): void {
+    this.size += part.length
+    if (this.size > this.limit) {
+      this.oversized = true
+      this.line = ""
+      this.data = []
+      return
+    }
+    this.line += part
+  }
+
+  private field(line: string): void {
+    if (line === "") {
+      this.dispatch()
+      return
+    }
+    if (line.startsWith(":")) return
+    const colon = line.indexOf(":")
+    if ((colon < 0 ? line : line.slice(0, colon)) !== "data") return
+    const value = colon < 0 ? "" : line.slice(colon + 1)
+    this.data.push(value.startsWith(" ") ? value.slice(1) : value)
+  }
+
+  private dispatch(): void {
+    const lines = this.data
+    this.data = []
+    this.size = 0
+    if (lines.length === 0) return
+    const data = lines.join("\n").trim()
+    if (data === "" || data === "[DONE]") return
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(data)
+    } catch {
+      // An event that is not JSON carries no figure; only one that names usage can hide one.
+      if (data.includes("usage")) this.unusable ??= "a stream event that names usage was not JSON"
       return
     }
     if (reportsRateLimit(parsed)) this.rateLimited = true
@@ -398,10 +515,23 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     let resolveSettled!: (settlement: AdmissionSettlement) => void
     const settled = new Promise<AdmissionSettlement>((resolve) => (resolveSettled = resolve))
     const unknown = (why: string): AdmissionSettlement => ({ kind: "unknown", why: redact(why) })
+    /**
+     * Protocol v2 (D9): set when a rate limit was settled unknown while its body was still arriving. The session
+     * stays busy, and the upstream request abortable by its attempt's close, until the body ends, errors or is
+     * cancelled; that later `finish` releases it.
+     */
+    let settledEarly = false
     /** Settles once, whichever of the response, the stream or the close wait comes first. `failed` refuses the session's next request as a retry. */
     /** `hold` keeps the session busy: a rate-limited request's re-send owns it until that re-send forwards or stops. */
     const finish = async (settlement: AdmissionSettlement, failed: boolean, hold = false): Promise<void> => {
-      if (event.settlement !== undefined) return
+      if (event.settlement !== undefined) {
+        if (settledEarly && !hold) {
+          settledEarly = false
+          session.busy = false
+          session.abort = undefined
+        }
+        return
+      }
       event.settlement = settlement
       if (session.closedAt !== undefined) event.closedAfterClose = now() - session.closedAt
       if (!hold) {
@@ -504,17 +634,28 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     }
 
     if (!response.ok) {
+      const failure = unknown(`the provider answered HTTP ${response.status}, which carries no usage figure`)
+      // Protocol v2 (D9): a 429 here (the third re-send's, or one the chain cannot re-send) is unknown by its
+      // status alone, so it is settled, and the halt latches, before the body is read; the session stays
+      // busy and the upstream request abortable until the body is read.
+      if (retryPolicy !== undefined && response.status === 429) {
+        settledEarly = true
+        await finish(failure, true, true)
+      }
       let text = ""
       try {
         text = await boundedText(response, ERROR_BODY_LIMIT)
       } catch {
         // The body is the provider's; its loss changes nothing about the settlement.
       }
-      await finish(unknown(`the provider answered HTTP ${response.status}, which carries no usage figure`), true)
+      await finish(failure, true)
       return new Response(redact(text), { status: response.status, headers: passHeaders(response) })
     }
 
-    const streamed = (response.headers.get("content-type") ?? "").includes("text/event-stream")
+    const contentType = response.headers.get("content-type") ?? ""
+    // Protocol v2 (D9) matches the media type as RFC 9110 defines it: before any parameter, case-insensitive.
+    const streamed =
+      retryPolicy === undefined ? contentType.includes("text/event-stream") : contentType.split(";")[0]!.trim().toLowerCase() === "text/event-stream"
     if (!streamed || response.body === null) {
       let text: string
       try {
@@ -539,7 +680,12 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       return new Response(text, { status: response.status, headers: passHeaders(response) })
     }
 
-    const scanner = new UsageScanner()
+    // Protocol v1 reads usage line by line, as it always has; protocol v2 (D9) reads usage and rate limits from
+    // whole events, bounded, and stops reading once the figure is settled.
+    const scanner = retryPolicy === undefined ? new UsageScanner() : null
+    const events = retryPolicy === undefined ? null : new StreamEventReader()
+    /** Protocol v2 (D9): why the stream's figure is unknown whatever usage it carried, once its events establish it. */
+    const eventProblem = (): string | null => (events === null ? null : events.rateLimited ? IN_BODY_RATE_LIMIT : events.oversized ? OVERSIZED_STREAM_EVENT : null)
     const decoder = new TextDecoder()
     const reader = response.body.getReader()
     const out = new ReadableStream<Uint8Array>({
@@ -547,19 +693,34 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
         try {
           const { done, value } = await reader.read()
           if (done) {
-            scanner.end()
+            scanner?.end()
+            if (event.settlement === undefined) events?.end()
             // Protocol v2 (D9): a rate limit reported inside a stream that had begun is unknown, whatever usage came with it, and is never re-sent.
-            if (retryPolicy !== undefined && scanner.rateLimited) {
-              await finish(unknown(IN_BODY_RATE_LIMIT), true)
+            const problem = eventProblem()
+            if (problem !== null) {
+              await finish(unknown(problem), true)
               stream.close()
               return
             }
-            const why = scanner.unusable ?? (scanner.usage === null ? "the provider's stream ended with no usage figure" : null)
-            await finish(why === null ? { kind: "usage", tokens: scanner.usage! } : unknown(why), false)
+            const read = scanner ?? events!
+            const why = read.unusable ?? (read.usage === null ? "the provider's stream ended with no usage figure" : null)
+            await finish(why === null ? { kind: "usage", tokens: read.usage! } : unknown(why), false)
             stream.close()
             return
           }
-          scanner.push(decoder.decode(value, { stream: true }))
+          if (scanner !== null) scanner.push(decoder.decode(value, { stream: true }))
+          else if (event.settlement === undefined) {
+            events!.push(decoder.decode(value, { stream: true }))
+            // Protocol v2 (D9): once a complete event reports a rate limit, or an event is too large to read, the
+            // usage is unknown, so it is settled, and the halt latches, at once; the rest of the stream still
+            // reaches the host unread, and the session stays busy and the upstream request abortable until the
+            // stream ends.
+            const problem = eventProblem()
+            if (problem !== null) {
+              settledEarly = true
+              await finish(unknown(problem), true, true)
+            }
+          }
           stream.enqueue(value)
         } catch (error) {
           await finish(unknown(`the provider's stream ended early: ${messageOf(error)}`), true)

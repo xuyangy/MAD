@@ -109,12 +109,17 @@
  * `--design debate-variants` (`ablation/DEBATE-VARIANTS.md`) runs on the api-key
  * route only; with `--provider-mode oauth` it is a flag refusal. Stage 1 then
  * checks the frozen protocol `VARIANT_PROTOCOL` pins (its file, id, version and
- * hash must all be the pin's; the shipped pin names none, so this refuses),
+ * hash must all be the pin's; the shipped pin is version 1, frozen on
+ * 2026-11-19, and with the shipped table the refusal comes from gate 14),
  * the gates of phase `debate-variants` (gates 13 and 14 and the shared
  * engineering gates 1, 2, 5 and 6; gate 9 never stands in for gate 14), and
  * `VARIANT_EVALUATION_RUN` by the shared run-identity rules, then reserves that
  * run's own reservation, recording the protocol it verified. Stages 2 and 3 are
- * the evaluation's. Stage 4 seals the three-arm schedule (`createVariantSchedule`)
+ * the evaluation's, except that stage 2 starts the relay with protocol v2's
+ * rate-limit re-sends (`PROTOCOL_V2_RATE_LIMIT_RETRY`, D9) exactly when the
+ * verified protocol defines them (`variantProtocolRetriesRateLimits`), and
+ * prints which rule the run is under; the runner opens its journal by the same
+ * rule from the schedule sealed under that protocol. Stage 4 seals the three-arm schedule (`createVariantSchedule`)
  * under the verified protocol, with `config.gates` naming the phase, refuses
  * before the runner when the sealed protocol is not the verified one, and runs
  * the nine slots (`runVariantBlocks`). Exit 0 only when the runner's result
@@ -164,7 +169,7 @@ import { isAbsolute, join, posix, resolve } from "node:path"
 import { realRefusalFor, refusalFor } from "../adapters/opencode/artifacts.ts"
 import { runBoundedBlame, type BlameExecOutcome, type SpawnBlame, type SpawnedBlame } from "../adapters/opencode/blame-exec.ts"
 import { OpencodeModelBackend, type OpencodeBackendOptions } from "../adapters/opencode/model-backend.ts"
-import { startRequestMeter, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
+import { PROTOCOL_V2_RATE_LIMIT_RETRY, startRequestMeter, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
 import { DEFAULT_DISCOVERY_SLOTS } from "../adapters/opencode/plugin.ts"
 import { enumerateCandidates, OPENCODE_HOST_GUIDANCE, OPENCODE_PROVIDER_CONFIG_KEY } from "../adapters/opencode/roster.ts"
 import {
@@ -222,6 +227,7 @@ import {
 } from "../ablation/paired-gates.ts"
 import { runVariantBlocks } from "../ablation/variant-runner.ts"
 import { createVariantSchedule } from "../ablation/variant-schedule.ts"
+import { variantProtocolRetriesRateLimits } from "../ablation/variants.ts"
 import { isLaunchEvidenceFile, LAUNCH_EVIDENCE_DIR, launchIdentityProblems, reserveExclusive, stageOneBinary, type ReserveResult } from "../ablation/launch-contract.ts"
 import {
   createSchedule,
@@ -2050,9 +2056,24 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       try {
         // The relay holds the credential and forwards to the provider; the host is
         // pointed at the relay and given only a placeholder key.
-        const meter = (overrides.startMeter ?? startRequestMeter)({ upstream: provider!.baseURL, credential: credential! })
+        // Protocol v2 (D9): the relay re-sends a pre-body 429 only for a debate-variants run under a pinned protocol
+        // that defines it; the runner opens the journal by the same rule from the schedule sealed under that protocol.
+        const rateLimitRetry = variant && verifiedVariantProtocol !== undefined && variantProtocolRetriesRateLimits(verifiedVariantProtocol)
+        const meter = (overrides.startMeter ?? startRequestMeter)({
+          upstream: provider!.baseURL,
+          credential: credential!,
+          ...(rateLimitRetry ? { rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY } : {}),
+        })
         managed.meter = meter
         console.log(`  relay ${meter.baseURL} -> ${provider!.baseURL} (the host holds the relay's key, not the credential)`)
+        if (variant && verifiedVariantProtocol !== undefined) {
+          const pinned = `${verifiedVariantProtocol.id} v${verifiedVariantProtocol.version}`
+          console.log(
+            rateLimitRetry
+              ? `  rate limits: a pre-body HTTP 429 is a known zero, re-sent to the same model at most three times; a 429 to the third re-send settles unknown and halts (${pinned}, D9)`
+              : `  rate limits: an HTTP 429 settles unknown and halts (${pinned} defines no re-sends)`,
+          )
+        }
         started = await (overrides.startHost ?? startManagedHost)({
           block: { ...provider!, baseURL: meter.baseURL },
           credential: meter.hostKey,

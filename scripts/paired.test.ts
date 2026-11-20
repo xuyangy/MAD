@@ -39,7 +39,7 @@ import {
 } from "../ablation/managed-host.ts"
 import type { PairedPhaseContext } from "../ablation/paired.ts"
 import { API_KEY_EVALUATION_RUN, EVALUATION_PROTOCOL, EVALUATION_RUN, PAIRED_GATES, type PairedGate } from "../ablation/paired-gates.ts"
-import type { RelayEvent, RequestMeter, RequestMeterOptions } from "../ablation/request-meter.ts"
+import { PROTOCOL_V2_RATE_LIMIT_RETRY, startRequestMeter, type RelayEvent, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
 import { readFrozenProtocol, SCHEDULE_FILE, SLOT_STATUS_FILE, START_MARKER_FILE, sha256, type PairedSchedule } from "../ablation/schedule.ts"
 import { VARIANT_EVALUATION_RUN, VARIANT_PROTOCOL } from "../ablation/paired-gates.ts"
 import type { VariantSchedule } from "../ablation/variant-schedule.ts"
@@ -47,6 +47,7 @@ import { VARIANT_PROTOCOL_ID } from "../ablation/variants.ts"
 import { emptyTokenUsage } from "../core/domain/run-record.ts"
 import { CODING_DISCOVERY_GENERALIST } from "../core/instructions/coding/discovery.ts"
 import type { LateUsageReporter } from "../core/ports/late-usage.ts"
+import type { AdmittedTurn } from "../core/ports/admission.ts"
 import { cancelledTurn, type BackendCapabilities, type Envelope, type ModelBackend } from "../core/ports/model-backend.ts"
 import { candidate, DEFAULT_JUDGE_ANSWERS, fakeClock, judgeRoleOf } from "../core/test-support/fakes.ts"
 import { selectRoster } from "../core/roster/select.ts"
@@ -1094,8 +1095,8 @@ describe("the Tools report", () => {
  * configures, under selection's identity rule, or stage 1 refuses before the
  * reservation, relay and host. The provider id here is not a built-in one.
  */
-describe("protocol v2's rate-limit retries (draft) are reported, and never enabled by the launcher", () => {
-  test("the launcher starts the relay without a rate-limit policy, and prints each rate-limited request, its wait and its re-send when the relay stops", async () => {
+describe("protocol v2's rate-limit retries are printed when the relay stops, and a routing launch never enables them", () => {
+  test("a routing launch starts the relay without a rate-limit policy, and prints each rate-limited request, its wait and its re-send when the relay stops", async () => {
     const env = await setup()
     const meter = scriptedMeter([
       { at: 1, session: "ses-1", path: "/chat/completions", outcome: "forwarded", step: 1, status: 429, waitPlannedMs: 10_000, waitedMs: 10_002, waitOutcome: "completed" },
@@ -3149,13 +3150,13 @@ describe("paired blocks keep the tool's historical git", () => {
 
 describe("--design debate-variants", () => {
   /** A temporary frozen debate-variants protocol, and the pin that names it. */
-  async function frozenVariantProtocol(): Promise<{ file: string; pin: typeof VARIANT_PROTOCOL }> {
+  async function frozenVariantProtocol(version = 1): Promise<{ file: string; pin: typeof VARIANT_PROTOCOL }> {
     const dir = await tempDir()
-    const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: 1\nfrozen_hash: PENDING\n---\n\n# test\n`
+    const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: ${version}\nfrozen_hash: PENDING\n---\n\n# test\n`
     const file = join(dir, "debate-variants-protocol.md")
     const hash = sha256(pending)
     await writeFile(file, pending.replace("frozen_hash: PENDING", `frozen_hash: ${hash}`))
-    return { file, pin: { ...VARIANT_PROTOCOL, version: 1, frozenHash: hash } }
+    return { file, pin: { ...VARIANT_PROTOCOL, version, frozenHash: hash } }
   }
   const variantArgv = (env: { directory: string; out: string }, extra: string[] = []) => argvFor(env.directory, env.out, ["--design", "debate-variants", ...extra])
   const reservationFile = (env: { scratchParent: string }) => join(dirname(env.scratchParent), "reservation-root", VARIANT_EVALUATION_RUN.reservation)
@@ -3171,6 +3172,9 @@ describe("--design debate-variants", () => {
     expect(result.text).toContain("all nine slots completed")
     expect(host.stops()).toBe(1)
     expect(meter.stops()).toBe(1)
+    // Version 1 defines no rate-limit re-sends, so the relay is started without them.
+    expect(meter.started).toEqual([{ upstream: PROVIDER_URL, credential: KEY }])
+    expect(result.text).toContain(`rate limits: an HTTP 429 settles unknown and halts (${VARIANT_PROTOCOL_ID} v1 defines no re-sends)`)
     const schedule = JSON.parse(await readFile(join(env.out, SCHEDULE_FILE), "utf8")) as VariantSchedule
     expect(schedule).toMatchObject({ scheduleVersion: 2, design: "debate-variants" })
     expect(schedule.protocol).toEqual({ id: VARIANT_PROTOCOL_ID, version: 1, hash: protocol.pin.frozenHash! })
@@ -3191,6 +3195,91 @@ describe("--design debate-variants", () => {
     expect(existsSync(join(dirname(env.scratchParent), "reservation-root", API_KEY_EVALUATION_RUN.reservation))).toBe(false)
     const read = await captured(() => evalReadMain(["bun", "eval-read", "--bundle", env.out]))
     expect(read.text).toContain("MAD debate-variants report")
+  })
+
+  test("with a pinned version 2 protocol the relay re-sends pre-body 429s under D9's policy, the runner's journal accepts them, and eval-read counts them", async () => {
+    const env = await setup()
+    const protocol = await frozenVariantProtocol(2)
+    const { overrides, meter } = overridesFor(env, { gates: closedGates, variantProtocolFile: protocol.file, variantProtocol: protocol.pin })
+    const result = await captured(() => main(variantArgv(env), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(meter.started).toEqual([{ upstream: PROVIDER_URL, credential: KEY, rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY }])
+    expect(result.text).toContain(`rate limits: a pre-body HTTP 429 is a known zero, re-sent to the same model at most three times; a 429 to the third re-send settles unknown and halts (${VARIANT_PROTOCOL_ID} v2, D9)`)
+    const schedule = JSON.parse(await readFile(join(env.out, SCHEDULE_FILE), "utf8")) as VariantSchedule
+    expect(schedule.protocol).toEqual({ id: VARIANT_PROTOCOL_ID, version: 2, hash: protocol.pin.frozenHash! })
+    const read = await captured(() => evalReadMain(["bun", "eval-read", "--bundle", env.out]))
+    expect(read.text).toContain("  rate limits: rate-limited requests and their re-sends counted from the replayed journal (protocol D9)")
+    expect(read.text).toContain("    rate limits rate-limited 0, re-sent 0, re-sends not issued 0")
+  })
+
+  test("under version 2, through the production phase factory and the real relay (scripted upstream), one pre-body 429 is re-sent and eval-read counts it", async () => {
+    const env = await setup()
+    const protocol = await frozenVariantProtocol(2)
+    // The real relay, started with the launcher's own options; only the upstream and the wait are scripted.
+    const answers: number[] = []
+    const relays: { options: RequestMeterOptions; meter: RequestMeter }[] = []
+    const usage = { prompt_tokens: 100, completion_tokens: 7, total_tokens: 107 }
+    const startMeter = (options: RequestMeterOptions): RequestMeter => {
+      const meter = startRequestMeter({
+        ...options,
+        fetch: async () => {
+          answers.push(answers.length === 0 ? 429 : 200)
+          if (answers.length === 1) return Response.json({ error: { message: "rate-limited upstream" } }, { status: 429 })
+          return new Response(`data: ${JSON.stringify({ choices: [], usage })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } })
+        },
+        ...(options.rateLimitRetry === undefined ? {} : { rateLimitRetry: { ...options.rateLimitRetry, sleep: async () => undefined } }),
+      })
+      relays.push({ options, meter })
+      return meter
+    }
+    const built: OpencodeBackendOptions[] = []
+    const fake = scripted()
+    let claimed = false
+    const { overrides } = overridesFor(env, {
+      gates: closedGates,
+      variantProtocolFile: protocol.file,
+      variantProtocol: protocol.pin,
+      startMeter,
+      createBackend: (options) => {
+        built.push(options)
+        const inner = fake.backendFor({} as PairedPhaseContext, options.lateUsage!)
+        return {
+          ...inner,
+          async runTurn<T>(slot: string, instructions: string, input: string, schema: ZodType<T>, signal?: AbortSignal, admitted?: AdmittedTurn): Promise<Envelope<T>> {
+            // As the real backend does, the first prefix turn's request goes through the relay on its own session.
+            if (!claimed && options.executionIdPrefix === "block-1-prefix/" && admitted !== undefined && options.meter !== undefined) {
+              claimed = true
+              const session = options.meter.open("ses-v2", admitted)
+              const relay = relays[0]!.meter
+              const response = await fetch(`${relay.baseURL}/chat/completions`, {
+                method: "POST",
+                headers: { "content-type": "application/json", authorization: `Bearer ${relay.hostKey}`, "x-session-affinity": "ses-v2", "X-Session-Id": "ses-v2" },
+                body: JSON.stringify({ model: "m", stream: true, stream_options: { include_usage: true }, messages: [] }),
+              })
+              await response.text()
+              const metered = await session.close()
+              const envelope = await inner.runTurn(slot, instructions, input, schema, signal)
+              if (!envelope.ok || metered.kind !== "usage") throw new Error("the metered turn did not read")
+              return { ...envelope, tokens: metered.tokens }
+            }
+            return inner.runTurn(slot, instructions, input, schema, signal)
+          },
+        }
+      },
+    })
+    delete overrides.backendFor
+    const result = await captured(() => main(variantArgv(env), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(relays.map((relay) => relay.options.rateLimitRetry)).toEqual([PROTOCOL_V2_RATE_LIMIT_RETRY])
+    // Every phase's backend was handed the one relay the launcher started.
+    expect(built.length).toBeGreaterThan(0)
+    for (const options of built) expect(options.meter).toBe(relays[0]!.meter)
+    expect(claimed).toBe(true)
+    expect(answers).toEqual([429, 200])
+    expect(result.text).toContain("re-sent step 1 as step 2")
+    const read = await captured(() => evalReadMain(["bun", "eval-read", "--bundle", env.out]))
+    const block1 = read.text.slice(read.text.indexOf("Block 1"), read.text.indexOf("Block 2"))
+    expect(block1).toMatch(/shared prefix [^\n]*\n    attempts [^\n]*\n    rate limits rate-limited 1, re-sent 1, re-sends not issued 0\n/)
   })
 
   test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the protocol passes and gate 14 refuses at stage 1: run 1's authorization is spent", async () => {

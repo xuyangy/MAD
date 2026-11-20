@@ -961,7 +961,8 @@ of `ablation/DEBATE-VARIANTS.md` instead of the ON/OFF blocks; with `--provider-
 Stage 1 checks the frozen protocol `VARIANT_PROTOCOL` pins in `ablation/paired-gates.ts` (file, id, version and
 hash), the gates of phase `debate-variants` (gates 13 and 14 below, and the shared engineering gates 1, 2, 5 and 6;
 gate 9 never stands in for gate 14) and `VARIANT_EVALUATION_RUN`, and reserves that run's own reservation, which
-records the protocol it verified. Stages 2 and 3 are unchanged. Stage 4 seals the three-arm schedule under that
+records the protocol it verified. Stages 2 and 3 are the evaluation's, except that stage 2 starts the relay under the
+pinned protocol's rate-limit rule (below). Stage 4 seals the three-arm schedule under that
 protocol, with `config.gates` naming the phase, refuses before the runner if the sealed protocol is another, and runs
 the nine slots. **With the shipped table it refuses at stage 1 on gate 14:** the protocol frozen on
 2026-11-19 is pinned, but gate 14 authorized run 1 alone and run 1 ran on 2026-11-20
@@ -972,7 +973,12 @@ reviewed change and the budget owner's authorization. A draft protocol v2
 (`_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v2.md`, not frozen, binding nothing)
 changes one rule: a pre-body HTTP 429 is a known zero and the relay re-sends it, at most three times,
 before the halt (`RateLimitRetryPolicy` in `ablation/request-meter.ts`, `JournalPolicy` in
-`ablation/journal.ts`). The launcher does not enable it: it holds every run to the pinned version 1.
+`ablation/journal.ts`). The launcher starts the relay with that policy, and the runner opens the journal with it,
+exactly when the protocol is version 2 (`variantProtocolRetriesRateLimits`): the launcher reads the version
+`VARIANT_PROTOCOL` pins, and the runner the version the schedule sealed. Stage 2 prints which rule the run is under.
+Under that policy a 429 to the third re-send, or a rate limit reported inside a stream, is settled unknown, and the
+halt latched, as soon as its status or its stream event arrives, without waiting for the rest of the body.
+With version 1 pinned, every 429 settles unknown and halts, as in run 1.
 Read the bundle with `bun run eval-read --bundle <out>`, which prints the debate-variants report.
 
 ### The paired gates
