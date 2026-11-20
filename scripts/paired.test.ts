@@ -3379,19 +3379,48 @@ describe("--design debate-variants", () => {
     expect(block1).toMatch(/shared prefix [^\n]*\n    attempts [^\n]*\n    rate limits rate-limited 1, re-sent 1, re-sends not issued 0\n/)
   })
 
-  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the pinned v2 passes and gate 14 refuses at stage 1: runs 1 and 2 used their authorizations", async () => {
+  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), run 3's authorized two-provider roster passes, run 3 is reserved, and the relay routes each provider under D9", async () => {
     const env = await setup()
     const real = join(REPO_ROOT, VARIANT_EVALUATION_RUN.reservation)
     const before = existsSync(real) ? await readFile(real, "utf8") : null
-    const { overrides, host, meter } = overridesFor(env)
-    const result = await captured(() => main(variantArgv(env), overrides))
-    expect(result.code).toBe(1)
+    // The roster gate 14's evidence names, as --provider-id groups; the credentials are markers, not keys.
+    const routerModels = ["nvidia/nemotron-3.5-super-vl:free", "baidu/ernie-5.5-flash-preview:free"]
+    const googleModels = ["gemini-3.5-flash-lite"]
+    const flags = [
+      "--provider-id", "router", "--provider-url", ROUTER_URL, "--provider-key-env", "OPENROUTER_API_KEY",
+      ...routerModels.flatMap((model) => ["--provider-model", model]),
+      "--provider-id", "google", "--provider-url", GOOGLE_URL, "--provider-key-env", "GEMINI_API_KEY",
+      ...googleModels.flatMap((model) => ["--provider-model", model]),
+    ]
+    const argv = namedArgv(env.directory, env.out, flags, ["--design", "debate-variants"]).map((arg) => (arg === NAMED_PIN ? "router/nvidia/nemotron-3.5-super-vl:free" : arg))
+    const { overrides, meter } = overridesFor(env, {
+      env: { OPENROUTER_API_KEY: ROUTER_KEY, GEMINI_API_KEY: GOOGLE_KEY },
+      enumerate: async () => [...routerModels.map((model) => candidate("router", model)), ...googleModels.map((model) => candidate("google", model))],
+    })
+    const result = await captured(() => main(argv, overrides))
+    expect(result.code, result.text).toBe(0)
     expect(result.text).toContain(`PASS  frozen protocol`)
     expect(result.text).toContain(`${VARIANT_PROTOCOL.id} v${VARIANT_PROTOCOL.version} ${VARIANT_PROTOCOL.frozenHash}, the protocol \`VARIANT_PROTOCOL\` pins`)
-    expect(result.text).toContain("REFUSED: gate 14 (debate-variants evaluation spend authorization) is OPEN")
-    expect(existsSync(reservationFile(env))).toBe(false)
-    expect(host.started).toEqual([])
-    expect(meter.started).toEqual([])
+    expect(result.text).not.toContain("REFUSED")
+    expect(JSON.parse(await readFile(reservationFile(env), "utf8"))).toMatchObject({
+      run: 3,
+      design: "debate-variants",
+      protocol: { version: 2, hash: VARIANT_PROTOCOL.frozenHash },
+      pins: ["router/nvidia/nemotron-3.5-super-vl:free"],
+      providers: [
+        { id: "router", url: ROUTER_URL, keyEnv: "OPENROUTER_API_KEY", models: routerModels },
+        { id: "google", url: GOOGLE_URL, keyEnv: "GEMINI_API_KEY", models: googleModels },
+      ],
+    })
+    expect(meter.started).toEqual([
+      {
+        upstreams: [
+          { id: "router", url: ROUTER_URL, credential: ROUTER_KEY },
+          { id: "google", url: GOOGLE_URL, credential: GOOGLE_KEY },
+        ],
+        rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY,
+      },
+    ])
     // The repository's own reservation is left as it was, whether or not a real run has made it.
     expect(existsSync(real) ? await readFile(real, "utf8") : null).toBe(before)
   })
