@@ -96,6 +96,21 @@ export interface PairedConfig {
   accounting?: AccountingMode
   /** Story 2-8c3a — how the host reaches its providers. Absent means `api-key`. */
   route?: GateRoute
+  /**
+   * The api-key route's providers, in the order the launcher configured them:
+   * each one's id, the URL the relay forwards to, the NAME of the variable its
+   * credential was read from (never the credential) and its models. Absent when
+   * no launcher recorded them.
+   */
+  providers?: readonly ProviderRecord[]
+}
+
+/** One api-key provider as a reservation and a sealed schedule record it. No credential. */
+export interface ProviderRecord {
+  id: string
+  url: string
+  keyEnv: string
+  models: readonly string[]
 }
 
 export interface PairedSchedule {
@@ -202,6 +217,9 @@ export function pairedRunConfig(config: PairedConfig, change: ChangeSet, roster:
     ...(config.gates === undefined ? {} : { gates: config.gates }),
     ...(attempts ? { accounting: "attempts", attemptAllowances: { ...ATTEMPT_ALLOWANCES } } : {}),
     ...(config.route === undefined || config.route === "api-key" ? {} : { route: config.route }),
+    ...(config.providers === undefined
+      ? {}
+      : { providers: config.providers.map((provider) => ({ id: provider.id, url: provider.url, keyEnv: provider.keyEnv, models: [...provider.models] })) }),
   }
 }
 

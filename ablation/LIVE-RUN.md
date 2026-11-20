@@ -931,14 +931,45 @@ every occurrence of it from what it records; stage 1 refuses a shorter one witho
 relay and the managed host refuse one too. A credential that passes is used exactly as given. This is a
 length rule only, not a check of the credential or of what the provider accepts.
 
+**Several providers.** `--provider-id` names a provider and starts its group: the `--provider-url`,
+`--provider-key-env` and `--provider-model` flags up to the next `--provider-id` belong to it, each by the
+rules above, and no `--provider-*` flag may come before the first `--provider-id`. The pin's provider is one
+of the groups, and its model one that group configures:
+
+```
+bun run paired --live \
+  --pin router/nvidia/nemotron-3.5-super-vl:free \
+  --provider-id router --provider-url https://openrouter.ai/api/v1 --provider-key-env OPENROUTER_API_KEY \
+  --provider-model nvidia/nemotron-3.5-super-vl:free --provider-model baidu/ernie-5.5-flash-preview:free \
+  --provider-id google --provider-url https://generativelanguage.googleapis.com/v1beta/openai \
+  --provider-key-env GEMINI_API_KEY --provider-model gemini-3.5-flash-lite \
+  --directory /scratch/mad-labelled-change --out /scratch/mad-paired-2026-11-20
+```
+
+The host gets one provider block per group, each pointing at its own relay route
+(`<relay>/relay/p/<id>`), and the relay forwards each route to that provider's URL with that provider's
+credential; an attempt's requests all go to the provider its first request named. Stage 1 refuses, before
+the reservation, ids that repeat in any case, two groups reading the same credential variable or the same
+credential, a pin whose provider is no group or whose model is not its group's, the pin's model configured
+by another provider too (selection dedupes across providers), and a credential sent to the wrong service: an
+OpenRouter key (`sk-or-`) only goes to openrouter.ai, and openrouter.ai only gets an OpenRouter key. No
+credential is printed, only its variable's name. Without `--provider-id` the flags describe the one provider
+whose id is the pin's, as above, and the relay and host are started exactly as for one provider.
+**The several-provider path is verified on fakes only:** gates 1 and 2 were closed on evidence from a
+one-upstream relay on the real host, and nothing in the gate table changes with this. Whether a zero-bill
+accounting probe through two upstreams is needed before a live run with several providers is the human's
+decision.
+
 Once gate 9 is closed, it authorizes one named run, `API_KEY_EVALUATION_RUN` (run 1) in `ablation/paired-gates.ts`. Stage 1's
 "authorized evaluation run" check holds it to the shared run-identity rules (`ablation/launch-contract.ts`)
 and refuses while its reservation `ablation/evidence/paired-api-key-evaluation-run-1.reservation` exists on
 disk (ignored or untracked included) or at HEAD, or while an earlier run's reservation or evidence is not
 committed. After the code-revision check and before stage 2, the launcher creates that reservation
 exclusively, so the api-key route reserves run 1 before any relay or host starts and a second start refuses.
-The reservation records the run, `route: "api-key"`, `createdAt`, the gate table's blob, the pins, the
-`--provider-model` list and `--out`, and no credential. Nothing removes it: a start that fails or is
+The reservation records the run, `route: "api-key"`, `createdAt`, the gate table's blob, the pins, every
+provider's `--provider-model` list, each provider's id, URL, credential variable name and models
+(`providers`), and `--out`, and no credential. The sealed schedule's `config.providers` records the same
+providers. Nothing removes it: a start that fails or is
 interrupted after the reservation, for example when the relay or the host fails to start, has used the
 one authorization.
 
@@ -1144,11 +1175,11 @@ the launcher aborts the run through the runner's signal and prints the process i
 
 `ablation/managed-host.ts` owns the host. It writes the whole effective config itself: fixed settings
 (`autoupdate: false`, `share: "disabled"`, an empty `plugin` list, `enabled_providers` naming only the
-one provider, and that provider's first model as `model` and `small_model`) plus exactly one provider
-block, which must use `@ai-sdk/openai-compatible`. Only its URL, its credential variable and its model
-ids vary. The key reaches the host as `{env:NAME}` in the config and as that one variable in its
-environment, never on a command line. On the launcher path that key is the relay's host key, and the
-block's URL is the relay's. The block is refused when its URL is not https (plain http
+blocks' providers, and the first block's first model as `model` and `small_model`) plus one provider
+block per provider (one, or several with distinct ids), each of which must use `@ai-sdk/openai-compatible`.
+Only each block's id, URL, credential variable and model ids vary. The key reaches the host as
+`{env:NAME}` in each block and as each block's variable in its environment, never on a command line. On
+the launcher path that key is the relay's host key, and each block's URL is its relay route. The block is refused when its URL is not https (plain http
 only to 127.0.0.1, ::1 or localhost) or carries a user name, password, query string or fragment, when
 the credential variable's name is one the host itself sets, and when a model id is blank, padded,
 repeated or has an empty `/`-separated segment. A model id may hold `/`, as a router's `vendor/model`
@@ -1161,17 +1192,17 @@ refuses rather than resolving to the NVIDIA model. The OAuth route's model ids s
 It starts `opencode serve --hostname 127.0.0.1 --port 0` with an environment built from nothing: a fixed
 system `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`), `HOME` and the four XDG directories in private
 temporary directories, `OPENCODE_CONFIG`, `OPENCODE_DISABLE_MODELS_FETCH=1`,
-`OPENCODE_DISABLE_PROJECT_CONFIG=1` and the credential variable. It reads the URL from the host's
+`OPENCODE_DISABLE_PROJECT_CONFIG=1` and each block's credential variable. It reads the URL from the host's
 listening line. Before any client call it checks, each request bounded:
 
 - **the build:** the sha256 of the resolved `opencode` binary (its real path, which is also the path
   spawned) and the version `/global/health` reports both equal `MEASURED_HOST` (opencode 1.19.5, the
   build the probe measured);
 - **the config:** `GET /config`, for the host's own directory and for `--directory`, has an empty
-  `plugin` list, exactly one provider, and every other key equal to the generated config, allowing only
+  `plugin` list, exactly the blocks' providers, and every other key equal to the generated config, allowing only
   the empty defaults the host adds itself;
 - **the provider registry:** `GET /config/providers`, which the roster is read from, lists exactly the
-  one provider with exactly the `--provider-model` models, each implemented by
+  blocks' providers, each with exactly its `--provider-model` models, each implemented by
   `@ai-sdk/openai-compatible`. A `--pin` provider id that is also a built-in provider's id is caught here.
 
 A refusal names both build identities, or each difference. `GET /config` echoes the credential in plain
@@ -1237,7 +1268,8 @@ nothing missing (see "The OAuth route" below).
 
 `ablation/request-meter.ts` runs on 127.0.0.1, between the managed host and the provider. The launcher
 starts it before the host and stops it after the host, on every way out. It holds the credential and
-sets it on each request it forwards. The host is given a host key the relay makes at random when it
+sets it on each request it forwards; with several providers it holds each one's credential, routes
+`/relay/p/<id>` to that provider alone, refuses a route it was not given, and redacts every credential. The host is given a host key the relay makes at random when it
 starts; the relay forwards nothing that does not carry it, and the key never leaves the machine. It is
 what paired gate 1 is closed on:
 

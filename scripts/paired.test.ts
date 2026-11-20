@@ -35,6 +35,7 @@ import {
   type ManagedHostOptions,
   type ManagedHostStart,
   type OAuthHostOptions,
+  type ProviderBlock,
   type StopOutcome,
 } from "../ablation/managed-host.ts"
 import type { PairedPhaseContext } from "../ablation/paired.ts"
@@ -59,6 +60,7 @@ import { fakeStore, ROW_CONTENT_MARKER } from "../ablation/oauth-store.fixture.t
 import {
   apiKeyEvaluationIdentityProblems,
   apiKeyEvaluationRunProblems,
+  credentialRouteProblems,
   evaluationIdentityProblems,
   evaluationRunProblems,
   GATE_TABLE_FILE,
@@ -171,6 +173,52 @@ const argvFor = (directory: string, out: string, extra: string[] = []) => [
 
 const HOST_URL = "http://127.0.0.1:47001"
 
+/**
+ * Two providers named with --provider-id: OpenRouter with two models, the pin among them, and Google's
+ * OpenAI-compatible endpoint with one. Each credential is a marker that is no provider's key; the OpenRouter one
+ * has OpenRouter's key prefix, as the launcher's credential-route rule asks.
+ */
+const ROUTER_URL = "https://openrouter.ai/api/v1"
+const GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+const ROUTER_KEY_ENV = "MAD_TEST_ROUTER_KEY"
+const GOOGLE_KEY_ENV = "MAD_TEST_GOOGLE_KEY"
+const ROUTER_KEY = "sk-or-v1-test-marker-not-a-key-0123"
+const GOOGLE_KEY = "google-test-marker-not-a-key-4567"
+const ROUTER_MODELS = ["nvidia/nemotron-test:free", "baidu/ernie-test:free"]
+const GOOGLE_MODELS = ["gemini-test-flash-lite"]
+const NAMED_PIN = "router/nvidia/nemotron-test:free"
+const namedProviderFlags = (router: string[] = ROUTER_MODELS, google: string[] = GOOGLE_MODELS) => [
+  "--provider-id",
+  "router",
+  "--provider-url",
+  ROUTER_URL,
+  "--provider-key-env",
+  ROUTER_KEY_ENV,
+  ...router.flatMap((model) => ["--provider-model", model]),
+  "--provider-id",
+  "google",
+  "--provider-url",
+  GOOGLE_URL,
+  "--provider-key-env",
+  GOOGLE_KEY_ENV,
+  ...google.flatMap((model) => ["--provider-model", model]),
+]
+const namedArgv = (directory: string, out: string, flags: string[] = namedProviderFlags(), extra: string[] = []) => [
+  "bun",
+  "scripts/paired.ts",
+  "--live",
+  "--pin",
+  NAMED_PIN,
+  ...flags,
+  "--directory",
+  directory,
+  "--out",
+  out,
+  ...extra,
+]
+const NAMED_ENV = { [ROUTER_KEY_ENV]: ROUTER_KEY, [GOOGLE_KEY_ENV]: GOOGLE_KEY }
+const namedCandidates = async () => [...ROUTER_MODELS.map((model) => candidate("router", model)), ...GOOGLE_MODELS.map((model) => candidate("google", model))]
+
 /** The api-key options a host was started with; an OAuth start here is a test failure. */
 function apiKeyOptions(asked: ManagedHostOptions): ApiKeyHostOptions {
   if (asked.mode === "oauth") throw new Error("the api-key launcher started an OAuth host")
@@ -205,7 +253,7 @@ function scriptedHost(
         binary: "/opt/opencode",
         sha256: MEASURED_HOST.sha256,
         version: MEASURED_HOST.version,
-        config: hostConfig(apiKeyOptions(asked).block!),
+        config: hostConfig(apiKeyOptions(asked).block ?? apiKeyOptions(asked).blocks!),
         reportedConfig: {},
         environmentKeys: [],
         pluginInstall: async () => ({ installed: true, version: "1.18.32" }),
@@ -2041,7 +2089,7 @@ describe("the OAuth route: flags", () => {
     expect(parsed.mode).toBe("oauth")
     expect(parsed.oauth).toEqual({ providers: ["openai", "anthropic", "github-copilot"], dataDir: "/d", prepared: "/p" })
     expect(parsed.pins.map((pin) => `${pin.providerId}/${pin.modelId}`)).toEqual(OAUTH_PINS)
-    expect(parsed.provider).toBeUndefined()
+    expect(parsed.providers).toBeUndefined()
   })
 
   test("an api-key flag with --provider-mode oauth is refused at parse", () => {
@@ -2529,7 +2577,10 @@ describe("gate 9's one authorized api-key evaluation: the run and the reservatio
     expect(result.text.indexOf("reserved gate 9's evaluation run 1")).toBeLessThan(result.text.indexOf("stage 2 of 4"))
     const bytes = await readFile(apiKeyReservationOf(root), "utf8")
     const recorded = JSON.parse(bytes) as ApiKeyEvaluationReservation
-    expect(Object.keys(recorded)).toEqual(["run", "route", "createdAt", "gateTableBlob", "pins", "models", "out"])
+    expect(Object.keys(recorded)).toEqual(["run", "route", "createdAt", "gateTableBlob", "pins", "models", "providers", "out"])
+    // The one provider, by its credential variable's NAME; the credential is nowhere in the record.
+    expect(recorded.providers).toEqual([{ id: PROVIDER_ID, url: PROVIDER_URL, keyEnv: KEY_ENV, models: MODELS }])
+    expect(bytes).not.toContain(KEY)
     expect(recorded).toMatchObject({ run: 1, route: "api-key", gateTableBlob: GATES_BLOB, pins: [PIN], models: MODELS, out: env.out })
     expect(Number.isNaN(Date.parse(recorded.createdAt))).toBe(false)
     expect(bytes).toBe(`${JSON.stringify(recorded, null, 2)}\n`)
@@ -2632,6 +2683,7 @@ describe("gate 9's one authorized api-key evaluation: the run and the reservatio
       gateTableBlob: "abc",
       pins: [PIN],
       models: MODELS,
+      providers: [{ id: PROVIDER_ID, url: PROVIDER_URL, keyEnv: KEY_ENV, models: MODELS }],
       out: "/o",
     }
     expect(await reserveApiKeyEvaluationRun(root, reservation)).toEqual({ ok: true, path: apiKeyReservationOf(root) })
@@ -3206,6 +3258,42 @@ describe("--design debate-variants", () => {
     expect(read.text).toContain("MAD debate-variants report")
   })
 
+  test("with --provider-id groups the relay gets a named route per provider under D9's policy, and the reservation and sealed schedule record each provider", async () => {
+    const env = await setup()
+    const protocol = await frozenVariantProtocol(2)
+    const { overrides, host, meter } = overridesFor(env, {
+      gates: closedGates,
+      variantProtocolFile: protocol.file,
+      variantProtocol: protocol.pin,
+      env: NAMED_ENV,
+      enumerate: namedCandidates,
+    })
+    const result = await captured(() => main(namedArgv(env.directory, env.out, namedProviderFlags(), ["--design", "debate-variants"]), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(meter.started).toEqual([
+      {
+        upstreams: [
+          { id: "router", url: ROUTER_URL, credential: ROUTER_KEY },
+          { id: "google", url: GOOGLE_URL, credential: GOOGLE_KEY },
+        ],
+        rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY,
+      },
+    ])
+    expect(host.started.map((asked) => apiKeyOptions(asked).blocks?.map((block) => block.baseURL))).toEqual([[`${RELAY_URL}/p/router`, `${RELAY_URL}/p/google`]])
+    const records = [
+      { id: "router", url: ROUTER_URL, keyEnv: ROUTER_KEY_ENV, models: ROUTER_MODELS },
+      { id: "google", url: GOOGLE_URL, keyEnv: GOOGLE_KEY_ENV, models: GOOGLE_MODELS },
+    ]
+    const reservation = await readFile(reservationFile(env), "utf8")
+    expect(JSON.parse(reservation)).toMatchObject({ run: VARIANT_EVALUATION_RUN.run, pins: [NAMED_PIN], models: [...ROUTER_MODELS, ...GOOGLE_MODELS], providers: records })
+    const schedule = JSON.parse(await readFile(join(env.out, SCHEDULE_FILE), "utf8")) as VariantSchedule
+    expect(schedule.config.providers).toEqual(records)
+    for (const text of [result.text, reservation, JSON.stringify(schedule)]) {
+      expect(text).not.toContain(ROUTER_KEY)
+      expect(text).not.toContain(GOOGLE_KEY)
+    }
+  })
+
   test("with a pinned version 2 protocol the relay re-sends pre-body 429s under D9's policy, the runner's journal accepts them, and eval-read counts them", async () => {
     const env = await setup()
     const protocol = await frozenVariantProtocol(2)
@@ -3493,5 +3581,144 @@ describe("--design debate-variants", () => {
     expect(result.text).toContain("not the protocol stage 1 verified")
     expect(ran).toBe(false)
     expect(existsSync(join(env.out, START_MARKER_FILE))).toBe(false)
+  })
+})
+
+describe("several providers on the api-key route: --provider-id groups", () => {
+  const apiKeyReservationAt = (env: { scratchParent: string }) => join(dirname(env.scratchParent), "reservation-root", API_KEY_EVALUATION_RUN.reservation)
+
+  test("each group is a provider: the relay routes to each with its own credential, the host gets one block per provider at its route, and the run completes", async () => {
+    const env = await setup()
+    const { overrides, host, meter } = overridesFor(env, { gates: closedGates, env: NAMED_ENV, enumerate: namedCandidates })
+    const result = await captured(() => main(namedArgv(env.directory, env.out), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(result.text).toContain(`provider \`router\` (${OPENAI_COMPATIBLE_NPM}) at ${ROUTER_URL}; credential from \`${ROUTER_KEY_ENV}\`; models ${ROUTER_MODELS.join(", ")}`)
+    expect(result.text).toContain(`provider \`google\` (${OPENAI_COMPATIBLE_NPM}) at ${GOOGLE_URL}; credential from \`${GOOGLE_KEY_ENV}\`; models ${GOOGLE_MODELS.join(", ")}`)
+    expect(result.text).toContain(`relay ${RELAY_URL}/p/router -> ${ROUTER_URL}`)
+    expect(result.text).toContain(`relay ${RELAY_URL}/p/google -> ${GOOGLE_URL}`)
+    expect(meter.started).toEqual([
+      {
+        upstreams: [
+          { id: "router", url: ROUTER_URL, credential: ROUTER_KEY },
+          { id: "google", url: GOOGLE_URL, credential: GOOGLE_KEY },
+        ],
+      },
+    ])
+    const asked = apiKeyOptions(host.started[0]!)
+    expect(asked.block).toBeUndefined()
+    expect(asked.credential).toBe(RELAY_HOST_KEY)
+    expect(asked.blocks).toEqual([
+      { id: "router", npm: OPENAI_COMPATIBLE_NPM, baseURL: `${RELAY_URL}/p/router`, apiKeyEnv: ROUTER_KEY_ENV, models: ROUTER_MODELS },
+      { id: "google", npm: OPENAI_COMPATIBLE_NPM, baseURL: `${RELAY_URL}/p/google`, apiKeyEnv: GOOGLE_KEY_ENV, models: GOOGLE_MODELS },
+    ])
+    const records = [
+      { id: "router", url: ROUTER_URL, keyEnv: ROUTER_KEY_ENV, models: ROUTER_MODELS },
+      { id: "google", url: GOOGLE_URL, keyEnv: GOOGLE_KEY_ENV, models: GOOGLE_MODELS },
+    ]
+    const reservation = await readFile(apiKeyReservationAt(env), "utf8")
+    expect(JSON.parse(reservation)).toMatchObject({ pins: [NAMED_PIN], models: [...ROUTER_MODELS, ...GOOGLE_MODELS], providers: records })
+    const schedule = JSON.parse(await readFile(join(env.out, SCHEDULE_FILE), "utf8")) as { config: { providers?: unknown } }
+    expect(schedule.config.providers).toEqual(records)
+    for (const text of [result.text, reservation, JSON.stringify(schedule)]) {
+      expect(text).not.toContain(ROUTER_KEY)
+      expect(text).not.toContain(GOOGLE_KEY)
+    }
+  })
+
+  test("the flags are refused when a group is incomplete, a --provider-* flag precedes the first group, a flag repeats in a group, or two groups share a key variable", () => {
+    const problems = (flags: string[]) => parseFlags(namedArgv("/w", "/o", flags)).problems
+    expect(problems(["--provider-url", ROUTER_URL, ...namedProviderFlags()])).toContain(
+      "--provider-url comes before the first --provider-id. With --provider-id, each --provider-url, --provider-key-env and --provider-model belongs to the --provider-id before it.",
+    )
+    expect(problems(["--provider-id", "router", "--provider-key-env", ROUTER_KEY_ENV, "--provider-model", "m"])).toContain(
+      "provider group 1 (`router`): --provider-url is required: the OpenAI-compatible endpoint this provider reaches.",
+    )
+    expect(problems(["--provider-id", "router", "--provider-url", ROUTER_URL, "--provider-model", "m"])).toContain(
+      "provider group 1 (`router`): --provider-key-env is required: the NAME of the environment variable holding this provider's credential.",
+    )
+    expect(problems(["--provider-id", "router", "--provider-url", ROUTER_URL, "--provider-key-env", ROUTER_KEY_ENV])).toContain(
+      "provider group 1 (`router`): --provider-model is required, once per model this provider offers.",
+    )
+    expect(problems([...namedProviderFlags(), "--provider-url", GOOGLE_URL])).toContain(
+      "provider group 2 (`google`): --provider-url was given 2 times. Pass it once; MAD will not guess which value is in force.",
+    )
+    expect(problems(["--provider-id", "--provider-url", ROUTER_URL])).toContain("provider group 1: --provider-id needs a value. Nothing readable followed it.")
+    const shared = namedProviderFlags().map((arg) => (arg === GOOGLE_KEY_ENV ? ROUTER_KEY_ENV : arg))
+    expect(problems(shared)).toContain(
+      `--provider-key-env \`${ROUTER_KEY_ENV}\` is given for providers \`router\` and \`google\`; each provider reads its own credential variable, so one key is never sent to two upstreams.`,
+    )
+    // Readable groups give one block per provider, in order; the one-provider form gives one block named after the pin.
+    const parsed = parseFlags(namedArgv("/w", "/o"))
+    expect(parsed.problems).toEqual([])
+    expect(parsed.namedProviders).toBe(true)
+    expect(parsed.providers?.map((block) => [block.id, block.baseURL, block.apiKeyEnv, block.models])).toEqual([
+      ["router", ROUTER_URL, ROUTER_KEY_ENV, ROUTER_MODELS],
+      ["google", GOOGLE_URL, GOOGLE_KEY_ENV, GOOGLE_MODELS],
+    ])
+    const single = parseFlags(argvFor("/w", "/o"))
+    expect(single.namedProviders).toBe(false)
+    expect(single.providers?.map((block) => block.id)).toEqual([PROVIDER_ID])
+    // --provider-id belongs to the api-key route.
+    expect(parseFlags(oauthArgv("/w", "/o", "/d", "/p", ["--provider-id", "router"])).problems).toContain(
+      "--provider-id belongs to the api-key mode; --provider-mode oauth runs on opencode's own sign-ins and takes no credential. Drop it.",
+    )
+  })
+
+  test("stage 1 refuses before any reservation, relay or host, naming variables and never a credential", async () => {
+    const swapped = { [ROUTER_KEY_ENV]: GOOGLE_KEY, [GOOGLE_KEY_ENV]: ROUTER_KEY }
+    const cases: [string, string[], Record<string, string>, string[]][] = [
+      ["the pin's provider is no group", namedArgv("", "", namedProviderFlags()).map((arg) => (arg === NAMED_PIN ? "openai/gpt-x" : arg)), NAMED_ENV, [
+        "the pin `openai/gpt-x` names provider `openai`, which no --provider-id names (`router`, `google`)",
+      ]],
+      ["the pin's model is not its group's", namedArgv("", "", namedProviderFlags(["baidu/ernie-test:free"], [...GOOGLE_MODELS, "nvidia/nemotron-test:free"])), NAMED_ENV, [
+        "the pin `router/nvidia/nemotron-test:free` names a model no --provider-model configures (`baidu/ernie-test:free`)",
+        "is also configured by provider `google`",
+      ]],
+      ["another provider configures the pin's model", namedArgv("", "", namedProviderFlags(ROUTER_MODELS, ["nemotron-test:free"])), NAMED_ENV, [
+        "the pin `router/nvidia/nemotron-test:free` is also configured by provider `google` (`nemotron-test:free`)",
+      ]],
+      ["an id given twice", namedArgv("", "", namedProviderFlags().map((arg) => (arg === "google" ? "Router" : arg))), NAMED_ENV, ["the provider id `Router` is given twice"]],
+      ["the variables swapped", namedArgv("", "", namedProviderFlags()), swapped, [
+        `provider \`router\` reaches openrouter.ai, and its credential variable \`${ROUTER_KEY_ENV}\` does not hold an OpenRouter key (\`sk-or-\`)`,
+        `the credential variable \`${GOOGLE_KEY_ENV}\` holds an OpenRouter key (\`sk-or-\`), and provider \`google\` would send it to generativelanguage.googleapis.com, not openrouter.ai`,
+      ]],
+      ["one credential under two variables", namedArgv("", "", namedProviderFlags()), { [ROUTER_KEY_ENV]: ROUTER_KEY, [GOOGLE_KEY_ENV]: `  ${ROUTER_KEY}`.trim() }, [
+        `providers \`router\` and \`google\` read the same credential (from \`${ROUTER_KEY_ENV}\` and \`${GOOGLE_KEY_ENV}\`)`,
+      ]],
+      ["the second provider's variable unset", namedArgv("", "", namedProviderFlags()), { [ROUTER_KEY_ENV]: ROUTER_KEY }, [
+        `the credential variable \`${GOOGLE_KEY_ENV}\` is not set in this environment, or is empty or blank`,
+      ]],
+    ]
+    for (const [name, argv, variables, reasons] of cases) {
+      const env = await setup()
+      const { overrides, host, meter } = overridesFor(env, { gates: closedGates, env: variables, enumerate: namedCandidates })
+      const withPaths = argv.map((arg, index) => (argv[index - 1] === "--directory" ? env.directory : argv[index - 1] === "--out" ? env.out : arg))
+      const result = await captured(() => main(withPaths, overrides))
+      expect(result.code, name).toBe(1)
+      expect(result.text, name).toContain("FAIL  managed host provider block")
+      for (const reason of reasons) expect(result.text, `${name}: ${reason}`).toContain(reason)
+      expect(result.text, name).not.toContain(ROUTER_KEY)
+      expect(result.text, name).not.toContain(GOOGLE_KEY)
+      expect(existsSync(apiKeyReservationAt(env)), name).toBe(false)
+      expect(host.started, name).toEqual([])
+      expect(meter.started, name).toEqual([])
+    }
+  })
+
+  test("credentialRouteProblems ties an OpenRouter key to openrouter.ai both ways and says nothing about other hosts", () => {
+    const block = (baseURL: string): ProviderBlock => ({ id: "p", npm: OPENAI_COMPATIBLE_NPM, baseURL, apiKeyEnv: "K", models: ["m"] })
+    expect(credentialRouteProblems(block(ROUTER_URL), ROUTER_KEY)).toEqual([])
+    expect(credentialRouteProblems(block("https://eu.openrouter.ai/api/v1"), ROUTER_KEY)).toEqual([])
+    expect(credentialRouteProblems(block(GOOGLE_URL), GOOGLE_KEY)).toEqual([])
+    expect(credentialRouteProblems(block(PROVIDER_URL), KEY)).toEqual([])
+    expect(credentialRouteProblems(block("https://openrouter.ai.example.com/v1"), ROUTER_KEY)).toEqual([
+      "the credential variable `K` holds an OpenRouter key (`sk-or-`), and provider `p` would send it to openrouter.ai.example.com, not openrouter.ai",
+    ])
+    expect(credentialRouteProblems(block(PROVIDER_URL), ROUTER_KEY)).toEqual([
+      "the credential variable `K` holds an OpenRouter key (`sk-or-`), and provider `p` would send it to 127.0.0.1, not openrouter.ai",
+    ])
+    expect(credentialRouteProblems(block(ROUTER_URL), GOOGLE_KEY)).toEqual([
+      "provider `p` reaches openrouter.ai, and its credential variable `K` does not hold an OpenRouter key (`sk-or-`)",
+    ])
   })
 })

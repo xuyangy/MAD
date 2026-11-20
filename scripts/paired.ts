@@ -24,7 +24,8 @@
  *    them pass.
  * 2. **Managed host, client and roster.** The managed host
  *    (`ablation/managed-host.ts`) is started with the provider block from the
- *    `--provider-*` flags, whose provider id is the one in `--pin`, and refused
+ *    `--provider-*` flags, whose provider id is the one in `--pin`, or with one
+ *    block per `--provider-id` group, each at its own relay route, and refused
  *    unless it is the measured build running the generated config. The client is
  *    created against it and the shipped default roster resolved from it with
  *    `--pin` as its pin. A pin that did not fill a slot, or a roster short of its
@@ -79,8 +80,9 @@
  * code-revision check and before stage 2, the launcher creates that reservation
  * exclusively with `reserveExclusive`, so of two starts only one proceeds; nothing
  * removes it. The api-key reservation records the run, `route: "api-key"`,
- * `createdAt`, the gate table's blob, the pins, the `--provider-model` list and
- * `--out`.
+ * `createdAt`, the gate table's blob, the pins, every provider's
+ * `--provider-model` list, each provider's id, URL, credential variable name and
+ * models (`providers`, also sealed as `config.providers`) and `--out`.
  *
  * ## The change is the sealed one, and the worktree is proved
  *
@@ -189,7 +191,7 @@ import {
   MIN_CREDENTIAL_LENGTH,
   OPENAI_COMPATIBLE_NPM,
   oauthRouteProblems,
-  providerBlockProblems,
+  providerBlocksProblems,
   redactText,
   secretForms,
   startManagedHost,
@@ -236,6 +238,7 @@ import {
   START_MARKER_FILE,
   type CoinFace,
   type PairedConfig,
+  type ProviderRecord,
 } from "../ablation/schedule.ts"
 import { normalizeModelIdentity } from "../core/domain/lineage.ts"
 import type { Candidate, Roster } from "../core/domain/roster.ts"
@@ -480,7 +483,10 @@ export interface ApiKeyEvaluationReservation {
   createdAt: string
   gateTableBlob: string
   pins: string[]
+  /** Every provider's models, in order. */
   models: string[]
+  /** Each provider: its id, URL, credential variable NAME and models. Never a credential. */
+  providers: ProviderRecord[]
   out: string
 }
 
@@ -561,7 +567,10 @@ export interface VariantEvaluationReservation {
   gateTableBlob: string
   protocol: { id: string; version: number; hash: string }
   pins: string[]
+  /** Every provider's models, in order. */
   models: string[]
+  /** Each provider: its id, URL, credential variable NAME and models. Never a credential. */
+  providers: ProviderRecord[]
   out: string
 }
 
@@ -737,6 +746,7 @@ const VALUE_FLAGS = new Set([
   "pin",
   "directory",
   "out",
+  "provider-id",
   "provider-url",
   "provider-key-env",
   "provider-model",
@@ -748,7 +758,7 @@ const VALUE_FLAGS = new Set([
   "oauth-prepared",
   "design",
 ])
-const API_KEY_FLAGS = ["provider-url", "provider-key-env", "provider-model"] as const
+const API_KEY_FLAGS = ["provider-id", "provider-url", "provider-key-env", "provider-model"] as const
 const OAUTH_FLAGS = ["oauth-provider", "oauth-data-dir", "oauth-prepared"] as const
 const KNOWN_FLAGS = new Set<string>(["live", ...VALUE_FLAGS])
 
@@ -798,8 +808,13 @@ export interface ParsedFlags {
   oauth?: { providers: string[]; dataDir: string; prepared: string }
   directory?: string
   out?: string
-  /** The managed host's provider block, when every `--provider-*` flag and `--pin` were readable. */
-  provider?: ProviderBlock
+  /** The managed host's provider blocks, one per provider, when every `--provider-*` flag and `--pin` were readable. */
+  providers?: ProviderBlock[]
+  /**
+   * Whether the providers were named with `--provider-id` groups, each reached through its own relay route, rather
+   * than given as the one provider whose id is the pin's.
+   */
+  namedProviders: boolean
   /** Why `--directory` or `--out` is unusable, in the words a dependent check prints. */
   unusable: { directory?: string; out?: string }
 }
@@ -808,7 +823,7 @@ export interface ParsedFlags {
 export function parseFlags(argv: readonly string[]): ParsedFlags {
   const args = argv.slice(2)
   const problems: string[] = []
-  const parsed: ParsedFlags = { problems, design: "routing", mode: "api-key", pins: [], unusable: {} }
+  const parsed: ParsedFlags = { problems, design: "routing", mode: "api-key", pins: [], namedProviders: false, unusable: {} }
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!
@@ -816,9 +831,9 @@ export function parseFlags(argv: readonly string[]): ParsedFlags {
       const name = arg.slice(2).split("=")[0]!
       if (!KNOWN_FLAGS.has(name)) {
         problems.push(
-          `\`${arg}\` is not a flag this command knows. It takes --live, --pin, --directory, --out, --provider-url, ` +
+          `\`${arg}\` is not a flag this command knows. It takes --live, --pin, --directory, --out, --provider-id, --provider-url, ` +
             "--provider-key-env, --provider-model and --design only; with --provider-mode oauth, --oauth-provider, --oauth-data-dir " +
-            "and --oauth-prepared in place of the three --provider-* flags.",
+            "and --oauth-prepared in place of the --provider-* flags.",
         )
       } else if (VALUE_FLAGS.has(name) && !arg.includes("=") && args[index + 1] !== undefined && !args[index + 1]!.startsWith("-")) {
         index += 1
@@ -905,7 +920,32 @@ export function parseFlags(argv: readonly string[]): ParsedFlags {
   return parsed
 }
 
-/** The api-key mode's `--provider-*` flags; every `--oauth-*` flag is refused. */
+/** Every `--provider-model` value in `args`, in order; a flag with no readable value is named in `problems`. */
+function providerModels(args: readonly string[], problems: string[], where: string): string[] {
+  const models: string[] = []
+  for (const [index, arg] of args.entries()) {
+    if (!matchesFlag(arg, "provider-model")) continue
+    const eq = arg.indexOf("=")
+    const raw = eq >= 0 ? arg.slice(eq + 1) : args[index + 1]
+    if (raw === undefined || raw.trim() === "" || raw.startsWith("-")) problems.push(`${where}--provider-model needs a value. Nothing readable followed it.`)
+    // Not trimmed: a padded model id is refused by the provider-block check rather than silently repaired.
+    else models.push(raw)
+  }
+  return models
+}
+
+/**
+ * The api-key mode's `--provider-*` flags; every `--oauth-*` flag is refused.
+ *
+ * Without `--provider-id` they describe one provider, whose id is the pin's:
+ * `--provider-url` and `--provider-key-env` once each, `--provider-model` once
+ * per model. With `--provider-id` they describe several: each `--provider-id`
+ * starts a group, and the `--provider-url`, `--provider-key-env` and
+ * `--provider-model` flags up to the next `--provider-id` belong to it, by the
+ * same rules. No `--provider-*` flag may come before the first `--provider-id`,
+ * and no two groups may read their credential from the same variable, so one
+ * key is never sent to two upstreams.
+ */
 function parseApiKeyFlags(args: readonly string[], parsed: ParsedFlags): void {
   const problems = parsed.problems
   for (const name of OAUTH_FLAGS) {
@@ -913,29 +953,73 @@ function parseApiKeyFlags(args: readonly string[], parsed: ParsedFlags): void {
       problems.push(`--${name} belongs to --provider-mode oauth; the api-key mode takes the --provider-* flags. Drop it, or pass --provider-mode oauth.`)
     }
   }
-  const url = valueFlag(args, "provider-url")
-  const keyEnv = valueFlag(args, "provider-key-env")
-  if (!url.ok) problems.push(url.message)
-  else if (url.value === undefined) problems.push("--provider-url is required: the OpenAI-compatible endpoint the managed host's one provider reaches.")
-  if (!keyEnv.ok) problems.push(keyEnv.message)
-  else if (keyEnv.value === undefined) {
-    problems.push("--provider-key-env is required: the NAME of the environment variable holding the provider's credential.")
+  const starts = args.flatMap((arg, index) => (matchesFlag(arg, "provider-id") ? [index] : []))
+  if (starts.length === 0) {
+    const url = valueFlag(args, "provider-url")
+    const keyEnv = valueFlag(args, "provider-key-env")
+    if (!url.ok) problems.push(url.message)
+    else if (url.value === undefined) problems.push("--provider-url is required: the OpenAI-compatible endpoint the managed host's one provider reaches.")
+    if (!keyEnv.ok) problems.push(keyEnv.message)
+    else if (keyEnv.value === undefined) {
+      problems.push("--provider-key-env is required: the NAME of the environment variable holding the provider's credential.")
+    }
+    const models = providerModels(args, problems, "")
+    if (models.length === 0 && !args.some((arg) => matchesFlag(arg, "provider-model"))) {
+      problems.push("--provider-model is required, once per model the managed host's provider offers.")
+    }
+    if (parsed.pin !== undefined && url.ok && url.value !== undefined && keyEnv.ok && keyEnv.value !== undefined && models.length > 0) {
+      parsed.providers = [{ id: parsed.pin.providerId, npm: OPENAI_COMPATIBLE_NPM, baseURL: url.value, apiKeyEnv: keyEnv.value, models }]
+    }
+    return
   }
-  const models: string[] = []
-  for (const [index, arg] of args.entries()) {
-    if (!matchesFlag(arg, "provider-model")) continue
-    const eq = arg.indexOf("=")
-    const raw = eq >= 0 ? arg.slice(eq + 1) : args[index + 1]
-    if (raw === undefined || raw.trim() === "" || raw.startsWith("-")) problems.push("--provider-model needs a value. Nothing readable followed it.")
-    // Not trimmed: a padded model id is refused by the provider-block check rather than silently repaired.
-    else models.push(raw)
+
+  parsed.namedProviders = true
+  for (const name of ["provider-url", "provider-key-env", "provider-model"]) {
+    if (args.slice(0, starts[0]).some((arg) => matchesFlag(arg, name))) {
+      problems.push(
+        `--${name} comes before the first --provider-id. With --provider-id, each --provider-url, --provider-key-env and ` +
+          "--provider-model belongs to the --provider-id before it.",
+      )
+    }
   }
-  if (models.length === 0 && !args.some((arg) => matchesFlag(arg, "provider-model"))) {
-    problems.push("--provider-model is required, once per model the managed host's provider offers.")
+  const blocks: ProviderBlock[] = []
+  let readable = true
+  for (const [index, start] of starts.entries()) {
+    const group = args.slice(start, starts[index + 1] ?? args.length)
+    const id = valueFlag(group, "provider-id")
+    if (!id.ok || id.value === undefined) {
+      problems.push(`provider group ${index + 1}: ${id.ok ? "--provider-id needs a value." : id.message}`)
+      readable = false
+      continue
+    }
+    const where = `provider group ${index + 1} (\`${id.value}\`): `
+    const url = valueFlag(group, "provider-url")
+    const keyEnv = valueFlag(group, "provider-key-env")
+    if (!url.ok) problems.push(`${where}${url.message}`)
+    else if (url.value === undefined) problems.push(`${where}--provider-url is required: the OpenAI-compatible endpoint this provider reaches.`)
+    if (!keyEnv.ok) problems.push(`${where}${keyEnv.message}`)
+    else if (keyEnv.value === undefined) {
+      problems.push(`${where}--provider-key-env is required: the NAME of the environment variable holding this provider's credential.`)
+    }
+    const models = providerModels(group, problems, where)
+    if (models.length === 0 && !group.some((arg) => matchesFlag(arg, "provider-model"))) {
+      problems.push(`${where}--provider-model is required, once per model this provider offers.`)
+    }
+    if (url.ok && url.value !== undefined && keyEnv.ok && keyEnv.value !== undefined && models.length > 0) {
+      blocks.push({ id: id.value, npm: OPENAI_COMPATIBLE_NPM, baseURL: url.value, apiKeyEnv: keyEnv.value, models })
+    } else readable = false
   }
-  if (parsed.pin !== undefined && url.ok && url.value !== undefined && keyEnv.ok && keyEnv.value !== undefined && models.length > 0) {
-    parsed.provider = { id: parsed.pin.providerId, npm: OPENAI_COMPATIBLE_NPM, baseURL: url.value, apiKeyEnv: keyEnv.value, models }
+  const byVariable = new Map<string, string>()
+  for (const block of blocks) {
+    const earlier = byVariable.get(block.apiKeyEnv)
+    if (earlier !== undefined) {
+      problems.push(
+        `--provider-key-env \`${block.apiKeyEnv}\` is given for providers \`${earlier}\` and \`${block.id}\`; each provider reads its ` +
+          "own credential variable, so one key is never sent to two upstreams.",
+      )
+    } else byVariable.set(block.apiKeyEnv, block.id)
   }
+  if (readable && parsed.pin !== undefined) parsed.providers = blocks
 }
 
 /**
@@ -1624,6 +1708,8 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
     variantProtocol?: { file: string; id: string; version: number; hash: string }
     /** The debate-variants design's `config.gates`, captured when its preflight passed. */
     variantGates?: string
+    /** The api-key route's providers as stage 1 checked them; absent on the OAuth route. */
+    providers?: ProviderBlock[]
   }
   try {
     // ---- STAGE 1: offline checks ----
@@ -1737,8 +1823,9 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
           ]),
     )
 
-    let credential: string | undefined
-    const provider = flags.provider
+    /** Each provider's credential, in the order of `providers`, once every one passed. */
+    let credentials: string[] | undefined
+    const providers = flags.providers
     let oauthRoute: OAuthRoute | undefined
     // The real path stage 1 identified; stage 2 hands it to the host, which re-resolves and hashes it before spawning.
     let identifiedBinary: string | undefined
@@ -1781,53 +1868,88 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         }),
       )
     } else {
-      if (provider === undefined) checks.push(notEvaluated("managed host provider block", "--pin and the --provider-* flags"))
+      if (providers === undefined) checks.push(notEvaluated("managed host provider block", "--pin and the --provider-* flags"))
       else {
-        const problems = providerBlockProblems(provider)
-        // The pin's model must be one the provider block configures, under the
+        const problems = providerBlocksProblems(providers)
+        // The pin names one provider: the one provider, or one of the --provider-id groups.
+        const pinned = flags.pin === undefined ? undefined : providers.find((block) => block.id === flags.pin!.providerId)
+        if (flags.pin !== undefined && pinned === undefined) {
+          problems.push(
+            `the pin \`${flags.pin.providerId}/${flags.pin.modelId}\` names provider \`${flags.pin.providerId}\`, which no --provider-id ` +
+              `names (${providers.map((block) => `\`${block.id}\``).join(", ")})`,
+          )
+        }
+        // The pin's model must be one its provider block configures, under the
         // identity rule selection uses (`normalizeModelIdentity`), so a pin no
         // configured model can satisfy refuses here, before the reservation and
         // the host. Stage 2 still checks the host's own roster.
         // `normalizeModelIdentity` drops a router's vendor path (`nvidia/` in `nvidia/m:free`), so a pin that
         // names one must also match it, and configured ids under other vendor paths with the pin's identity refuse:
         // selection would collapse them into one and might keep another vendor's.
-        if (flags.pin !== undefined) {
+        if (flags.pin !== undefined && pinned !== undefined) {
           const pin = flags.pin
           const wanted = normalizeModelIdentity(pin.modelId)
-          if (!provider.models.some((model) => normalizeModelIdentity(model) === wanted && sameVendorPath(pin.modelId, model))) {
+          if (!pinned.models.some((model) => normalizeModelIdentity(model) === wanted && sameVendorPath(pin.modelId, model))) {
             problems.push(
-              `the pin \`${flags.pin.providerId}/${flags.pin.modelId}\` names a model no --provider-model configures ` +
-                `(${provider.models.map((model) => `\`${model}\``).join(", ")}); add it with --provider-model, or pin one of those models`,
+              `the pin \`${pin.providerId}/${pin.modelId}\` names a model no --provider-model configures ` +
+                `(${pinned.models.map((model) => `\`${model}\``).join(", ")}); add it with --provider-model, or pin one of those models`,
             )
           }
-        }
-        if (flags.pin !== undefined && flags.pin.modelId.includes("/")) {
-          const pin = flags.pin
-          const identity = normalizeModelIdentity(pin.modelId)
-          const others = provider.models.filter((model) => normalizeModelIdentity(model) === identity && !sameVendorPath(pin.modelId, model))
-          if (others.length > 0 && provider.models.some((model) => normalizeModelIdentity(model) === identity && sameVendorPath(pin.modelId, model))) {
-            problems.push(
-              `the pin \`${pin.providerId}/${pin.modelId}\` names one vendor path, but --provider-model also configures ` +
-                `${others.map((model) => `\`${model}\``).join(", ")}, the same model under selection's identity rule (\`${identity}\`) and another vendor; configure one of them`,
-            )
+          if (pin.modelId.includes("/")) {
+            const others = pinned.models.filter((model) => normalizeModelIdentity(model) === wanted && !sameVendorPath(pin.modelId, model))
+            if (others.length > 0 && pinned.models.some((model) => normalizeModelIdentity(model) === wanted && sameVendorPath(pin.modelId, model))) {
+              problems.push(
+                `the pin \`${pin.providerId}/${pin.modelId}\` names one vendor path, but --provider-model also configures ` +
+                  `${others.map((model) => `\`${model}\``).join(", ")}, the same model under selection's identity rule (\`${wanted}\`) and another vendor; configure one of them`,
+              )
+            }
+          }
+          // Selection dedupes across providers too, so another provider configuring the pin's model could take its slot.
+          for (const other of providers) {
+            if (other === pinned) continue
+            const same = other.models.filter((model) => normalizeModelIdentity(model) === wanted)
+            if (same.length > 0) {
+              problems.push(
+                `the pin \`${pin.providerId}/${pin.modelId}\` is also configured by provider \`${other.id}\` ` +
+                  `(${same.map((model) => `\`${model}\``).join(", ")}), the same model under selection's identity rule (\`${wanted}\`); configure it under one provider`,
+              )
+            }
           }
         }
-        const value = env[provider.apiKeyEnv]
-        if (value === undefined || value.trim().length === 0) {
-          problems.push(`the credential variable \`${provider.apiKeyEnv}\` is not set in this environment, or is empty or blank`)
-        } else if (credentialLengthProblem(value) !== null) {
-          // The value is never printed; it is used as given once it passes.
-          problems.push(
-            `the credential variable \`${provider.apiKeyEnv}\` holds a value shorter than ${MIN_CREDENTIAL_LENGTH} characters ` +
-              "once leading and trailing whitespace is ignored; set it to a credential at least that long",
-          )
-        } else credential = value
+        const read: string[] = []
+        for (const block of providers) {
+          const value = env[block.apiKeyEnv]
+          if (value === undefined || value.trim().length === 0) {
+            problems.push(`the credential variable \`${block.apiKeyEnv}\` is not set in this environment, or is empty or blank`)
+          } else if (credentialLengthProblem(value) !== null) {
+            // The value is never printed; it is used as given once it passes.
+            problems.push(
+              `the credential variable \`${block.apiKeyEnv}\` holds a value shorter than ${MIN_CREDENTIAL_LENGTH} characters ` +
+                "once leading and trailing whitespace is ignored; set it to a credential at least that long",
+            )
+          } else {
+            problems.push(...credentialRouteProblems(block, value))
+            const earlier = providers.findIndex((candidate, at) => at < read.length && read[at] === value)
+            if (earlier >= 0) {
+              problems.push(
+                `providers \`${providers[earlier]!.id}\` and \`${block.id}\` read the same credential (from \`${providers[earlier]!.apiKeyEnv}\` ` +
+                  `and \`${block.apiKeyEnv}\`); each provider takes its own, so one key is never sent to two upstreams`,
+              )
+            }
+          }
+          read.push(value ?? "")
+        }
+        if (problems.length === 0) credentials = read
         checks.push(
           problems.length === 0
-            ? pass("managed host provider block", [
-                `provider \`${provider.id}\` (${provider.npm}) at ${provider.baseURL}; credential from \`${provider.apiKeyEnv}\`; ` +
-                  `models ${provider.models.join(", ")}`,
-              ])
+            ? pass(
+                "managed host provider block",
+                providers.map(
+                  (block) =>
+                    `provider \`${block.id}\` (${block.npm}) at ${block.baseURL}; credential from \`${block.apiKeyEnv}\`; ` +
+                    `models ${block.models.join(", ")}`,
+                ),
+              )
             : fail("managed host provider block", problems),
         )
       }
@@ -1915,7 +2037,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       interrupted ||
       (oauthMode
         ? flags.pins.length === 0 || oauthRoute === undefined
-        : flags.pin === undefined || provider === undefined || credential === undefined || identifiedBinary === undefined) ||
+        : flags.pin === undefined || providers === undefined || credentials === undefined || identifiedBinary === undefined) ||
       directory === undefined ||
       out === undefined ||
       wiring === undefined ||
@@ -1989,7 +2111,8 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         gateTableBlob: table.blob,
         protocol: { id: verifiedVariantProtocol!.id, version: verifiedVariantProtocol!.version, hash: verifiedVariantProtocol!.hash },
         pins: pinNames,
-        models: [...provider!.models],
+        models: providers!.flatMap((block) => block.models),
+        providers: providerRecords(providers!),
         out,
       }
       const reserved = await reserveVariantEvaluationRun(reservationSeam.root, record, variantRun)
@@ -2010,7 +2133,8 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         createdAt: new Date().toISOString(),
         gateTableBlob: table.blob,
         pins: pinNames,
-        models: [...provider!.models],
+        models: providers!.flatMap((block) => block.models),
+        providers: providerRecords(providers!),
         out,
       }
       const reserved = await reserveApiKeyEvaluationRun(reservationSeam.root, record, apiKeyRun)
@@ -2033,7 +2157,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         : "\nbun run paired — stage 2 of 4: managed host, opencode client and roster (no model session, no billable request)",
     )
     let started: ManagedHostStart
-    managed.secrets = oauthMode ? [] : secretForms(credential!)
+    managed.secrets = oauthMode ? [] : credentials!.flatMap((value) => secretForms(value))
     if (oauthRoute !== undefined) {
       managed.oauth = { dataDir: oauthRoute.dataDir }
       // No relay and no meter: the host signs in through the data directory's auth symlink and holds no credential here.
@@ -2059,13 +2183,20 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         // Protocol v2 (D9): the relay re-sends a pre-body 429 only for a debate-variants run under a pinned protocol
         // that defines it; the runner opens the journal by the same rule from the schedule sealed under that protocol.
         const rateLimitRetry = variant && verifiedVariantProtocol !== undefined && variantProtocolRetriesRateLimits(verifiedVariantProtocol)
+        // One unnamed provider keeps the relay's one upstream; --provider-id groups each get a named route.
         const meter = (overrides.startMeter ?? startRequestMeter)({
-          upstream: provider!.baseURL,
-          credential: credential!,
+          ...(flags.namedProviders
+            ? { upstreams: providers!.map((block, index) => ({ id: block.id, url: block.baseURL, credential: credentials![index]! })) }
+            : { upstream: providers![0]!.baseURL, credential: credentials![0]! }),
           ...(rateLimitRetry ? { rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY } : {}),
         })
         managed.meter = meter
-        console.log(`  relay ${meter.baseURL} -> ${provider!.baseURL} (the host holds the relay's key, not the credential)`)
+        const hostBlocks = flags.namedProviders
+          ? providers!.map((block) => ({ ...block, baseURL: meter.baseURLFor(block.id) }))
+          : [{ ...providers![0]!, baseURL: meter.baseURL }]
+        for (const [index, block] of hostBlocks.entries()) {
+          console.log(`  relay ${block.baseURL} -> ${providers![index]!.baseURL} (the host holds the relay's key, not the credential)`)
+        }
         if (variant && verifiedVariantProtocol !== undefined) {
           const pinned = `${verifiedVariantProtocol.id} v${verifiedVariantProtocol.version}`
           console.log(
@@ -2075,7 +2206,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
           )
         }
         started = await (overrides.startHost ?? startManagedHost)({
-          block: { ...provider!, baseURL: meter.baseURL },
+          ...(flags.namedProviders ? { blocks: hostBlocks } : { block: hostBlocks[0]! }),
           credential: meter.hostKey,
           // The real path stage 1 identified; the host re-resolves and hashes it again before it spawns.
           ...stageOneBinary(identifiedBinary, overrides.hostBinary),
@@ -2089,7 +2220,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       } catch (error) {
         started = {
           ok: false,
-          reason: redactText(`the managed host could not be started: ${messageOf(error)}`, secretForms(credential!)),
+          reason: redactText(`the managed host could not be started: ${messageOf(error)}`, managed.secrets),
           stopped: null,
         }
       }
@@ -2209,6 +2340,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       design: flags.design,
       ...(verifiedVariantProtocol === undefined ? {} : { variantProtocol: verifiedVariantProtocol }),
       ...(variant ? { variantGates: variantGatesIdentity(table.blob, variantGateStatuses) } : {}),
+      ...(flags.providers === undefined || oauthMode ? {} : { providers: flags.providers }),
     }
   } finally {
     // The scratch copy is removed while the handlers are still on, so no interrupt lands between the two stages' handlers.
@@ -2285,6 +2417,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       tools: toolsIdentity(wiring),
       gates: prepared.variantGates!,
       route: "api-key",
+      providers: providerRecords(prepared.providers!),
     }
     const base = { bundleRoot: out, protocolFile: verified.file, fixture: LABELLED_CHANGE_SEAL, codeRevision, roster, change: SEEDED_CHANGE, config }
     const expectedProtocol = { id: verified.id, version: verified.version, hash: verified.hash }
@@ -2353,7 +2486,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       gates: gatesIdentity(gatesBlob, gates, routeFor(mode)),
       route: routeFor(mode),
       // The OAuth route has no relay, so it counts admitted attempts, under protocol v2.
-      ...(mode === "oauth" ? { accounting: "attempts" as const } : {}),
+      ...(mode === "oauth" ? { accounting: "attempts" as const } : { providers: providerRecords(prepared.providers!) }),
     }
     const base = {
       bundleRoot: out,
@@ -2585,6 +2718,40 @@ export function rosterProblemsFor(roster: Roster, warnings: readonly Warning[], 
     }
   }
   return problems
+}
+
+/** The providers as a reservation and a sealed schedule record them: no credential, only the variable's NAME. */
+export function providerRecords(blocks: readonly ProviderBlock[]): ProviderRecord[] {
+  return blocks.map((block) => ({ id: block.id, url: block.baseURL, keyEnv: block.apiKeyEnv, models: [...block.models] }))
+}
+
+/** OpenRouter's API host; every OpenRouter key starts with `sk-or-`. */
+const OPENROUTER_HOST = "openrouter.ai"
+const OPENROUTER_KEY_PREFIX = "sk-or-"
+
+/**
+ * Why `credential` must not be sent to `block`'s URL, one reason each: an
+ * OpenRouter key (`sk-or-`) only goes to openrouter.ai, and openrouter.ai only
+ * gets an OpenRouter key, so two providers' credential variables given the
+ * wrong way round refuse before the key leaves this process. The credential is
+ * never named, only its variable.
+ */
+export function credentialRouteProblems(block: ProviderBlock, credential: string): string[] {
+  let host: string
+  try {
+    host = new URL(block.baseURL).hostname.toLowerCase()
+  } catch {
+    return []
+  }
+  const toOpenRouter = host === OPENROUTER_HOST || host.endsWith(`.${OPENROUTER_HOST}`)
+  const openRouterKey = credential.trim().startsWith(OPENROUTER_KEY_PREFIX)
+  if (openRouterKey && !toOpenRouter) {
+    return [`the credential variable \`${block.apiKeyEnv}\` holds an OpenRouter key (\`${OPENROUTER_KEY_PREFIX}\`), and provider \`${block.id}\` would send it to ${host}, not ${OPENROUTER_HOST}`]
+  }
+  if (toOpenRouter && !openRouterKey) {
+    return [`provider \`${block.id}\` reaches ${OPENROUTER_HOST}, and its credential variable \`${block.apiKeyEnv}\` does not hold an OpenRouter key (\`${OPENROUTER_KEY_PREFIX}\`)`]
+  }
+  return []
 }
 
 async function defaultCreateClient(init: { baseUrl: string; directory: string }): Promise<unknown> {
