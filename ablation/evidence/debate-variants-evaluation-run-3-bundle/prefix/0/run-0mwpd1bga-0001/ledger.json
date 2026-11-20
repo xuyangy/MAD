@@ -1,0 +1,56 @@
+{
+  "entries": [
+    {
+      "slot": "discovery-2",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 6446,
+        "output": 395,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-3",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 3482,
+        "output": 1642,
+        "reasoning": 3343,
+        "cacheRead": 20992,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 15175,
+        "output": 1228,
+        "reasoning": 2224,
+        "cacheRead": 17344,
+        "cacheWrite": 0
+      }
+    }
+  ],
+  "total": {
+    "input": 25103,
+    "output": 3265,
+    "reasoning": 5567,
+    "cacheRead": 38336,
+    "cacheWrite": 0
+  },
+  "cap": 255000,
+  "maxConcurrency": 4,
+  "shares": {
+    "discover": 0.3,
+    "debate": 0.65,
+    "judge": 1
+  },
+  "unknownUsage": [],
+  "stopOnUnknownUsage": true
+}

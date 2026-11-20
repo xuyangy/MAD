@@ -1,0 +1,224 @@
+{
+  "entries": [
+    {
+      "slot": "discovery-2",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 6446,
+        "output": 395,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "origin": {
+        "runId": "run-0mwpd1bga-0001",
+        "entry": 0
+      }
+    },
+    {
+      "slot": "discovery-3",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 3482,
+        "output": 1642,
+        "reasoning": 3343,
+        "cacheRead": 20992,
+        "cacheWrite": 0
+      },
+      "origin": {
+        "runId": "run-0mwpd1bga-0001",
+        "entry": 1
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 15175,
+        "output": 1228,
+        "reasoning": 2224,
+        "cacheRead": 17344,
+        "cacheWrite": 0
+      },
+      "origin": {
+        "runId": "run-0mwpd1bga-0001",
+        "entry": 2
+      }
+    },
+    {
+      "slot": "discovery-2",
+      "stage": "debate",
+      "attempt": 1,
+      "tokens": {
+        "input": 8682,
+        "output": 840,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-3",
+      "stage": "debate",
+      "attempt": 1,
+      "tokens": {
+        "input": 7725,
+        "output": 1488,
+        "reasoning": 1225,
+        "cacheRead": 25088,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "debate",
+      "attempt": 1,
+      "tokens": {
+        "input": 8437,
+        "output": 1602,
+        "reasoning": 7714,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-2",
+      "stage": "debate",
+      "attempt": 1,
+      "tokens": {
+        "input": 7008,
+        "output": 117,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "debate",
+      "attempt": 1,
+      "tokens": {
+        "input": 8128,
+        "output": 333,
+        "reasoning": 488,
+        "cacheRead": 4336,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "judge",
+      "attempt": 1,
+      "tokens": {
+        "input": 975,
+        "output": 498,
+        "reasoning": 1722,
+        "cacheRead": 4336,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-3",
+      "stage": "judge",
+      "attempt": 1,
+      "tokens": {
+        "input": 3265,
+        "output": 239,
+        "reasoning": 238,
+        "cacheRead": 5888,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-3",
+      "stage": "judge",
+      "attempt": 1,
+      "tokens": {
+        "input": 7444,
+        "output": 994,
+        "reasoning": 753,
+        "cacheRead": 47360,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "judge",
+      "attempt": 1,
+      "tokens": {
+        "input": 2415,
+        "output": 207,
+        "reasoning": 414,
+        "cacheRead": 4336,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-1",
+      "stage": "judge",
+      "attempt": 1,
+      "tokens": {
+        "input": 1125,
+        "output": 345,
+        "reasoning": 1310,
+        "cacheRead": 4336,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-2",
+      "stage": "judge",
+      "attempt": 1,
+      "tokens": {
+        "input": 7209,
+        "output": 41,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-2",
+      "stage": "judge",
+      "attempt": 1,
+      "tokens": {
+        "input": 5994,
+        "output": 113,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-2",
+      "stage": "judge",
+      "attempt": 2,
+      "tokens": {
+        "input": 3143,
+        "output": 32,
+        "reasoning": 0,
+        "cacheRead": 4066,
+        "cacheWrite": 0
+      }
+    }
+  ],
+  "total": {
+    "input": 96653,
+    "output": 10114,
+    "reasoning": 19431,
+    "cacheRead": 138082,
+    "cacheWrite": 0
+  },
+  "cap": 255000,
+  "maxConcurrency": 4,
+  "shares": {
+    "discover": 0.3,
+    "debate": 0.65,
+    "judge": 1
+  },
+  "unknownUsage": [],
+  "stopOnUnknownUsage": true
+}

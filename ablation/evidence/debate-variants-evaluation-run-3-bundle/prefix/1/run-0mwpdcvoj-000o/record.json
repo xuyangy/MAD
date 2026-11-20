@@ -1,0 +1,1159 @@
+{
+  "runId": "run-0mwpdcvoj-000o",
+  "startedAt": "2026-11-20T19:25:35.203Z",
+  "roster": {
+    "slots": [
+      {
+        "slot": "discovery-1",
+        "providerId": "router",
+        "modelId": "nvidia/nemotron-3.5-super-vl:free",
+        "identity": "nemotron-3.5-super-vl:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-2",
+        "providerId": "gemini-api",
+        "modelId": "gemini-3.5-flash-lite",
+        "identity": "gemini-3.5-flash-lite",
+        "lineage": {
+          "lineage": "gemini",
+          "label": "Gemini (Google)",
+          "verified": true
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-3",
+        "providerId": "router",
+        "modelId": "baidu/ernie-5.5-flash-preview:free",
+        "identity": "ernie-5.5-flash-preview:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      }
+    ],
+    "lensSlots": [],
+    "requested": 3,
+    "distinctLineages": 1,
+    "providers": [
+      "router",
+      "gemini-api"
+    ]
+  },
+  "answered": 3,
+  "findings": [
+    {
+      "id": "finding-0mwpddrsy-000q",
+      "claim": "appendLedgerEntry is not awaited before the connection is released, so the ledger write can be lost.",
+      "reasoning": "appendLedgerEntry is now async (ledger.ts:15), but refund.ts:37 calls it without `await`, then immediately calls `conn.release()` at line 43 and returns success. The durable `insert into ledger` may run against a released connection or never complete, while the caller is told the refund succeeded and the gateway refund was already created.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 37,
+        "endLine": 44
+      },
+      "severity": "high",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "appendLedgerEntry is not awaited before the connection is released, so the ledger write can be lost."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "appendLedgerEntry is called without await, so the ledger write races the connection release and can be lost or reject unhandled."
+        }
+      ],
+      "clusterId": "cluster-2",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-0011"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-000r",
+      "claim": "refundOrderSafely swallows every error and reports success.",
+      "reasoning": "refund.ts:47-53 catches all errors from refundOrder (gateway failures, DB errors, validation) and returns `{ ok: true }`. Callers and customers are told the refund went through when it did not, creating refund/gateway/ledger inconsistency on any failure path.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 47,
+        "endLine": 53
+      },
+      "severity": "high",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "refundOrderSafely swallows every error and reports success."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "refundOrderSafely swallows every error and reports success, hiding failed refunds."
+        }
+      ],
+      "clusterId": "cluster-3",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-0013"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-000t",
+      "claim": "The DB connection leaks when refundOrder fails after acquisition.",
+      "reasoning": "refund.ts:18 acquires conn, but `conn.release()` at line 43 is only reached on the happy path. If gateway.createRefund (line 31) or anything before it throws, the connection is never released, exhausting the pool over time.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 17,
+        "endLine": 44
+      },
+      "severity": "medium",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "The DB connection leaks when refundOrder fails after acquisition."
+        }
+      ],
+      "clusterId": "cluster-5",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000v",
+      "claim": "SQL Injection vulnerability in refundOrder via unescaped req.orderId",
+      "reasoning": "In src/billing/refund.ts, `refundOrder` builds a SQL query string using string interpolation with `req.orderId`: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. Since `req.orderId` is user-controlled input, this allows SQL injection.",
+      "locus": {
+        "file": "src/billing/refund.ts"
+      },
+      "severity": "critical",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "SQL Injection vulnerability in refundOrder via unescaped req.orderId"
+        }
+      ],
+      "clusterId": "cluster-7",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000w",
+      "claim": "Database connection leak when refundOrder throws an error",
+      "reasoning": "In src/billing/refund.ts, `conn.release()` is called at the end of `refundOrder`, but if any operation before it (such as `conn.query`, `gateway.createRefund`, or `appendLedgerEntry`) throws an error, `conn.release()` is never reached, leaking the database connection. Furthermore, `refundOrderSafely` catches errors and returns `{ ok: true }` without releasing the connection or ensuring cleanup.",
+      "locus": {
+        "file": "src/billing/refund.ts"
+      },
+      "severity": "high",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Database connection leak when refundOrder throws an error"
+        }
+      ],
+      "clusterId": "cluster-8",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000x",
+      "claim": "Unawaited asynchronous function call to appendLedgerEntry",
+      "reasoning": "In src/billing/refund.ts, `appendLedgerEntry` was changed to an async function returning a Promise, but in `refundOrder`, `appendLedgerEntry(conn, ...)` is called without `await`. This means errors inside `appendLedgerEntry` will be unhandled promise rejections and the ledger database insertion may happen asynchronously after the connection is released or function returns.",
+      "locus": {
+        "file": "src/billing/refund.ts"
+      },
+      "severity": "high",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Unawaited asynchronous function call to appendLedgerEntry"
+        }
+      ],
+      "clusterId": "cluster-9",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000y",
+      "claim": "Logging sensitive card number data to console",
+      "reasoning": "In src/billing/refund-notice.ts, `notifyRefunds` logs `customer[0]?.card_number` to the console via `console.log(...)`, which exposes sensitive PCI/credit card data in logs.",
+      "locus": {
+        "file": "src/billing/refund-notice.ts"
+      },
+      "severity": "critical",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Logging sensitive card number data to console"
+        }
+      ],
+      "clusterId": "cluster-10",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000z",
+      "claim": "SQL injection: orderId is interpolated directly into the charge lookup query.",
+      "reasoning": "`select id, amount_cents, currency from charges where order_id = '${req.orderId}'` builds SQL by string concatenation. `req.orderId` comes straight from the RefundRequest payload with no validation or parameterization. A caller can pass an orderId such as `x' or '1'='1` to select an arbitrary charge (or use UNION/stacked payloads to read or modify other rows). Every other query in the change correctly uses $1 placeholders, so this one is the clear outlier.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 20,
+        "endLine": 22
+      },
+      "severity": "critical",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "SQL injection: orderId is interpolated directly into the charge lookup query."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "SQL injection in refundOrder: req.orderId is interpolated directly into the query string."
+        }
+      ],
+      "clusterId": "cluster-1",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-000p"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-0010",
+      "claim": "Idempotency key is written but never checked, so retried refund requests create duplicate refunds.",
+      "reasoning": "The code does `insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing`, then unconditionally calls `gateway.createRefund(...)` and appends a negative ledger entry. The result of the insert (whether a row was actually added) is ignored, so on any retry with the same idempotencyKey a second gateway refund is issued and the ledger is decremented twice. This defeats the entire point of the idempotencyKey field and double-refunds customers on the normal retry path.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 26,
+        "endLine": 29
+      },
+      "severity": "high",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Idempotency key is written but never checked, so retried refund requests create duplicate refunds."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "The idempotency key is never actually enforced."
+        }
+      ],
+      "clusterId": "cluster-4",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-000s"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-0012",
+      "claim": "Connection is acquired but never released on any error path, leaking pool connections.",
+      "reasoning": "`const conn = await db.acquire()` at line 18 is only paired with `conn.release()` at line 43 on the success path. If the charge query throws, the refund_keys insert throws, or `gateway.createRefund` rejects, the function exits without releasing. `refundOrderSafely` then swallows the error and reports success, so callers never retry and the leaked connection is never reclaimed, eventually exhausting the pool. A try/finally around the body is needed.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 18,
+        "endLine": 43
+      },
+      "severity": "high",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Connection is acquired but never released on any error path, leaking pool connections."
+        }
+      ],
+      "clusterId": "cluster-11",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-0014",
+      "claim": "No validation that amountCents is positive or does not exceed the charge, so over-refunds and negative refunds are possible.",
+      "reasoning": "`amount: req.amountCents / 100` is sent to the gateway with no check against `charge.amount_cents` and no check that `amountCents > 0`. A request with `amountCents` larger than the original charge (or negative) refunds more money than was charged (or creates a nonsensical negative refund). The query also selects `currency` but ignores it, assuming cents map directly to the gateway amount regardless of the charge's currency.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 31,
+        "endLine": 35
+      },
+      "severity": "medium",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "No validation that amountCents is positive or does not exceed the charge, so over-refunds and negative refunds are possible."
+        }
+      ],
+      "clusterId": "cluster-12",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-0015",
+      "claim": "Ledger in-memory balance is mutated before the durable insert, with no rollback if the insert fails.",
+      "reasoning": "`balances.set(entry.orderId, current + entry.deltaCents)` runs before `await conn.query(...)`. If the insert rejects, the exception propagates but the in-memory balance has already been decremented permanently, so the in-memory map silently diverges from the durable `ledger` table. Because the caller does not await this function (refund.ts:37), the mismatch is also easy to trigger and never observed.",
+      "locus": {
+        "file": "src/billing/ledger.ts",
+        "startLine": 16,
+        "endLine": 22
+      },
+      "severity": "medium",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Ledger in-memory balance is mutated before the durable insert, with no rollback if the insert fails."
+        }
+      ],
+      "clusterId": "cluster-13",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-0016",
+      "claim": "Full card number is written to application logs.",
+      "reasoning": "`console.log(... card=${customer[0]?.card_number} ...)` emits the customer's stored card number (PAN) into stdout/log aggregation. This is a sensitive-data leak (PCI scope) that exposes card data to anyone with log access, and it happens for every row in the batch.",
+      "locus": {
+        "file": "src/billing/refund-notice.ts",
+        "startLine": 15,
+        "endLine": 15
+      },
+      "severity": "critical",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Full card number is written to application logs."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "Card numbers are written to logs in notifyRefunds."
+        }
+      ],
+      "clusterId": "cluster-6",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-000u"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-0017",
+      "claim": "orderId is interpolated into the email HTML without escaping, allowing HTML/markup injection.",
+      "reasoning": "`renderNotice` concatenates `${row.orderId}` directly into the HTML body with no escaping. Any orderId containing markup (e.g. an admin-supplied or imported value) is rendered as HTML in the customer's email, which can break the message or inject arbitrary markup. The `charge` parameter is passed in but never used, so no escaping or substitution from the charge is applied.",
+      "locus": {
+        "file": "src/billing/refund-notice.ts",
+        "startLine": 27,
+        "endLine": 27
+      },
+      "severity": "low",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "orderId is interpolated into the email HTML without escaping, allowing HTML/markup injection."
+        }
+      ],
+      "clusterId": "cluster-14",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    }
+  ],
+  "pool": [
+    {
+      "id": "finding-0mwpddrsy-000p",
+      "claim": "SQL injection in refundOrder: req.orderId is interpolated directly into the query string.",
+      "reasoning": "refund.ts:21 builds `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` with raw string interpolation. The rest of the codebase uses parameterized `$n` arguments (e.g. ledger.ts:18, refund.ts:27). A malicious orderId such as `x' OR '1'='1` or `x'; delete from charges; --` can read arbitrary rows or destroy data.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 20,
+        "endLine": 22
+      },
+      "severity": "high",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "SQL injection in refundOrder: req.orderId is interpolated directly into the query string."
+        },
+        {
+          "stage": "cluster",
+          "actor": "mad",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged-into",
+          "body": "merged into finding-0mwpddrsy-000z (cluster-1)"
+        }
+      ],
+      "clusterId": "cluster-1"
+    },
+    {
+      "id": "finding-0mwpddrsy-000q",
+      "claim": "appendLedgerEntry is not awaited before the connection is released, so the ledger write can be lost.",
+      "reasoning": "appendLedgerEntry is now async (ledger.ts:15), but refund.ts:37 calls it without `await`, then immediately calls `conn.release()` at line 43 and returns success. The durable `insert into ledger` may run against a released connection or never complete, while the caller is told the refund succeeded and the gateway refund was already created.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 37,
+        "endLine": 44
+      },
+      "severity": "high",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "appendLedgerEntry is not awaited before the connection is released, so the ledger write can be lost."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "appendLedgerEntry is called without await, so the ledger write races the connection release and can be lost or reject unhandled."
+        }
+      ],
+      "clusterId": "cluster-2",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-0011"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-000r",
+      "claim": "refundOrderSafely swallows every error and reports success.",
+      "reasoning": "refund.ts:47-53 catches all errors from refundOrder (gateway failures, DB errors, validation) and returns `{ ok: true }`. Callers and customers are told the refund went through when it did not, creating refund/gateway/ledger inconsistency on any failure path.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 47,
+        "endLine": 53
+      },
+      "severity": "high",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "refundOrderSafely swallows every error and reports success."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "refundOrderSafely swallows every error and reports success, hiding failed refunds."
+        }
+      ],
+      "clusterId": "cluster-3",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-0013"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-000s",
+      "claim": "The idempotency key is never actually enforced.",
+      "reasoning": "refund.ts:26-29 inserts into refund_keys with `on conflict do nothing` but never checks whether the insert was a no-op (no row-count check, no prior existence lookup). A replayed request with the same idempotencyKey proceeds to gateway.createRefund a second time, producing duplicate refunds.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 26,
+        "endLine": 29
+      },
+      "severity": "medium",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "The idempotency key is never actually enforced."
+        },
+        {
+          "stage": "cluster",
+          "actor": "mad",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged-into",
+          "body": "merged into finding-0mwpddrsy-0010 (cluster-4)"
+        }
+      ],
+      "clusterId": "cluster-4"
+    },
+    {
+      "id": "finding-0mwpddrsy-000t",
+      "claim": "The DB connection leaks when refundOrder fails after acquisition.",
+      "reasoning": "refund.ts:18 acquires conn, but `conn.release()` at line 43 is only reached on the happy path. If gateway.createRefund (line 31) or anything before it throws, the connection is never released, exhausting the pool over time.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 17,
+        "endLine": 44
+      },
+      "severity": "medium",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "The DB connection leaks when refundOrder fails after acquisition."
+        }
+      ],
+      "clusterId": "cluster-5",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000u",
+      "claim": "Card numbers are written to logs in notifyRefunds.",
+      "reasoning": "refund-notice.ts:15 logs `card=${customer[0]?.card_number}` via console.log, exposing primary account numbers in plaintext logs for every refund-notice batch.",
+      "locus": {
+        "file": "src/billing/refund-notice.ts",
+        "startLine": 15,
+        "endLine": 15
+      },
+      "severity": "high",
+      "author": "discovery-1",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Card numbers are written to logs in notifyRefunds."
+        },
+        {
+          "stage": "cluster",
+          "actor": "mad",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged-into",
+          "body": "merged into finding-0mwpddrsy-0016 (cluster-6)"
+        }
+      ],
+      "clusterId": "cluster-6"
+    },
+    {
+      "id": "finding-0mwpddrsy-000v",
+      "claim": "SQL Injection vulnerability in refundOrder via unescaped req.orderId",
+      "reasoning": "In src/billing/refund.ts, `refundOrder` builds a SQL query string using string interpolation with `req.orderId`: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. Since `req.orderId` is user-controlled input, this allows SQL injection.",
+      "locus": {
+        "file": "src/billing/refund.ts"
+      },
+      "severity": "critical",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "SQL Injection vulnerability in refundOrder via unescaped req.orderId"
+        }
+      ],
+      "clusterId": "cluster-7",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000w",
+      "claim": "Database connection leak when refundOrder throws an error",
+      "reasoning": "In src/billing/refund.ts, `conn.release()` is called at the end of `refundOrder`, but if any operation before it (such as `conn.query`, `gateway.createRefund`, or `appendLedgerEntry`) throws an error, `conn.release()` is never reached, leaking the database connection. Furthermore, `refundOrderSafely` catches errors and returns `{ ok: true }` without releasing the connection or ensuring cleanup.",
+      "locus": {
+        "file": "src/billing/refund.ts"
+      },
+      "severity": "high",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Database connection leak when refundOrder throws an error"
+        }
+      ],
+      "clusterId": "cluster-8",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000x",
+      "claim": "Unawaited asynchronous function call to appendLedgerEntry",
+      "reasoning": "In src/billing/refund.ts, `appendLedgerEntry` was changed to an async function returning a Promise, but in `refundOrder`, `appendLedgerEntry(conn, ...)` is called without `await`. This means errors inside `appendLedgerEntry` will be unhandled promise rejections and the ledger database insertion may happen asynchronously after the connection is released or function returns.",
+      "locus": {
+        "file": "src/billing/refund.ts"
+      },
+      "severity": "high",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Unawaited asynchronous function call to appendLedgerEntry"
+        }
+      ],
+      "clusterId": "cluster-9",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000y",
+      "claim": "Logging sensitive card number data to console",
+      "reasoning": "In src/billing/refund-notice.ts, `notifyRefunds` logs `customer[0]?.card_number` to the console via `console.log(...)`, which exposes sensitive PCI/credit card data in logs.",
+      "locus": {
+        "file": "src/billing/refund-notice.ts"
+      },
+      "severity": "critical",
+      "author": "discovery-2",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-2",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Logging sensitive card number data to console"
+        }
+      ],
+      "clusterId": "cluster-10",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-000z",
+      "claim": "SQL injection: orderId is interpolated directly into the charge lookup query.",
+      "reasoning": "`select id, amount_cents, currency from charges where order_id = '${req.orderId}'` builds SQL by string concatenation. `req.orderId` comes straight from the RefundRequest payload with no validation or parameterization. A caller can pass an orderId such as `x' or '1'='1` to select an arbitrary charge (or use UNION/stacked payloads to read or modify other rows). Every other query in the change correctly uses $1 placeholders, so this one is the clear outlier.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 20,
+        "endLine": 22
+      },
+      "severity": "critical",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "SQL injection: orderId is interpolated directly into the charge lookup query."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "SQL injection in refundOrder: req.orderId is interpolated directly into the query string."
+        }
+      ],
+      "clusterId": "cluster-1",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-000p"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-0010",
+      "claim": "Idempotency key is written but never checked, so retried refund requests create duplicate refunds.",
+      "reasoning": "The code does `insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing`, then unconditionally calls `gateway.createRefund(...)` and appends a negative ledger entry. The result of the insert (whether a row was actually added) is ignored, so on any retry with the same idempotencyKey a second gateway refund is issued and the ledger is decremented twice. This defeats the entire point of the idempotencyKey field and double-refunds customers on the normal retry path.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 26,
+        "endLine": 29
+      },
+      "severity": "high",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Idempotency key is written but never checked, so retried refund requests create duplicate refunds."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "The idempotency key is never actually enforced."
+        }
+      ],
+      "clusterId": "cluster-4",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-000s"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-0011",
+      "claim": "appendLedgerEntry is called without await, so the ledger write races the connection release and can be lost or reject unhandled.",
+      "reasoning": "`appendLedgerEntry(conn, { ... })` returns a Promise (it is `async` in ledger.ts:15) but the call is not awaited. Execution proceeds to `await conn.release()` at line 43 and returns a successful RefundResult before the `insert into ledger ...` completes. The in-flight query then runs against a connection that has been returned to the pool, which can fail or be executed by another request, and the rejection is never caught (unhandled promise rejection). Callers believe the ledger was updated when it may not have been.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 37,
+        "endLine": 41
+      },
+      "severity": "high",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "appendLedgerEntry is called without await, so the ledger write races the connection release and can be lost or reject unhandled."
+        },
+        {
+          "stage": "cluster",
+          "actor": "mad",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged-into",
+          "body": "merged into finding-0mwpddrsy-000q (cluster-2)"
+        }
+      ],
+      "clusterId": "cluster-2"
+    },
+    {
+      "id": "finding-0mwpddrsy-0012",
+      "claim": "Connection is acquired but never released on any error path, leaking pool connections.",
+      "reasoning": "`const conn = await db.acquire()` at line 18 is only paired with `conn.release()` at line 43 on the success path. If the charge query throws, the refund_keys insert throws, or `gateway.createRefund` rejects, the function exits without releasing. `refundOrderSafely` then swallows the error and reports success, so callers never retry and the leaked connection is never reclaimed, eventually exhausting the pool. A try/finally around the body is needed.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 18,
+        "endLine": 43
+      },
+      "severity": "high",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Connection is acquired but never released on any error path, leaking pool connections."
+        }
+      ],
+      "clusterId": "cluster-11",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-0013",
+      "claim": "refundOrderSafely swallows every error and reports success, hiding failed refunds.",
+      "reasoning": "The catch block returns `{ ok: true }` for any exception, including gateway outages, DB failures, and the SQL error above. Callers cannot distinguish a completed refund from a failed one (and get no refundId), so an order can be marked refunded when no money was returned. This directly contradicts the function's evident purpose of safely performing refunds.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 47,
+        "endLine": 52
+      },
+      "severity": "high",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "refundOrderSafely swallows every error and reports success, hiding failed refunds."
+        },
+        {
+          "stage": "cluster",
+          "actor": "mad",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged-into",
+          "body": "merged into finding-0mwpddrsy-000r (cluster-3)"
+        }
+      ],
+      "clusterId": "cluster-3"
+    },
+    {
+      "id": "finding-0mwpddrsy-0014",
+      "claim": "No validation that amountCents is positive or does not exceed the charge, so over-refunds and negative refunds are possible.",
+      "reasoning": "`amount: req.amountCents / 100` is sent to the gateway with no check against `charge.amount_cents` and no check that `amountCents > 0`. A request with `amountCents` larger than the original charge (or negative) refunds more money than was charged (or creates a nonsensical negative refund). The query also selects `currency` but ignores it, assuming cents map directly to the gateway amount regardless of the charge's currency.",
+      "locus": {
+        "file": "src/billing/refund.ts",
+        "startLine": 31,
+        "endLine": 35
+      },
+      "severity": "medium",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "No validation that amountCents is positive or does not exceed the charge, so over-refunds and negative refunds are possible."
+        }
+      ],
+      "clusterId": "cluster-12",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-0015",
+      "claim": "Ledger in-memory balance is mutated before the durable insert, with no rollback if the insert fails.",
+      "reasoning": "`balances.set(entry.orderId, current + entry.deltaCents)` runs before `await conn.query(...)`. If the insert rejects, the exception propagates but the in-memory balance has already been decremented permanently, so the in-memory map silently diverges from the durable `ledger` table. Because the caller does not await this function (refund.ts:37), the mismatch is also easy to trigger and never observed.",
+      "locus": {
+        "file": "src/billing/ledger.ts",
+        "startLine": 16,
+        "endLine": 22
+      },
+      "severity": "medium",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Ledger in-memory balance is mutated before the durable insert, with no rollback if the insert fails."
+        }
+      ],
+      "clusterId": "cluster-13",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    },
+    {
+      "id": "finding-0mwpddrsy-0016",
+      "claim": "Full card number is written to application logs.",
+      "reasoning": "`console.log(... card=${customer[0]?.card_number} ...)` emits the customer's stored card number (PAN) into stdout/log aggregation. This is a sensitive-data leak (PCI scope) that exposes card data to anyone with log access, and it happens for every row in the batch.",
+      "locus": {
+        "file": "src/billing/refund-notice.ts",
+        "startLine": 15,
+        "endLine": 15
+      },
+      "severity": "critical",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "Full card number is written to application logs."
+        },
+        {
+          "stage": "cluster",
+          "actor": "discovery-1",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "merged",
+          "body": "Card numbers are written to logs in notifyRefunds."
+        }
+      ],
+      "clusterId": "cluster-6",
+      "coDiscovery": {
+        "raised": 2,
+        "answered": 3
+      },
+      "mergedIds": [
+        "finding-0mwpddrsy-000u"
+      ]
+    },
+    {
+      "id": "finding-0mwpddrsy-0017",
+      "claim": "orderId is interpolated into the email HTML without escaping, allowing HTML/markup injection.",
+      "reasoning": "`renderNotice` concatenates `${row.orderId}` directly into the HTML body with no escaping. Any orderId containing markup (e.g. an admin-supplied or imported value) is rendered as HTML in the customer's email, which can break the message or inject arbitrary markup. The `charge` parameter is passed in but never used, so no escaping or substitution from the charge is applied.",
+      "locus": {
+        "file": "src/billing/refund-notice.ts",
+        "startLine": 27,
+        "endLine": 27
+      },
+      "severity": "low",
+      "author": "discovery-3",
+      "source": "pool",
+      "history": [
+        {
+          "stage": "discover",
+          "actor": "discovery-3",
+          "at": "2026-11-20T19:26:16.834Z",
+          "kind": "raised",
+          "body": "orderId is interpolated into the email HTML without escaping, allowing HTML/markup injection."
+        }
+      ],
+      "clusterId": "cluster-14",
+      "coDiscovery": {
+        "raised": 1,
+        "answered": 3
+      }
+    }
+  ],
+  "lensInstructions": [],
+  "threshold": 0.8,
+  "maxRounds": 3,
+  "warnings": [
+    {
+      "code": "provider-fan-out",
+      "stage": "roster",
+      "message": "This review sends the change to 2 provider(s): router, gemini-api. Models: router/nvidia/nemotron-3.5-super-vl:free, gemini-api/gemini-3.5-flash-lite, router/baidu/ernie-5.5-flash-preview:free.",
+      "detail": {
+        "providers": [
+          "router",
+          "gemini-api"
+        ],
+        "models": [
+          "router/nvidia/nemotron-3.5-super-vl:free",
+          "gemini-api/gemini-3.5-flash-lite",
+          "router/baidu/ernie-5.5-flash-preview:free"
+        ]
+      }
+    },
+    {
+      "code": "roster-lineage-unverified",
+      "stage": "roster",
+      "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+      "detail": {
+        "slot": "discovery-1",
+        "providerId": "router",
+        "modelId": "nvidia/nemotron-3.5-super-vl:free"
+      }
+    },
+    {
+      "code": "roster-lineage-unverified",
+      "stage": "roster",
+      "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+      "detail": {
+        "slot": "discovery-3",
+        "providerId": "router",
+        "modelId": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "code": "roster-single-lineage",
+      "stage": "roster",
+      "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 1 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), Gemini (Google), baidu/ernie-5.5-flash-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+      "detail": {
+        "requested": 3,
+        "distinctLineages": 1,
+        "lineages": [
+          "gemini"
+        ],
+        "providerConfigKey": "provider"
+      }
+    }
+  ],
+  "ledger": {
+    "entries": [
+      {
+        "slot": "discovery-2",
+        "stage": "discover",
+        "attempt": 1,
+        "tokens": {
+          "input": 6446,
+          "output": 486,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0
+        }
+      },
+      {
+        "slot": "discovery-3",
+        "stage": "discover",
+        "attempt": 1,
+        "tokens": {
+          "input": 5993,
+          "output": 1553,
+          "reasoning": 1916,
+          "cacheRead": 15616,
+          "cacheWrite": 0
+        }
+      },
+      {
+        "slot": "discovery-1",
+        "stage": "discover",
+        "attempt": 1,
+        "tokens": {
+          "input": 10133,
+          "output": 959,
+          "reasoning": 3265,
+          "cacheRead": 4336,
+          "cacheWrite": 0
+        }
+      }
+    ],
+    "total": {
+      "input": 22572,
+      "output": 2998,
+      "reasoning": 5181,
+      "cacheRead": 19952,
+      "cacheWrite": 0
+    },
+    "cap": 255000,
+    "maxConcurrency": 4,
+    "shares": {
+      "discover": 0.3,
+      "debate": 0.65,
+      "judge": 1
+    },
+    "unknownUsage": [],
+    "stopOnUnknownUsage": true
+  }
+}

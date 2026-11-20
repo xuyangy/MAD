@@ -1,0 +1,188 @@
+[
+  {
+    "code": "provider-fan-out",
+    "stage": "roster",
+    "message": "This review sends the change to 2 provider(s): router, gemini-api. Models: router/nvidia/nemotron-3.5-super-vl:free, gemini-api/gemini-3.5-flash-lite, router/baidu/ernie-5.5-flash-preview:free.",
+    "detail": {
+      "providers": [
+        "router",
+        "gemini-api"
+      ],
+      "models": [
+        "router/nvidia/nemotron-3.5-super-vl:free",
+        "gemini-api/gemini-3.5-flash-lite",
+        "router/baidu/ernie-5.5-flash-preview:free"
+      ]
+    },
+    "origin": {
+      "runId": "run-0mwpdcvoj-000o",
+      "warning": 0
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-1",
+      "providerId": "router",
+      "modelId": "nvidia/nemotron-3.5-super-vl:free"
+    },
+    "origin": {
+      "runId": "run-0mwpdcvoj-000o",
+      "warning": 1
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-3",
+      "providerId": "router",
+      "modelId": "baidu/ernie-5.5-flash-preview:free"
+    },
+    "origin": {
+      "runId": "run-0mwpdcvoj-000o",
+      "warning": 2
+    }
+  },
+  {
+    "code": "roster-single-lineage",
+    "stage": "roster",
+    "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 1 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), Gemini (Google), baidu/ernie-5.5-flash-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+    "detail": {
+      "requested": 3,
+      "distinctLineages": 1,
+      "lineages": [
+        "gemini"
+      ],
+      "providerConfigKey": "provider"
+    },
+    "origin": {
+      "runId": "run-0mwpdcvoj-000o",
+      "warning": 3
+    }
+  },
+  {
+    "code": "model-dropped-out",
+    "stage": "debate",
+    "message": "MODEL DROPPED OUT OF DEBATE: `router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) failed once in round 1, and its retry was refused (model-error: APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further debate request inside this attempt). It is NOT asked again in any later round of this debate, and the findings it was seated for were left undecided.",
+    "detail": {
+      "slot": "discovery-1",
+      "model": "router/nvidia/nemotron-3.5-super-vl:free",
+      "round": 1,
+      "attempts": 1,
+      "failure": "model-error",
+      "error": "APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further debate request inside this attempt",
+      "findings": [
+        "finding-0mwpddrsy-000q",
+        "finding-0mwpddrsy-000r",
+        "finding-0mwpddrsy-000t",
+        "finding-0mwpddrsy-000v",
+        "finding-0mwpddrsy-000w",
+        "finding-0mwpddrsy-000x",
+        "finding-0mwpddrsy-000y",
+        "finding-0mwpddrsy-000z",
+        "finding-0mwpddrsy-0010",
+        "finding-0mwpddrsy-0012",
+        "finding-0mwpddrsy-0014",
+        "finding-0mwpddrsy-0015",
+        "finding-0mwpddrsy-0016",
+        "finding-0mwpddrsy-0017"
+      ]
+    }
+  },
+  {
+    "code": "model-dropped-out",
+    "stage": "debate",
+    "message": "MODEL DROPPED OUT OF DEBATE: `gemini-api/gemini-3.5-flash-lite` (slot discovery-2) failed once in round 1, and its retry was refused (model-error: APIError: MAD relay refused this request: it follows a failed request of the same attempt, and MAD's retry policy is the only retry). It is NOT asked again in any later round of this debate, and the findings it was seated for were left undecided.",
+    "detail": {
+      "slot": "discovery-2",
+      "model": "gemini-api/gemini-3.5-flash-lite",
+      "round": 1,
+      "attempts": 1,
+      "failure": "model-error",
+      "error": "APIError: MAD relay refused this request: it follows a failed request of the same attempt, and MAD's retry policy is the only retry",
+      "findings": [
+        "finding-0mwpddrsy-000q",
+        "finding-0mwpddrsy-000r",
+        "finding-0mwpddrsy-000t",
+        "finding-0mwpddrsy-000v",
+        "finding-0mwpddrsy-000w",
+        "finding-0mwpddrsy-000x",
+        "finding-0mwpddrsy-000y",
+        "finding-0mwpddrsy-000z",
+        "finding-0mwpddrsy-0010",
+        "finding-0mwpddrsy-0016"
+      ]
+    }
+  },
+  {
+    "code": "model-dropped-out",
+    "stage": "debate",
+    "message": "MODEL DROPPED OUT OF DEBATE: `router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) failed once in round 1, and its retry was refused (model-error: APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further debate request inside this attempt). It is NOT asked again in any later round of this debate, and the findings it was seated for were left undecided.",
+    "detail": {
+      "slot": "discovery-3",
+      "model": "router/baidu/ernie-5.5-flash-preview:free",
+      "round": 1,
+      "attempts": 1,
+      "failure": "model-error",
+      "error": "APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further debate request inside this attempt",
+      "findings": [
+        "finding-0mwpddrsy-000q",
+        "finding-0mwpddrsy-000r",
+        "finding-0mwpddrsy-000z",
+        "finding-0mwpddrsy-0010",
+        "finding-0mwpddrsy-0012",
+        "finding-0mwpddrsy-0014",
+        "finding-0mwpddrsy-0015",
+        "finding-0mwpddrsy-0016",
+        "finding-0mwpddrsy-0017"
+      ]
+    }
+  },
+  {
+    "code": "unresolved-findings",
+    "stage": "debate",
+    "message": "BUDGET EXHAUSTED IN DEBATE: 14 contested finding(s) were still undecided when debate's share of the token cap (165750 of 255000) was reached, after round 1 of 3. None of them recorded a position before the budget ran out, so there is no accumulated evidence to show: they are reported in the UNRESOLVED section with the stage they died at, and nothing was dropped.",
+    "detail": {
+      "cap": 255000,
+      "roundsRun": 1,
+      "maxRounds": 3,
+      "findings": [
+        "finding-0mwpddrsy-000q",
+        "finding-0mwpddrsy-000r",
+        "finding-0mwpddrsy-000t",
+        "finding-0mwpddrsy-000v",
+        "finding-0mwpddrsy-000w",
+        "finding-0mwpddrsy-000x",
+        "finding-0mwpddrsy-000y",
+        "finding-0mwpddrsy-000z",
+        "finding-0mwpddrsy-0010",
+        "finding-0mwpddrsy-0012",
+        "finding-0mwpddrsy-0014",
+        "finding-0mwpddrsy-0015",
+        "finding-0mwpddrsy-0016",
+        "finding-0mwpddrsy-0017"
+      ],
+      "withPositions": 0
+    }
+  },
+  {
+    "code": "usage-unquantified",
+    "stage": "debate",
+    "message": "USAGE UNQUANTIFIED: 1 debate turn(s) have usage MAD cannot count (the relay has no usage figure for a physical request of this attempt: the provider answered HTTP 503, which carries no usage figure). Those turns may have been billed and cannot be assumed free: the TOKENS total for this run is OBSERVED spend and excludes any usage they were not reported for, and MAD does not fill the gap in.",
+    "detail": {
+      "turns": 1,
+      "executions": [
+        {
+          "slot": "discovery-2",
+          "attempt": 1,
+          "executionId": "block-2-open-questions/exec-2",
+          "why": "the relay has no usage figure for a physical request of this attempt: the provider answered HTTP 503, which carries no usage figure"
+        }
+      ]
+    }
+  }
+]

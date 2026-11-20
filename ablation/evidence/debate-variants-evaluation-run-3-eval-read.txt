@@ -1,0 +1,248 @@
+$ bun run scripts/eval-read.ts --bundle "<out>"
+MAD evaluation bundle — <out>
+declared 9 arm-repeat(s), created 2026-11-20T19:16:35.768Z
+
+THIS BUNDLE IS INCOMPLETE.
+Arms are listed below with the reason they are not in the table.
+This report makes no cross-arm claim from a bundle in this state.
+
+MISSING ARMS
+  baseline repeat 2 — the bundle declared this arm and no dump was written for it
+  open-questions repeat 2 — the bundle declared this arm and no dump was written for it
+  references repeat 2 — the bundle declared this arm and no dump was written for it
+
+COMPARABLE ARMS
+  largest cohort, 6 arm(s), agreeing on:
+    protocolHash = "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180"
+    fixtureHash = "sha256:76523deb36aee41eb6ce9aaf1f9a51efbde5b404f839b1b20483016968fd848d"
+    changeId = "sha256:cea5679939f5cb4ccd90230a4eddde861119f375ced04cad474fc2b0ec57e213"
+    codeRevision = {"commit":"977af59a744d0dfd9f662f4f5ad4e001c2132d79","dirty":false,"entries":[]}
+
+  arm            repeat  slots  answered  pooled  canonical  status      tokens (attributed, observed)  newly executed (observed)
+  open-questions 0       3      3         19      15         degraded    262142                         189871
+  references     0       3      3         19      15         degraded    264280                         192009
+  baseline       0       3      3         19      15         degraded    278158                         205887
+  references     1       3      3         19      14         degraded    252164                         201461
+  baseline       1       3      3         19      14         degraded    248938                         198235
+  open-questions 1       3      3         19      14         degraded    65913                          15210
+  EACH ARM'S PREFIX:
+    open-questions/0: forked from `run-0mwpd1bga-0001`
+    references/0: forked from `run-0mwpd1bga-0001`
+    baseline/0: forked from `run-0mwpd1bga-0001`
+    references/1: forked from `run-0mwpdcvoj-000o`
+    baseline/1: forked from `run-0mwpdcvoj-000o`
+    open-questions/1: forked from `run-0mwpdcvoj-000o`
+  THE INHERITED-SUM RULE IS WITHHELD: these arms inherited from 2 DIFFERENT prefixes
+  (run-0mwpd1bga-0001, run-0mwpdcvoj-000o). An inherited part cancels only between runs that inherited the SAME
+  prefix, so no rule for adding these figures across arms is offered here. Add each prefix once, on
+  its own, and treat none of them as shared.
+
+  PER-STAGE SPEND AGAINST CEILING (ATTRIBUTED)
+    open-questions repeat 0 — discover: 72271 spent, run total 72271, ceiling 76500
+    open-questions repeat 0 — debate: 79452 spent, run total 151723, ceiling 165750
+    open-questions repeat 0 — judge: 110419 spent, run total 262142, ceiling 255000
+    references repeat 0 — discover: 72271 spent, run total 72271, ceiling 76500
+    references repeat 0 — debate: 83211 spent, run total 155482, ceiling 165750
+    references repeat 0 — judge: 108798 spent, run total 264280, ceiling 255000
+    baseline repeat 0 — discover: 72271 spent, run total 72271, ceiling 76500
+    baseline repeat 0 — debate: 62114 spent, run total 134385, ceiling 165750
+    baseline repeat 0 — judge: 143773 spent, run total 278158, ceiling 255000
+    references repeat 1 — discover: 50703 spent, run total 50703, ceiling 76500
+    references repeat 1 — debate: 42779 spent, run total 93482, ceiling 165750
+    references repeat 1 — judge: 158682 spent, run total 252164, ceiling 255000
+    baseline repeat 1 — discover: 50703 spent, run total 50703, ceiling 76500
+    baseline repeat 1 — debate: 59469 spent, run total 110172, ceiling 165750
+    baseline repeat 1 — judge: 138766 spent, run total 248938, ceiling 255000
+    open-questions repeat 1 — discover: 50703 spent, run total 50703, ceiling 76500
+    open-questions repeat 1 — debate: 15210 spent, run total 65913, ceiling 165750
+    open-questions repeat 1 — judge: 0 spent, run total 65913, ceiling 255000
+
+  DISCLOSURES
+    dials equal across every comparable arm (threshold 0.8; round cap 3; token cap 255000; peak 4; shares 0.3/0.65/1).
+    OBSERVATIONS PER ARM: open-questions 2, references 2, baseline 2.
+    NOISE FLOOR: for open-questions, references, baseline, compare the spread between repeats of the SAME
+    arm against the difference between arms.
+    open-questions/0 DEGRADED — 4 warning(s): roster-lineage-unverified, roster-lineage-unverified, roster-single-lineage, unresolved-findings
+    open-questions/0 disclosures: provider-fan-out
+    references/0 DEGRADED — 6 warning(s): roster-lineage-unverified, roster-lineage-unverified, roster-single-lineage, model-dropped-out, blame-unavailable, unresolved-findings
+    references/0 disclosures: provider-fan-out
+    baseline/0 DEGRADED — 7 warning(s): roster-lineage-unverified, roster-lineage-unverified, roster-single-lineage, model-dropped-out, model-dropped-out, blame-unavailable, unresolved-findings
+    baseline/0 disclosures: provider-fan-out
+    references/1 DEGRADED — 4 warning(s): roster-lineage-unverified, roster-lineage-unverified, roster-single-lineage, unresolved-findings
+    references/1 disclosures: provider-fan-out
+    baseline/1 DEGRADED — 4 warning(s): roster-lineage-unverified, roster-lineage-unverified, roster-single-lineage, unresolved-findings
+    baseline/1 disclosures: provider-fan-out
+    open-questions/1 DEGRADED — 8 warning(s): roster-lineage-unverified, roster-lineage-unverified, roster-single-lineage, model-dropped-out, model-dropped-out, model-dropped-out, unresolved-findings, usage-unquantified
+    open-questions/1 disclosures: provider-fan-out
+
+USAGE COMPLETENESS, PER ARM — a fact about MAD's INSTRUMENTATION, not about the change
+under review, which is why it labels these rows and does not segregate them:
+  open-questions repeat 0 — complete: every turn this run billed is in its token figure.
+  references repeat 0 — complete: every turn this run billed is in its token figure.
+  baseline repeat 0 — complete: every turn this run billed is in its token figure.
+  references repeat 1 — complete: every turn this run billed is in its token figure.
+  baseline repeat 1 — complete: every turn this run billed is in its token figure.
+  open-questions repeat 1 — INCOMPLETE: 1 execution(s) MAD could not count, so its token figure is OBSERVED spend and the gap is NOT filled in. Exposure is unquantified.
+      block-2-open-questions/exec-2 (debate/discovery-2, attempt 1): the relay has no usage figure for a physical request of this attempt: the provider answered HTTP 503, which carries no usage figure
+Read every token figure in this report as OBSERVED spend: a missing tag is not evidence of
+complete usage (`evaluation-protocol.md:511-517`).
+NO FINDING WAS COMPARED ACROSS ARMS IN THIS TABLE. This bundle carries a sealed paired schedule,
+so its arms ARE paired — by `Finding.id`, within each block, by `ablation/paired-read.ts`, which
+`bun run eval-read` prints below this report. This table establishes only that the arms are
+comparable; the paired contrast and its confounds are that report's.
+
+MAD debate-variants report
+  bundle: <out>
+  schedule: sha256:4f8cfeec86c2321b464322f857352f799f9efe016951b7099b864193404f79af, protocol PROTOCOL-mad-debate-variants version 2, draw 10
+  block 1 order: open-questions, references, baseline
+  block 2 order: references, baseline, open-questions
+  block 3 order: baseline, open-questions, references
+  planted-defect recall: scored against the committed labelled change
+  newly issued attempts: counted from the replayed journal
+  rate limits: rate-limited requests and their re-sends counted from the replayed journal (protocol D9)
+  adjudication sheet: absent (no adjudication sheet at `<out>/adjudication.json`)
+
+Block 1
+  shared prefix run-0mwpd1bga-0001: forked
+    attempts 3; executed-here tokens 72271; unknown-usage turns 0
+    rate limits rate-limited 0, re-sent 0, re-sends not issued 0
+  open-questions (first) run run-0mwpd20ea-000l
+    status: failed (run run-0mwpd20ea-000l) — the open-questions continuation of block 1 returned, but a gate denied it planned work: 14 finding(s) were left unresolved
+    binding: bound
+    completed: no
+    rate limits rate-limited 0, re-sent 0, re-sends not issued 0
+    recall 0/13
+    unresolved 14; verdicts upheld 1, withdrawn-by-author 0, judge-ruled-invalid 0, not-adjudicated 0, unresolved 14, unjudged 0
+    executed-here tokens 189871; unknown-usage turns 0; newly issued attempts 8
+    precision missing (no adjudication sheet at `<out>/adjudication.json`)
+    open questions recorded 0; reached a Fact-Checker prompt missing (the bundle holds no issued-prompt evidence, so delivery to a Fact-Checker prompt is not established)
+  references (second) run run-0mwpd20ea-000m
+    status: failed (run run-0mwpd20ea-000m) — the references continuation of block 1 returned, but a gate denied it planned work: 14 finding(s) were left unresolved
+    binding: bound
+    completed: no
+    rate limits rate-limited 0, re-sent 0, re-sends not issued 0
+    recall 0/13
+    unresolved 14; verdicts upheld 1, withdrawn-by-author 0, judge-ruled-invalid 0, not-adjudicated 0, unresolved 14, unjudged 0
+    executed-here tokens 192009; unknown-usage turns 0; newly issued attempts 13
+    precision missing (no adjudication sheet at `<out>/adjudication.json`)
+    position changes 0, citing a valid entry 0, flagged without one 0, cited share not applicable (no position changed, so the cited share has no denominator)
+  baseline (third) run run-0mwpd20ea-000n
+    status: failed (run run-0mwpd20ea-000n) — the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens
+    binding: bound
+    completed: no
+    rate limits rate-limited 1, re-sent 1, re-sends not issued 0
+    recall 1/13 (sql-injection)
+    unresolved 13; verdicts upheld 2, withdrawn-by-author 0, judge-ruled-invalid 0, not-adjudicated 0, unresolved 13, unjudged 0
+    executed-here tokens 205887; unknown-usage turns 0; newly issued attempts 15
+    precision missing (no adjudication sheet at `<out>/adjudication.json`)
+  contrasts:
+    references vs baseline: withheld (the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens))
+    open-questions vs baseline: withheld (the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens))
+
+Block 2
+  shared prefix run-0mwpdcvoj-000o: forked
+    attempts 3; executed-here tokens 50703; unknown-usage turns 0
+    rate limits rate-limited 0, re-sent 0, re-sends not issued 0
+  references (first) run run-0mwpddrsy-0018
+    status: failed (run run-0mwpddrsy-0018) — the references continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 1 admission(s) were refused, beginning with references judge/discovery-1 attempt 1 (budget): block 2's references continuation allowance is exhausted: 201461 of 195000 newly executed tokens
+    binding: bound
+    completed: no
+    rate limits rate-limited 0, re-sent 0, re-sends not issued 0
+    recall 0/13
+    unresolved 13; verdicts upheld 1, withdrawn-by-author 0, judge-ruled-invalid 0, not-adjudicated 0, unresolved 13, unjudged 0
+    executed-here tokens 201461; unknown-usage turns 0; newly issued attempts 10
+    precision missing (no adjudication sheet at `<out>/adjudication.json`)
+    position changes 0, citing a valid entry 0, flagged without one 0, cited share not applicable (no position changed, so the cited share has no denominator)
+  baseline (second) run run-0mwpddrsz-0019
+    status: failed (run run-0mwpddrsz-0019) — the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens
+    binding: bound
+    completed: no
+    rate limits rate-limited 0, re-sent 0, re-sends not issued 0
+    recall 0/13
+    unresolved 13; verdicts upheld 1, withdrawn-by-author 0, judge-ruled-invalid 0, not-adjudicated 0, unresolved 13, unjudged 0
+    executed-here tokens 198235; unknown-usage turns 0; newly issued attempts 9
+    precision missing (no adjudication sheet at `<out>/adjudication.json`)
+  open-questions (third) run run-0mwpddrsz-001a
+    status: failed (run run-0mwpddrsz-001a) — the open-questions continuation of block 2 returned, but a gate denied it planned work: 14 finding(s) were left unresolved; 2 admission(s) were refused, beginning with open-questions debate/discovery-3 attempt 1 (halted): the experiment is HALTED: request `request-145` (block 2 open-questions, debate/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 503, which carries no usage figure. Token exposure is unquantified and admission does not resume automatically (`evaluation-protocol.md:332-339`).
+    binding: bound
+    completed: no
+    rate limits rate-limited 0, re-sent 0, re-sends not issued 0
+    recall 0/13
+    unresolved 14; verdicts upheld 0, withdrawn-by-author 0, judge-ruled-invalid 0, not-adjudicated 0, unresolved 14, unjudged 0
+    executed-here tokens 15210 (a floor: usage is not completely known); unknown-usage turns 1; newly issued attempts 3
+    precision missing (no adjudication sheet at `<out>/adjudication.json`)
+    open questions recorded 0; reached a Fact-Checker prompt missing (the bundle holds no issued-prompt evidence, so delivery to a Fact-Checker prompt is not established)
+  contrasts:
+    references vs baseline: withheld (the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens))
+    open-questions vs baseline: withheld (the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens))
+
+Block 3
+  shared prefix: does not bind its arms (its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json'))
+    attempts missing (its prefix evidence is not this schedule's block 3: its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json')); executed-here tokens missing (its prefix evidence is not this schedule's block 3: its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json')); unknown-usage turns missing (its prefix evidence is not this schedule's block 3: its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json'))
+    rate limits missing (its prefix evidence is not this schedule's block 3: its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json'))
+  baseline (first)
+    status: not-attempted — the experiment halted: request `request-145` (block 2 open-questions, debate/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 503, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+    rate limits missing (this slot's evidence is not bound, so no journal rows are its own)
+  open-questions (second)
+    status: not-attempted — the experiment halted: request `request-145` (block 2 open-questions, debate/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 503, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+    rate limits missing (this slot's evidence is not bound, so no journal rows are its own)
+  references (third)
+    status: not-attempted — the experiment halted: request `request-145` (block 2 open-questions, debate/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 503, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+    rate limits missing (this slot's evidence is not bound, so no journal rows are its own)
+  contrasts:
+    references vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+    open-questions vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+
+Promotion (ablation/DEBATE-VARIANTS.md)
+  references: NOT PROMOTED
+    coverage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    recall: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    precision: FAIL
+      - no readable adjudication sheet: no adjudication sheet at `<out>/adjudication.json`
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    cost: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    unknown-usage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+  open-questions: NOT PROMOTED
+    coverage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    recall: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    precision: FAIL
+      - no readable adjudication sheet: no adjudication sheet at `<out>/adjudication.json`
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    cost: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    unknown-usage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 1 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 6 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 1's baseline continuation allowance is exhausted: 200273 of 195000 newly executed tokens)
+      - block 2 is withheld: the block's baseline did not complete: it is failed (the baseline continuation of block 2 returned, but a gate denied it planned work: 13 finding(s) were left unresolved; 2 admission(s) were refused, beginning with baseline judge/discovery-3 attempt 1 (budget): block 2's baseline continuation allowance is exhausted: 198235 of 195000 newly executed tokens)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+
+This report changes no default. A variant becomes a default only by a change a person makes after reading it.

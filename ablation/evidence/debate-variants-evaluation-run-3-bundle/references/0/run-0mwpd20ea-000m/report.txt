@@ -1,0 +1,297 @@
+MAD review — run run-0mwpd20ea-000m
+============================================================
+
+ROSTER
+  discovery-1: router/nvidia/nemotron-3.5-super-vl:free — lineage unverified
+  discovery-2: gemini-api/gemini-3.5-flash-lite — Gemini (Google)
+  discovery-3: router/baidu/ernie-5.5-flash-preview:free — lineage unverified
+  slots requested: 3 | filled: 3 | answered: 3 | distinct verified lineages: 1
+
+WARNINGS — this run is degraded
+  ! [roster/roster-lineage-unverified] `router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.
+  ! [roster/roster-lineage-unverified] `router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.
+  ! [roster/roster-single-lineage] DEGRADED ROSTER: 3 discovery slot(s) requested but only 1 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), Gemini (Google), baidu/ernie-5.5-flash-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.
+  ! [judge/model-dropped-out] JUDGE TURN LOST: `gemini-api/gemini-3.5-flash-lite` (slot discovery-2) failed twice on the fact-check step and the run continued without it. Any finding it was asked about is decided on what the other steps produced, which is less than it should have been. (StructuredOutputError: Model did not produce structured output)
+  ! [judge/blame-unavailable] MAD COULD NOT RUN `git blame`: 1 attempt(s) failed, so no citation was produced for those findings, and any verdict reached on them was reached without the repository's own record of who last changed the lines they cite. THIS IS NOT "the history contradicts nothing" — nothing was read either way. A bad path, a line past the end of a file, an uncommitted line and a shallow clone all land here. Failures: src/billing/refund.ts:20-22 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD.
+  ! [judge/unresolved-findings] BUDGET EXHAUSTED IN JUDGING: 14 finding(s) were still undecided when the token cap of 255000 was reached. They are reported in the UNRESOLVED section with the evidence they accumulated — nothing was dropped.
+
+DISCLOSURE: [roster/provider-fan-out] This review sends the change to 2 provider(s): router, gemini-api. Models: router/nvidia/nemotron-3.5-super-vl:free, gemini-api/gemini-3.5-flash-lite, router/baidu/ernie-5.5-flash-preview:free.
+
+ROUTING (co-discovery threshold 80%): 15 to debate, 0 straight to the judge.
+  Critical severity is debated at any threshold.
+
+DEBATE (round cap 3, debate's share of the token cap (165750 of 255000)): 15 contested finding(s), 2 batched round(s), 5 turn(s) spent.
+  exits: 15 converged, 0 stalled, 0 hit the round cap.
+  Turns are batched one per model per round over all of that model's open findings, so one
+  turn can cover several debates (AD-15: that is one allocation, not several).
+
+JUDGE: 15 finding(s) reached — 1 adjudicated after a debate, 0 in verify-independently mode, 0 withdrawn by whoever raised it, 14 stranded by the budget.
+  Verdicts: 1 upheld, 0 ruled invalid, 0 not settled, 0 withdrawn.
+  ! 1 check(s) against the code NEVER COMPLETED — the model
+  asked gave no answer (the judge's JUDGE TURN LOST warnings say why). Any finding relying
+  on one was decided without it, or not decided at all.
+  MAD produced no `git blame` citation of its own in this run: any check above is the
+  checking model's own account of what it opened and ran (AD-13's second route). That is
+  a valid route and it is not proof.
+  14 finding(s) ran out of budget before a verdict and are in the
+  UNRESOLVED section below with whatever the earlier steps had produced.
+  7 turn(s) requested while judging, 8 attempt(s) in all — 1 needed the one retry AD-12 allows.
+
+FINDINGS (1)
+
+  #2  [critical]  src/billing/refund.ts
+      co-discovery: 1/3   verdict: upheld   evidence: Claimed defect: SQL injection vulnerability via string interpolation of…
+      raised by: discovery-2  (source: pool)
+      route: debate — critical severity overrides the threshold (CAP-3) — debated at any setting
+      debate: converged after 1 round(s) — Converged in round 1: two or more participants hold the same position.
+      judge: checked against the code, argument quality weighed, no line range to blame — The defect is real. The check verified the code at src/billing/refund.ts:20-22, which interpolates `req.orderId` directly into a SQL template literal (`where order_id = '${req.orderId}'`) with no escaping or validation — exactly the injection mechanism described. The same function demonstrates the intended safe pattern immediately after, at lines 26-29, using parameterized `$1` placeholders for `req.orderId` in the refund_keys insert. This contrast confirms the interpolated query is a deviation from the file's own safe convention and is a SQL injection vulnerability. The only unverified points (attacker-controllability of orderId and conn.query behavior) concern exploit reachability, not whether the vulnerable code exists.
+      the argument, in the participants' own words:
+        round 1 [R5E1] — discovery-1 upholds
+          `req.orderId` is interpolated directly into a SQL template literal (`where order_id = '${req.orderId}'`), enabling SQL injection; the same file uses parameterized `$1` placeholders elsewhere, showing the intended pattern.
+          cites: "src/billing/refund.ts:20-22", "src/billing/refund.ts:26-29"
+        round 1 [R5E2] — discovery-2 upholds
+          `refundOrder` interpolates `req.orderId` directly into the SQL string via template literals (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`), which is vulnerable to SQL injection if `req.orderId` is user-controlled.
+
+      SQL injection vulnerability via string interpolation of req.orderId in refundOrder
+
+      The query string uses template literal interpolation for req.orderId: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. If req.orderId contains unescaped quotes or SQL payloads, it leads to SQL injection.
+
+      EVIDENCE EXTRACTED FROM THE ARGUMENT
+      Claimed defect: SQL injection vulnerability via string interpolation of req.orderId in refundOrder (src/billing/refund.ts).\n\nFinding claim (participant B raised it; severity recorded by reviewer as critical): "The query string uses template literal interpolation for req.orderId: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. If req.orderId contains unescaped quotes or SQL payloads, it leads to SQL injection."\n\nCode evidence from change under review:\n- src/billing/refund.ts:20-22 contains the interpolated query: `const rows = await conn.query( \\`select id, amount_cents, currency from charges where order_id = '${req.orderId}'\\`, )`\n- src/billing/refund.ts:26-29 contains the same file using parameterized $1 placeholders elsewhere: `await conn.query( "insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing", [req.idempotencyKey, req.orderId], )` — cited by participant A as showing the intended pattern.\n\nExchange evidence:\n- [R5E1] round 1, A — upholds: `req.orderId` is interpolated directly into a SQL template literal (`where order_id = '${req.orderId}'`), enabling SQL injection; the same file uses parameterized `$1` placeholders elsewhere, showing the intended pattern. [cites "src/billing/refund.ts:20-22", "src/billing/refund.ts:26-29"]\n- [R5E2] round 1, B — upholds: `refundOrder` interpolates `req.orderId` directly into the SQL string via template literals (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`), which is vulnerable to SQL injection if `req.orderId` is user-controlled.\n\nCo-discovery: 1 of 3 reviewers raised this independently.\nSeverity (recorded by reviewer who raised it): critical.\n\nPlaces pointed at:\n- src/billing/refund.ts:20-22\n- src/billing/refund.ts:26-29
+
+      CHECKED AGAINST THE CODE
+      VERIFIED (self-reported: the checker says it opened files or ran commands) — The claim is supported by the code as written. src/billing/refund.ts:20-22 reads:\n\n  const rows = await conn.query(\n    `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`,\n  )\n\nreq.orderId is a plain string field of the RefundRequest interface (refund.ts:5-6) interpolated with no escaping or validation anywhere in the function or file. The contrast cited by participant A is real: refund.ts:26-29 parameterizes the very next query in the same function — "insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing", [req.idempotencyKey, req.orderId] — and ledger.ts:18 and refund-notice.ts:13 also use $1 placeholders for the same order_id column. So the file itself demonstrates the intended safe pattern and this one site deviates from it.\n\nTwo qualifications on how far the code settles the claim. First, the code does not establish that req.orderId is user-controlled: there are no callers in this worktree (only the three billing files exist), so the finding's "if req.orderId contains unescaped quotes" condition is asserted rather than traced. Second, src/db/client.ts is absent, so I could not read conn.query to confirm it passes strings straight to the database with no parameterization or escaping of its own; nothing in the call site suggests it does, but I could not verify that. Within what is present, the vulnerability mechanism described is exactly what the line does.\n\nChecks run:\n- Read <labelled-change>/src/billing/refund.ts (all 54 lines); lines 20-22 read directly, plus lines 26-29 and 37-41.\n- Read <labelled-change>/src/billing/ledger.ts (all 23 lines) — appendLedgerEntry uses $1/$2/$3 placeholders.\n- Read <labelled-change>/src/billing/refund-notice.ts (all 31 lines) — line 13 uses $1 placeholder for row.orderId.\n- Ran grep for 'orderId' across *.ts (16 matches): the only interpolated use is refund.ts:21; every other SQL site passes parameters.\n- Ran grep for 'select .*from charges': two matches, refund.ts:21 (interpolated) and refund-notice.ts:13 (parameterized).\n- Globbed for db/client.ts, gateway.ts, tests/specs/README/package.json — none exist in this worktree; only src/billing/{refund,ledger,refund-notice}.ts are present.\n\nCould not check:\n- src/db/client.ts is not present in the worktree, so whether conn.query performs any escaping or parameterization internally could not be inspected.\n- No callers of refundOrder exist in the repo, so whether req.orderId is actually attacker-controllable (the finding's precondition) could not be traced; the injection mechanism itself is confirmed.
+
+      HOW WELL EACH SIDE ARGUED (advisory — the code outranks it)
+      Both sides argue for the finding and neither offers a counter-argument to weigh, so quality hinges on specificity and inferential care. A is strong: it pins the interpolated query to refund.ts:20-22, quotes it, and strengthens the case by pointing to the parameterized $1 usage at lines 26-29 as evidence that the safe pattern was intended and available — a concrete, checkable contrast rather than a bare assertion. B's reasoning is adequate but weaker: it reproduces the exact query and names the function, yet states the conclusion conditionally ("if req.orderId is user-controlled") without identifying any source or validation path for orderId, and its mechanism claim ("leads to SQL injection") depends on the unestablished fact that the parameter reaches this function from untrusted input. Both conclusions are checkable and A's corroborating evidence answers the one point actually at issue; B's framing leaves the load-bearing step (controllability) unaddressed.
+
+UNRESOLVED — YOU DECIDE (14)
+
+  [critical] src/billing/refund.ts:20-22 — died at stage judge (the token budget (255000) ran out while it was being judged)
+      evidence so far: All three participants (A, C, B) upheld the finding; B is the reviewer who raised it and recorded severity as critical (fixed by instruction, not to be changed).
+      raised by: discovery-3  (source: pool)   co-discovery: 2/3
+      merged: 1 other finding(s) — discovery-1
+      route: debate — critical severity overrides the threshold (CAP-3) — debated at any setting
+      judge: argument quality weighed, GIT BLAME FAILED — MAD produced no citation, and read nothing either way
+      the argument, in the participants' own words:
+        round 1 [R9E1] — discovery-1 upholds
+          Same SQL injection as finding-0008; `req.orderId` is interpolated into the query string instead of being passed as a parameter.
+          cites: "src/billing/refund.ts:20-22"
+        round 1 [R9E2] — discovery-2 upholds
+          `req.orderId` is directly interpolated into the SQL statement string at line 21, opening up a classic SQL injection vulnerability.
+        round 1 [R9E3] — discovery-3 upholds  (conceded: Whether a specific database driver permits stacked queries is unproven here; the union/quote-based injection vector remains valid without it, so the core finding is unaffected.)
+          refund.ts:21 builds the query with `where order_id = '${req.orderId}'` in a template literal rather than a parameter placeholder, while the other statements in the file use $1/$2 binding. req.orderId is caller-supplied, so an orderId containing a quote or SQL payload changes the query semantics. This is a textbook string-interpolation injection.
+          cites: "src/billing/refund.ts:20-29"
+
+      req.orderId is interpolated directly into a SQL string, allowing SQL injection.
+
+  [high] src/billing/refund-notice.ts:17 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds, "discovery-3" upholds
+      raised by: discovery-1  (source: pool)   co-discovery: 2/3
+      merged: 1 other finding(s) — discovery-3
+      route: debate — co-discovery 2/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R4E1] — discovery-1 upholds
+          `notifyRefunds` logs `customer[0]?.card_number` via `console.log`, writing full card numbers to operator-visible logs.
+          cites: "src/billing/refund-notice.ts:15"
+        round 1 [R4E2] — discovery-2 upholds
+          `notifyRefunds` explicitly logs `customer[0]?.card_number` using `console.log`, which writes clear-text credit card data to stdout/log files, violating PCI/PII logging safety guidelines.
+        round 1 [R4E3] — discovery-3 upholds  (conceded: I cannot verify from the provided material whether the card_number column stores a full PAN or a masked value; the exposure finding holds for card data logging either way, but the 'full card number' characterization is an inference.)
+          refund-notice.ts:15 interpolates customer[0]?.card_number directly into a console.log line. That writes card data to stdout/log pipelines, which is the classic PCI exposure. The value comes from a customers query and is logged in clear text for every row processed.
+          cites: "src/billing/refund-notice.ts:15"
+
+      notifyRefunds logs the customer's card number to the console, exposing PCI/PII data.
+
+  [high] src/billing/refund.ts:37-38 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds, "discovery-3" upholds
+      raised by: discovery-1  (source: pool)   co-discovery: 2/3
+      merged: 1 other finding(s) — discovery-3
+      route: debate — co-discovery 2/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R2E1] — discovery-1 upholds
+          `appendLedgerEntry` is async but is invoked without `await` at refund.ts:37, so the floating promise races with `conn.release()` at line 43 and any insert rejection is unhandled and not caught by `refundOrderSafely`.
+          cites: "src/billing/refund.ts:37-43", "src/billing/ledger.ts:15-21"
+        round 1 [R2E2] — discovery-2 upholds
+          `appendLedgerEntry` is now an async function that performs an awaitable database query, but in `refundOrder` it is called without `await`. Consequently, `conn.release()` can execute before the ledger insert finishes, risking connection reuse or query abortion, and any error in `appendLedgerEntry` becomes an unhandled promise rejection.
+        round 1 [R2E3] — discovery-3 upholds  (conceded: I cannot confirm from the material that conn.release() aborts an in-flight query; that driver-specific detail is unverified. The concrete defect I stand on is the ignored promise and premature ok:true, which hold regardless of release semantics.)
+          ledger.ts:15 makes appendLedgerEntry async and refund.ts:37 invokes it without awaiting; line 43 then releases the connection and line 44 returns ok:true. The returned promise is ignored, so an insert rejection is unhandled and the function reports success before the durable write settles. The described mechanism is exactly what the code does.
+          cites: "src/billing/refund.ts:37-44", "src/billing/ledger.ts:15-22"
+
+      appendLedgerEntry is called without `await`, so conn.release() may run while the ledger insert is still in flight and any insert error becomes an unhandled promise rejection.
+
+  [high] src/billing/refund.ts:50-54 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds, "discovery-3" upholds
+      raised by: discovery-3  (source: pool)   co-discovery: 2/3
+      merged: 1 other finding(s) — discovery-1
+      route: debate — co-discovery 2/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R13E1] — discovery-1 upholds
+          `refundOrderSafely` catches every error and returns `{ ok: true }`, so DB and gateway failures are reported as successful refunds and callers cannot distinguish them from real success.
+          cites: "src/billing/refund.ts:47-54"
+        round 1 [R13E2] — discovery-2 upholds
+          `refundOrderSafely` wraps `refundOrder` in a try/catch block and unconditionally returns `{ ok: true }` upon error, misleading callers into believing failed refunds succeeded.
+        round 1 [R13E3] — discovery-3 upholds
+          refundOrderSafely's catch at refund.ts:50-53 returns { ok: true } for every error, so callers cannot distinguish a real refund from a swallowed DB or gateway failure. The comment does not change the control flow: any exception is reported as success.
+          cites: "src/billing/refund.ts:47-54"
+
+      refundOrderSafely swallows every error and returns `{ ok: true }`, falsely reporting a successful refund when none occurred.
+
+  [high] src/billing/refund-notice.ts — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds
+      raised by: discovery-2  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R8E1] — discovery-1 upholds
+          Same card-number logging defect as finding-0007; `notifyRefunds` writes `customer[0]?.card_number` to stdout.
+          cites: "src/billing/refund-notice.ts:15"
+        round 1 [R8E2] — discovery-2 upholds
+          `notifyRefunds` accesses and logs `customer[0]?.card_number`, exposing sensitive credit card data in standard logs.
+
+      Sensitive data logging (credit card number) in notifyRefunds
+
+  [high] src/billing/refund.ts — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds
+      raised by: discovery-2  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R6E1] — discovery-1 upholds
+          Same connection-leak mechanism as finding-0005: `conn.release()` is only reached on the happy path, so any exception before line 43 leaks the connection.
+          cites: "src/billing/refund.ts:18-44"
+        round 1 [R6E2] — discovery-2 upholds
+          `conn.release()` is only called at the end of `refundOrder`. If an exception occurs during the check for charge, the gateway refund call, or ledger appending, `conn.release()` is bypassed, leaking the connection.
+
+      Connection leak in refundOrder when an exception is thrown before release
+
+  [high] src/billing/refund.ts — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds
+      raised by: discovery-2  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R7E1] — discovery-1 upholds
+          Same unawaited-call defect as finding-0004: `appendLedgerEntry` (async) is called without `await`, so its insert can complete after release or fail without being surfaced to the caller.
+          cites: "src/billing/refund.ts:37-41", "src/billing/ledger.ts:15-21"
+        round 2 [R7E2] — discovery-1 upholds
+          The defect is real. `appendLedgerEntry` is now `async` and performs `await conn.query(...)` (src/billing/ledger.ts:15-22), but in `refundOrder` it is invoked without `await` at src/billing/refund.ts:37, immediately followed by `await conn.release()` at line 43. The ledger insert can therefore execute against a released connection or complete after the function returns, and any rejection from `appendLedgerEntry` becomes an unhandled promise rejection that `refundOrderSafely`'s try/catch cannot surface — `refundOrder` already returns `{ ok: true }`.
+          cites: "src/billing/refund.ts:37-43", "src/billing/ledger.ts:15-22"
+        round 2 [R7E3] — discovery-2 upholds
+          appendLedgerEntry was changed to an async function returning Promise<void> in ledger.ts, but in refund.ts it is invoked without await. Consequently, connection release or function return can happen before the ledger database insertion completes, and any errors thrown inside it will be unawaited/unhandled.
+
+      Unawaited asynchronous function call appendLedgerEntry in refundOrder
+
+  [high] src/billing/refund.ts:24-44 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-3" upholds
+      raised by: discovery-3  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R12E1] — discovery-1 upholds
+          Same leak as findings 0005/0009; there is no try/finally, so the early `return { ok: false }` at line 24 and any thrown error bypass `conn.release()`.
+          cites: "src/billing/refund.ts:24", "src/billing/refund.ts:31-43"
+        round 1 [R12E2] — discovery-3 upholds
+          db.acquire() is at line 18; the no-charge path at line 24 returns without releasing, and no try/finally wraps the body, so a throw from gateway.createRefund or the ledger insert also leaves the connection unreleased. Repeated calls therefore leak pool connections until exhaustion.
+          cites: "src/billing/refund.ts:18-24", "src/billing/refund.ts:31-44"
+
+      The acquired connection is not released on the early return or on any thrown error; there is no try/finally.
+
+  [high] src/billing/refund.ts:26-35 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-3" upholds
+      raised by: discovery-3  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R10E1] — discovery-1 upholds
+          Same idempotency defect as finding-0003; the `on conflict do nothing` insert result is ignored and `gateway.createRefund` runs unconditionally, so replays duplicate the refund.
+          cites: "src/billing/refund.ts:26-29", "src/billing/refund.ts:31-35"
+        round 1 [R10E2] — discovery-3 upholds  (conceded: The finding's phrase 'charge the customer again' is loose; the code creates an additional refund against the same charge, which is the substantive effect.)
+          The insert at refund.ts:26-29 uses `on conflict do nothing` and its result/row count is discarded; execution proceeds unconditionally to gateway.createRefund at line 31. A second call with the same idempotencyKey therefore still issues another refund, so the key provides no deduplication.
+          cites: "src/billing/refund.ts:26-35"
+
+      The idempotency key is inserted but its result is never checked, so a retried request still creates a second refund.
+
+  [high] src/billing/refund.ts:30-31 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds
+      raised by: discovery-1  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R1E1] — discovery-1 upholds
+          The idempotency insert uses `on conflict do nothing` and its result is never inspected; execution falls straight through to `gateway.createRefund` regardless of whether the key was new or a duplicate, so a retried request creates a second refund.
+          cites: "src/billing/refund.ts:26-29", "src/billing/refund.ts:31-35"
+        round 1 [R1E2] — discovery-2 upholds
+          The code inserts the idempotency key into `refund_keys` with `on conflict do nothing`, but it never queries or checks if the key was already present, nor does it query `refund_keys` at the start to return an existing refund ID or prevent duplicate gateway calls. Thus, retried requests will create duplicate refunds.
+
+      The idempotency key is inserted with `on conflict do nothing` but the code never checks whether the key already existed, so replays with the same key create duplicate refunds.
+
+  [high] src/billing/refund.ts:31-35 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-3" upholds
+      raised by: discovery-3  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R11E1] — discovery-1 upholds
+          The query selects `amount_cents` and `currency` but the gateway call uses `req.amountCents / 100` and ignores both, with no positivity or amount<=charge check, so over-refunds, wrong-currency refunds, and negative refunds are possible.
+          cites: "src/billing/refund.ts:20-22", "src/billing/refund.ts:31-35"
+        round 1 [R11E2] — discovery-3 upholds
+          refund.ts:20 selects amount_cents and currency but line 33 passes req.amountCents / 100 to gateway.createRefund without comparing it to charge.amount_cents or charge.currency, and without a positivity check. The gateway call thus trusts the caller's amount, enabling over-refunds, wrong-currency refunds, and negative amounts.
+          cites: "src/billing/refund.ts:20-24", "src/billing/refund.ts:31-35"
+
+      The refund amount is taken from the request without validating it against the charge's amount or currency, allowing over-refunds and wrong-currency refunds.
+
+  [medium] src/billing/ledger.ts:16-22 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-3" upholds
+      raised by: discovery-3  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R14E1] — discovery-1 upholds
+          `balances.set(...)` runs before the durable `insert into ledger`; if the insert throws, the in-memory balance retains the delta while the table does not, with no rollback.
+          cites: "src/billing/ledger.ts:15-21"
+        round 1 [R14E2] — discovery-3 upholds
+          ledger.ts:16-17 updates the in-memory balances map before awaiting the durable insert on line 18. If the insert rejects, the map already reflects the delta and nothing rolls it back, so subsequent reads in the process disagree with the ledger table. Ordering the mutation after a successful insert, or within a transaction, is required.
+          cites: "src/billing/ledger.ts:15-22"
+
+      The in-memory balance is mutated before the durable insert, so a failed insert leaves the in-process balance permanently out of sync with the ledger table.
+
+  [medium] src/billing/refund-notice.ts:27-31 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-3" upholds
+      raised by: discovery-3  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R15E1] — discovery-1 upholds
+          `renderNotice` interpolates `row.orderId` (and amount) raw into HTML, so an attacker-controlled orderId can inject markup into the email body.
+          cites: "src/billing/refund-notice.ts:20-25"
+        round 1 [R15E2] — discovery-3 upholds  (conceded: The exploitability depends on whether orderId can carry markup from an attacker-influenced source; I cannot confirm that provenance from the material, and the amountCents interpolation is less plausible as an injection vector since it is typed number.)
+          renderNotice builds an HTML email body and interpolates row.orderId (and row.amountCents) at refund-notice.ts:27 with no escaping or sanitization. An orderId containing markup is emitted into the recipient's mail client, which is the injection mechanism described. The amountCents is typed number, so the string vector is orderId, but that is enough.
+          cites: "src/billing/refund-notice.ts:24-31"
+
+      renderNotice interpolates row.orderId and amountCents into HTML without escaping, enabling HTML/email injection.
+
+  [medium] src/billing/refund.ts:20 — died at stage judge (the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget)
+      evidence so far: no extraction — the debate's last positions: "discovery-1" upholds, "discovery-2" upholds
+      raised by: discovery-1  (source: pool)   co-discovery: 1/3
+      route: debate — co-discovery 1/3 below threshold 80% — contested
+      judge: no step completed
+      the argument, in the participants' own words:
+        round 1 [R3E1] — discovery-1 upholds
+          The no-charge early return at line 24 omits `conn.release()`, and any throw from `gateway.createRefund` (lines 31-35) or `appendLedgerEntry` skips line 43's release, leaking a pool connection on both paths.
+          cites: "src/billing/refund.ts:24", "src/billing/refund.ts:31-43"
+        round 1 [R3E2] — discovery-2 upholds
+          In `refundOrder`, when `charge` is not found, the function returns `{ ok: false }` immediately without calling `conn.release()`. Additionally, if `gateway.createRefund` throws an error, execution skips `conn.release()`, leading to connection pool exhaustion.
+
+      The database connection is never released when no charge exists or when gateway.createRefund throws, leaking connections from the pool.
+
+TOKENS (ATTRIBUTED) — turns: 16 | in: 96653 | out: 10114 | reasoning: 19431 | cache r/w: 138082/0 | spent: 264280 of 255000
+PEAK — at most 4 model turn(s) in flight at once (rate, not total; nothing was refused or dropped by this bound).
+  ATTRIBUTED: this run was forked from run-0mwpd1bga-0001, so the TOKENS figures count what it inherited as well as what it executed and are not its own bill. NEWLY EXECUTED — turns: 13 | tokens: 192009. INHERITED — turns: 3 | tokens: 72271.
+BUDGET (no preset, token cap 255000, ATTRIBUTED) — each stage's share of that one cap:
+  discover: 72271 spent, total 72271 of cumulative ceiling 76500
+  debate: 83211 spent, total 155482 of cumulative ceiling 165750
+  judge: 108798 spent, total 264280 of cumulative ceiling 255000 — OVER
+  OVER is not an accounting error: the gate is asked BEFORE a turn and answers about the run's total so far, so the turns already in flight when it last said yes still land. The overshoot is bounded by the peak concurrency on the TOKENS line above.

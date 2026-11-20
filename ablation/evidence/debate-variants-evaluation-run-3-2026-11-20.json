@@ -1,0 +1,165 @@
+{
+  "kind": "MEASURED RUNTIME CASE — debate-variants run 3 on the api-key route with two providers (OpenRouter :free model ids and Google's gemini-3.5-flash-lite), under protocol v2: all six slots of blocks 1 and 2 failed on their continuation allowances, then HALTED in block 2 when request 145 to Google was answered HTTP 503; block 3 not attempted; incomplete",
+  "design": "debate-variants",
+  "run": 3,
+  "status": "HALTED: request `request-145` (block 2 open-questions, debate/discovery-2 attempt 1, gemini-api/gemini-3.5-flash-lite) was settled unknown because the provider answered HTTP 503, which carries no usage figure; the journal's halt latched. Before it, every continuation of blocks 1 and 2 returned with findings left unresolved because a gate denied it planned work (its continuation allowance of 195,000 newly executed tokens); block 3's three continuations are not-attempted; `complete: false`",
+  "authorization": "gate 14, CLOSED at f411211 on the human budget owner's 2026-11-20 authorization of run 3 alone, with the roster router/nvidia/nemotron-3.5-super-vl:free pinned, baidu/ernie-5.5-flash-preview:free on OpenRouter and gemini-3.5-flash-lite on Google via GEMINI_API_KEY, under PROTOCOL-mad-debate-variants v2 (sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180); the launch, at 977af59, recorded gate table blob 1a755582699f50e724da6c18398de91350f454d5",
+  "reservation": {
+    "path": "ablation/evidence/debate-variants-evaluation-run-3.reservation",
+    "createdAt": "2026-11-20T19:16:34.905Z",
+    "redacted": "its `out` field is `<out>` in the committed file; the launcher wrote the absolute output path there. The file as written had sha256 2615ae6c73a3b35e3fe2e75f0fad153ba89beac22f4e42b012ef2af90dfa4516; every other field is as written"
+  },
+  "codeRevision": "977af59a744d0dfd9f662f4f5ad4e001c2132d79, worktree clean",
+  "command": "bun run paired --live --design debate-variants --pin router/nvidia/nemotron-3.5-super-vl:free --provider-id router --provider-url https://openrouter.ai/api/v1 --provider-key-env OPENROUTER_API_KEY --provider-model nvidia/nemotron-3.5-super-vl:free --provider-model baidu/ernie-5.5-flash-preview:free --provider-id gemini-api --provider-url https://generativelanguage.googleapis.com/v1beta/openai --provider-key-env GEMINI_API_KEY --provider-model gemini-3.5-flash-lite --directory <labelled-change> --out <out>",
+  "host": "opencode 1.19.5, binary sha256 feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c; the relay held both credentials and routed /relay/p/router to https://openrouter.ai/api/v1 and /relay/p/gemini-api to https://generativelanguage.googleapis.com/v1beta/openai, under protocol v2's rate-limit rule (PROTOCOL_V2_RATE_LIMIT_RETRY), as stage 2 printed",
+  "roster": {
+    "resolved": [
+      "discovery-1 router/nvidia/nemotron-3.5-super-vl:free",
+      "discovery-2 gemini-api/gemini-3.5-flash-lite",
+      "discovery-3 router/baidu/ernie-5.5-flash-preview:free"
+    ],
+    "lineages": "nemotron and ernie unverified in MAD's lineage table, Gemini (Google) verified; roster-single-lineage (DEGRADED ROSTER: 1 distinct verified lineage); provider-fan-out warned that the change goes to two providers"
+  },
+  "schedule": {
+    "hash": "sha256:4f8cfeec86c2321b464322f857352f799f9efe016951b7099b864193404f79af",
+    "draw": 10,
+    "order": {
+      "1": [
+        "open-questions",
+        "references",
+        "baseline"
+      ],
+      "2": [
+        "references",
+        "baseline",
+        "open-questions"
+      ],
+      "3": [
+        "baseline",
+        "open-questions",
+        "references"
+      ]
+    },
+    "startedAt": "2026-11-20T19:16:35.769Z"
+  },
+  "requests": {
+    "journaled": 146,
+    "settledWithUsage": 145,
+    "settledUnknown": 1,
+    "rateLimited": 1,
+    "resent": 1,
+    "resend": "request-63 was answered HTTP 429 before any body, settled zero and rate-limited; the relay waited 10,000 ms (completed after 10,001 ms) and re-sent it as request-64, which was answered HTTP 200",
+    "bySlot": {
+      "discovery-1": 39,
+      "discovery-2": 15,
+      "discovery-3": 92
+    },
+    "usageTokens": {
+      "input": 342450,
+      "output": 44673,
+      "reasoning": 86711,
+      "cacheRead": 651813,
+      "cacheWrite": 0
+    },
+    "usageTokensTotal": 1125647,
+    "byProvider": {
+      "router": 1015759,
+      "gemini-api": 109888
+    },
+    "relay": "146 forwarded, 11 refused: 6 admissions refused by block 1's exhausted baseline continuation allowance, 2 by the halted journal, 2 by the run's own ledger inside a halted attempt, and 1 as the host retrying a failed request"
+  },
+  "halt": {
+    "file": "unknown-usage-halt.json",
+    "request": "request-145",
+    "why": "the provider answered HTTP 503, which carries no usage figure",
+    "source": "https://generativelanguage.googleapis.com/v1beta/openai answered request 145, a debate turn of block 2's open-questions continuation on gemini-3.5-flash-lite, with HTTP 503. Protocol v2 re-sends only a pre-body HTTP 429, so any other error status settles unknown and halts"
+  },
+  "slots": {
+    "failed": [
+      "1 open-questions",
+      "1 references",
+      "1 baseline",
+      "2 references",
+      "2 baseline",
+      "2 open-questions"
+    ],
+    "notAttempted": [
+      "3 baseline",
+      "3 open-questions",
+      "3 references"
+    ],
+    "reasons": "each failed continuation returned with 13 or 14 findings left unresolved because a gate denied it planned work; block 1's baseline and block 2's references and baseline were refused further admissions on their exhausted continuation allowance (newly executed tokens 200,273-205,887, 201,461 and 198,235 of 195,000), and block 2's open-questions by the halt (paired-slots.jsonl)"
+  },
+  "read": {
+    "source": "bun run eval-read --bundle <out> (ablation/evidence/debate-variants-evaluation-run-3-eval-read.txt)",
+    "summary": "THIS BUNDLE IS INCOMPLETE; every contrast in every block is withheld because no block's baseline completed; executed-here tokens per block: block 1 prefix 72,271, open-questions 189,871, references 192,009, baseline 205,887; block 2 prefix 50,703, references 201,461, baseline 198,235, open-questions 15,210 as a floor with 1 unknown-usage turn; block 2's open-questions is the one execution MAD could not count"
+  },
+  "postStop": "the managed host exited with status 143 after SIGTERM; the relay stopped; 0 late usage lines persisted. The launcher reported that the host's plugin install left @opencode-ai/plugin 1.19.5 in its config directory",
+  "duration": "the start marker is 2026-11-20T19:16:35.769Z and the journal was last written at 19:30:22 UTC: about 14 minutes for 146 requests, 82 of them tool or continuation steps",
+  "billing": "the router's model ids were :free ids; gemini-3.5-flash-lite is not free and its 109,888 counted tokens are billed at Google's pricing. MAD's ledger counts tokens, request 145's are unknown, and provider charges were not independently verified",
+  "bundle": {
+    "committed": "ablation/evidence/debate-variants-evaluation-run-3-bundle, a copy of <out> with SHA256SUMS over the committed files",
+    "changed": {
+      "rule": "absolute paths are replaced: the labelled change's directory by `<labelled-change>` (the models cited files under it in findings and reports) and the output directory by `<out>`; every other byte of these files, and every other file, is as written",
+      "files": {
+        "baseline/1/run-0mwpddrsz-0019/manifest.json": {
+          "originalSha256": "a43ad5373424e9fd4eeb48e6964c2c03e5d1b284b7ceb56c2f35525bdeab44c5",
+          "outPaths": 0,
+          "worktreePaths": 2
+        },
+        "baseline/1/run-0mwpddrsz-0019/record.json": {
+          "originalSha256": "1103346f02a9b9495cf7a99b4ae43420cf017dffee739ff3c185804ee2e1bfe1",
+          "outPaths": 0,
+          "worktreePaths": 4
+        },
+        "baseline/1/run-0mwpddrsz-0019/report.txt": {
+          "originalSha256": "9fec90edaf2d819bcaba75fd2d6fedbc9fd538a37c1ae8f6699ee3085a9590c0",
+          "outPaths": 0,
+          "worktreePaths": 1
+        },
+        "prefix/0/prefix.json": {
+          "originalSha256": "eddd0ca21ea9813bbf90064721a5e9ec60a40854853aa6a4d5f0c481a4a12bb7",
+          "outPaths": 1,
+          "worktreePaths": 0
+        },
+        "prefix/1/prefix.json": {
+          "originalSha256": "6bd7b5af09fe5b2ffd552b27dd0f8c1bdd062ecd3258510a839f60d268ae6cd0",
+          "outPaths": 1,
+          "worktreePaths": 0
+        },
+        "references/0/run-0mwpd20ea-000m/manifest.json": {
+          "originalSha256": "b78bb933e783c695028f15b2e2d02b834b269f92e425d56cf5fff8f89bdc80ad",
+          "outPaths": 0,
+          "worktreePaths": 6
+        },
+        "references/0/run-0mwpd20ea-000m/record.json": {
+          "originalSha256": "d325c83a70736aad9a5a1e4a7f51cc9268c5aecc8b6482e056d056499016a24b",
+          "outPaths": 0,
+          "worktreePaths": 12
+        },
+        "references/0/run-0mwpd20ea-000m/report.txt": {
+          "originalSha256": "3f2a13a502c3c95d0125fd9b7cc2036cc2e77279a60c23af4f4a4fb3f1bee70c",
+          "outPaths": 0,
+          "worktreePaths": 3
+        },
+        "references/1/run-0mwpddrsy-0018/manifest.json": {
+          "originalSha256": "d68ce70e84db28114474b5352f4325ea01ae5e7c4d7bef43b37f46b0e2ace001",
+          "outPaths": 0,
+          "worktreePaths": 6
+        },
+        "references/1/run-0mwpddrsy-0018/record.json": {
+          "originalSha256": "9f28cb563f2b73824ae23561f6ffe7eff84a76be3702d642850dfaddb8ab3004",
+          "outPaths": 0,
+          "worktreePaths": 12
+        },
+        "references/1/run-0mwpddrsy-0018/report.txt": {
+          "originalSha256": "c886f7cc3472628f79b2f2d63f393859afa5cc1e498a958a746496417f3d4ff8",
+          "outPaths": 0,
+          "worktreePaths": 3
+        }
+      }
+    }
+  },
+  "console": "ablation/evidence/debate-variants-evaluation-run-3-console.txt, the launcher's output with paths replaced by placeholders",
+  "wording": "no variant was measured: the run says nothing about the references or open-questions arms against the baseline. It shows that two providers ran live through the relay's routes with every request counted to its provider, that one rate limit was re-sent and answered under protocol v2, that with this roster every continuation of the first two blocks exhausted its 195,000-token allowance with 13-14 findings unresolved, and that one HTTP 503 from Google halted the run"
+}

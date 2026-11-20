@@ -1,0 +1,1840 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "protocolVersion": {
+      "kind": "known",
+      "value": 2
+    },
+    "protocolHash": {
+      "kind": "known",
+      "value": "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180"
+    },
+    "fixtureVersion": {
+      "kind": "known",
+      "value": "labelled-change-1"
+    },
+    "fixtureHash": {
+      "kind": "known",
+      "value": "sha256:76523deb36aee41eb6ce9aaf1f9a51efbde5b404f839b1b20483016968fd848d"
+    },
+    "codeRevision": {
+      "kind": "known",
+      "value": {
+        "commit": "977af59a744d0dfd9f662f4f5ad4e001c2132d79",
+        "dirty": false,
+        "entries": []
+      }
+    },
+    "armId": "open-questions",
+    "repeatId": 0,
+    "changeId": {
+      "description": "feat(billing): add order refunds (fixture change, seeded defects)",
+      "files": [
+        "src/billing/refund.ts",
+        "src/billing/ledger.ts",
+        "src/billing/refund-notice.ts"
+      ],
+      "diffHash": "sha256:cea5679939f5cb4ccd90230a4eddde861119f375ced04cad474fc2b0ec57e213"
+    }
+  },
+  "run": {
+    "runId": "run-0mwpd20ea-000l",
+    "forkedFrom": {
+      "kind": "known",
+      "value": "run-0mwpd1bga-0001"
+    },
+    "startedAt": "2026-11-20T19:16:35.770Z",
+    "finishedAt": {
+      "kind": "known",
+      "value": "2026-11-20T19:19:22.472Z"
+    }
+  },
+  "roster": {
+    "requested": 3,
+    "filled": 3,
+    "answered": 3,
+    "distinctLineages": 1,
+    "providers": [
+      "router",
+      "gemini-api"
+    ],
+    "slots": [
+      {
+        "slot": "discovery-1",
+        "providerId": "router",
+        "modelId": "nvidia/nemotron-3.5-super-vl:free",
+        "identity": "nemotron-3.5-super-vl:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-2",
+        "providerId": "gemini-api",
+        "modelId": "gemini-3.5-flash-lite",
+        "identity": "gemini-3.5-flash-lite",
+        "lineage": {
+          "lineage": "gemini",
+          "label": "Gemini (Google)",
+          "verified": true
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-3",
+        "providerId": "router",
+        "modelId": "baidu/ernie-5.5-flash-preview:free",
+        "identity": "ernie-5.5-flash-preview:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      }
+    ],
+    "lensSlots": [],
+    "skippedForBudget": []
+  },
+  "dials": {
+    "threshold": 0.8,
+    "maxRounds": 3,
+    "maxConcurrency": 4,
+    "cap": 255000,
+    "shares": {
+      "discover": 0.3,
+      "debate": 0.65,
+      "judge": 1
+    },
+    "preset": {
+      "kind": "unknown",
+      "why": "the caller named no preset"
+    },
+    "routingPolicy": "shipped"
+  },
+  "spend": {
+    "perStage": [
+      {
+        "stage": "discover",
+        "spent": 72271,
+        "total": 72271,
+        "ceiling": 76500
+      },
+      {
+        "stage": "debate",
+        "spent": 79452,
+        "total": 151723,
+        "ceiling": 165750
+      },
+      {
+        "stage": "judge",
+        "spent": 110419,
+        "total": 262142,
+        "ceiling": 255000
+      }
+    ],
+    "total": {
+      "input": 82901,
+      "output": 10455,
+      "reasoning": 26274,
+      "cacheRead": 142512,
+      "cacheWrite": 0
+    },
+    "usageCompleteness": "complete",
+    "unknownUsage": [],
+    "unknownUsageCount": 0,
+    "exposure": "quantified",
+    "origin": {
+      "attributed": {
+        "tokens": {
+          "input": 82901,
+          "output": 10455,
+          "reasoning": 26274,
+          "cacheRead": 142512,
+          "cacheWrite": 0
+        },
+        "turns": 11,
+        "unknown": 0
+      },
+      "executedHere": {
+        "tokens": {
+          "input": 57798,
+          "output": 7190,
+          "reasoning": 20707,
+          "cacheRead": 104176,
+          "cacheWrite": 0
+        },
+        "turns": 8,
+        "unknown": 0
+      },
+      "inherited": {
+        "tokens": {
+          "input": 25103,
+          "output": 3265,
+          "reasoning": 5567,
+          "cacheRead": 38336,
+          "cacheWrite": 0
+        },
+        "turns": 3,
+        "unknown": 0
+      }
+    }
+  },
+  "status": {
+    "completion": "degraded",
+    "cancelledAt": {
+      "kind": "unknown",
+      "why": "the run was never cancelled"
+    },
+    "warnings": [
+      {
+        "code": "provider-fan-out",
+        "stage": "roster",
+        "message": "This review sends the change to 2 provider(s): router, gemini-api. Models: router/nvidia/nemotron-3.5-super-vl:free, gemini-api/gemini-3.5-flash-lite, router/baidu/ernie-5.5-flash-preview:free.",
+        "disclosure": true,
+        "origin": {
+          "runId": "run-0mwpd1bga-0001",
+          "warning": 0
+        }
+      },
+      {
+        "code": "roster-lineage-unverified",
+        "stage": "roster",
+        "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+        "disclosure": false,
+        "origin": {
+          "runId": "run-0mwpd1bga-0001",
+          "warning": 1
+        }
+      },
+      {
+        "code": "roster-lineage-unverified",
+        "stage": "roster",
+        "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+        "disclosure": false,
+        "origin": {
+          "runId": "run-0mwpd1bga-0001",
+          "warning": 2
+        }
+      },
+      {
+        "code": "roster-single-lineage",
+        "stage": "roster",
+        "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 1 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), Gemini (Google), baidu/ernie-5.5-flash-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+        "disclosure": false,
+        "origin": {
+          "runId": "run-0mwpd1bga-0001",
+          "warning": 3
+        }
+      },
+      {
+        "code": "unresolved-findings",
+        "stage": "judge",
+        "message": "BUDGET EXHAUSTED IN JUDGING: 14 finding(s) were still undecided when the token cap of 255000 was reached. They are reported in the UNRESOLVED section with the evidence they accumulated — nothing was dropped.",
+        "disclosure": false
+      }
+    ],
+    "routeCounts": {
+      "kind": "ran",
+      "counts": {
+        "toDebate": 15,
+        "toJudge": 0,
+        "toJudgeAtThreshold": 0,
+        "toJudgeNoPrior": 0
+      }
+    },
+    "debateCounts": {
+      "kind": "ran",
+      "counts": {
+        "debated": 15,
+        "converged": 15,
+        "convergedUncontested": 0,
+        "convergedUnsure": 0,
+        "stalled": 0,
+        "cap": 0,
+        "unresolved": 0,
+        "rounds": 1,
+        "turns": 3,
+        "attempts": 3
+      }
+    },
+    "judgeCounts": {
+      "kind": "ran",
+      "counts": {
+        "judged": 15,
+        "adjudicated": 1,
+        "verifiedIndependently": 0,
+        "factChecksDroppedOut": 0,
+        "notExamined": 0,
+        "withdrawnByAuthor": 0,
+        "upheld": 1,
+        "ruledInvalid": 0,
+        "notAdjudicated": 0,
+        "unresolved": 14,
+        "unresolvedByCancellation": 0,
+        "factChecksUnverified": 0,
+        "factChecksMadExecuted": 0,
+        "turns": 5,
+        "attempts": 5
+      }
+    }
+  },
+  "findings": {
+    "pool": [
+      {
+        "id": "finding-0mwpd20e8-0002",
+        "claim": "SQL injection in refundOrder: `req.orderId` is interpolated directly into the query string, letting an attacker alter or read the charges table.",
+        "reasoning": "refund.ts:14 builds `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` with string concatenation instead of a parameterized query. A malicious orderId such as `x' OR '1'='1` changes query semantics.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 14,
+          "endLine": 14
+        },
+        "severity": "high",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "SQL injection in refundOrder: `req.orderId` is interpolated directly into the query string, letting an attacker alter or read the charges table."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwpd20e8-000c (cluster-1)"
+          }
+        ],
+        "clusterId": "cluster-1"
+      },
+      {
+        "id": "finding-0mwpd20e8-0003",
+        "claim": "The idempotency key is inserted with `on conflict do nothing` but the code never checks whether the key already existed, so replays with the same key create duplicate refunds.",
+        "reasoning": "refund.ts:30-31 inserts the key but ignores whether the insert was a no-op due to a conflict. There is no prior `select` from `refund_keys` or check of insert result, so a retried request is processed again, charging the customer twice.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 30,
+          "endLine": 31
+        },
+        "severity": "high",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "The idempotency key is inserted with `on conflict do nothing` but the code never checks whether the key already existed, so replays with the same key create duplicate refunds."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "The idempotency insert uses ON CONFLICT DO NOTHING but the code never inspects whether the row was actually inserted or was a no-op due to a duplicate key. Execution falls straight through to gateway.createRefund on every call, so a replay with the same idempotencyKey creates a second refund instead of being deduplicated.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:26-33"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "The code inserts into refund_keys with 'on conflict do nothing' but never checks whether a row was inserted or if a conflict occurred, meaning duplicate requests are processed by the payment gateway.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-2",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 11
+      },
+      {
+        "id": "finding-0mwpd20e8-0004",
+        "claim": "appendLedgerEntry is called without `await`, so conn.release() may run while the ledger insert is still in flight and any insert error becomes an unhandled promise rejection.",
+        "reasoning": "refund.ts:37 calls `appendLedgerEntry(conn, {...})` (now async per ledger.ts:15) but does not await it. Line 38 immediately releases the connection, potentially aborting the pending query, and the function returns `{ ok: true }` before the durable ledger write completes.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 37,
+          "endLine": 38
+        },
+        "severity": "high",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "appendLedgerEntry is called without `await`, so conn.release() may run while the ledger insert is still in flight and any insert error becomes an unhandled promise rejection."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged",
+            "body": "appendLedgerEntry returns a Promise but is called without await, producing an unhandled rejection and allowing refundOrder to report success before/without the ledger write completing."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 2/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "appendLedgerEntry is now async (ledger.ts:15) but is invoked without await at refund.ts:37, immediately followed by conn.release() at line 38. The ledger insert may still be in flight when the connection is released, and any insert error surfaces as an unhandled promise rejection rather than being caught by the caller.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:36-38",
+              "src/billing/ledger.ts:15-22"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "appendLedgerEntry is made async in ledger.ts but is called without await in refundOrder, meaning conn.release() runs concurrently and can abort the query or cause unhandled rejections.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "appendLedgerEntry is declared async at ledger.ts:15, and refund.ts:37 calls it without await. Execution then proceeds to conn.release() at line 43 and returns { ok: true } at line 44 while the insert at ledger.ts:18 is still pending. If that insert rejects, nothing handles the promise, so it becomes an unhandled rejection and the caller has already been told the refund succeeded before the durable ledger write is known to have landed.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:37-44",
+              "src/billing/ledger.ts:15-22"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-3",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwpd20e8-000f"
+        ],
+        "route": "debate",
+        "routeReason": "co-discovery 2/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 4
+      },
+      {
+        "id": "finding-0mwpd20e8-0005",
+        "claim": "The database connection is never released when no charge exists or when gateway.createRefund throws, leaking connections from the pool.",
+        "reasoning": "refund.ts:20 returns `{ ok: false }` without `conn.release()`, and refund.ts:31-33 can throw before line 38's `conn.release()`. Repeated errors exhaust the connection pool.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 20,
+          "endLine": 20
+        },
+        "severity": "medium",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "The database connection is never released when no charge exists or when gateway.createRefund throws, leaking connections from the pool."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "conn.release() appears only on the happy path after gateway.createRefund and appendLedgerEntry. The early return `if (!charge) return { ok: false }` and any throw from the gateway or ledger call bypass release entirely, leaking a pool connection on every error or no-charge case.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:17-23",
+              "src/billing/refund.ts:30-42"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "The database connection is not released early when no charge is found, nor is it released in a finally block if gateway.createRefund throws.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-4",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 15
+      },
+      {
+        "id": "finding-0mwpd20e8-0006",
+        "claim": "refundOrderSafely catches every error and returns `{ ok: true }`, falsely reporting success for failed refunds.",
+        "reasoning": "refund.ts:42-45 swallows all exceptions from refundOrder with a bare `return { ok: true }`. Callers and the customer are told the refund succeeded when it did not, masking gateway failures and ledger errors.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 42,
+          "endLine": 45
+        },
+        "severity": "medium",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "refundOrderSafely catches every error and returns `{ ok: true }`, falsely reporting success for failed refunds."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwpd20e8-000h (cluster-5)"
+          }
+        ],
+        "clusterId": "cluster-5"
+      },
+      {
+        "id": "finding-0mwpd20e8-0007",
+        "claim": "notifyRefunds logs the customer's card number to the console, exposing PCI/PII data.",
+        "reasoning": "refund-notice.ts:17 emits `console.log(... card=${customer[0]?.card_number} ...)`, writing full card numbers to logs where they can be retained and accessed by operators or log pipelines.",
+        "locus": {
+          "file": "src/billing/refund-notice.ts",
+          "startLine": 17,
+          "endLine": 17
+        },
+        "severity": "high",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "notifyRefunds logs the customer's card number to the console, exposing PCI/PII data."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged",
+            "body": "Full customer card numbers are written to the console log."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 2/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "notifyRefunds writes `customer[0]?.card_number` to stdout via console.log, embedding full payment card numbers in operator-visible logs and any log pipeline that captures console output.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund-notice.ts:17"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "notifyRefunds prints the customer's card number directly to the console via console.log, exposing sensitive PII/PCI data.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "refund-notice.ts:15 logs `card=${customer[0]?.card_number}` for every notice. That places a card-number field into operator-visible console output, which is a PCI/PII exposure. The finding's line citation is off (the log is line 15, not 17), and I cannot verify from the code whether the stored value is a full PAN or masked, but logging the card field itself is the defect.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "I accept that the log line is at refund-notice.ts:15 rather than 17, and that the material does not establish whether card_number stores a full PAN or a masked value.",
+            "citations": [
+              "src/billing/refund-notice.ts:11-15"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-6",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwpd20e8-000j"
+        ],
+        "route": "debate",
+        "routeReason": "co-discovery 2/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 3
+      },
+      {
+        "id": "finding-0mwpd20e8-0008",
+        "claim": "SQL injection vulnerability via string interpolation of req.orderId in refundOrder",
+        "reasoning": "The query string uses template literal interpolation for req.orderId: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. If req.orderId contains unescaped quotes or SQL payloads, it leads to SQL injection.",
+        "locus": {
+          "file": "src/billing/refund.ts"
+        },
+        "severity": "critical",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "SQL injection vulnerability via string interpolation of req.orderId in refundOrder"
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "critical severity overrides the threshold (CAP-3) — debated at any setting"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "req.orderId is interpolated directly into a SQL template literal (`...where order_id = '${req.orderId}'`), so a value containing quotes or SQL payloads alters the executed query. Other queries in the same file use parameterized $1 placeholders, confirming this is avoidable.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:20-21"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "req.orderId is interpolated directly into the SQL string via template literals rather than using parameterization, creating a SQL injection vulnerability.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.249Z",
+            "kind": "judge-anonymized",
+            "body": "The exchange was shown to the judge with identities replaced, in an order seeded from the run id and this finding's id.\n- A = discovery-2\n- B = discovery-1"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:23.850Z",
+            "kind": "judge-evidence",
+            "body": "The claimed defect: Participant A raised a finding in src/billing/refund.ts claiming an SQL injection vulnerability via string interpolation of req.orderId in refundOrder, severity critical (not mine to change). The finding's reasoning: the query uses template literal interpolation `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`, so unescaped quotes or SQL payloads in req.orderId lead to SQL injection.\n\nConcrete claims/facts from the exchange:\n- Round 1, B — upholds: req.orderId is interpolated directly into the SQL template literal (`...where order_id = '${req.orderId}'`), so a value containing quotes or SQL payloads alters the executed query. B notes other queries in the same file use parameterized $1 placeholders, confirming this is avoidable. B cites \"src/billing/refund.ts:20-21\".\n- Round 1, A — upholds: req.orderId is interpolated directly into the SQL string via template literals rather than using parameterization, creating a SQL injection vulnerability.\n\nVerified against the code:\n- src/billing/refund.ts:20-21: `const rows = await conn.query(\\`select id, amount_cents, currency from charges where order_id = '${req.orderId}'\\`)` — direct template-literal interpolation of req.orderId.\n- src/billing/refund.ts:26-28: a different query in the same function uses parameterized placeholders: `\"insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing\"` with `[req.idempotencyKey, req.orderId]` — confirming parameterization is available and used elsewhere in the same file.\n- Co-discovery: 1 of 3 reviewers (A) raised this independently; B upholds it.\n- No participant disputed that the interpolation exists or that parameterization is available; both A and B uphold the finding. Neither side proposed what would settle it beyond the contrast between the interpolated SELECT and the parameterized INSERT already present in the file.\n\nPlaces pointed at:\n- src/billing/refund.ts:20-21\n- src/billing/refund.ts:26-28\n- src/billing/refund.ts"
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:23.850Z",
+            "kind": "judge-blame-no-locus",
+            "body": "NO LINES TO BLAME: this finding names no line range, so there was nothing for `git blame` to be run over. Nothing was checked against the repository's history and nothing was contradicted — those are different facts and this is the first."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:51.189Z",
+            "kind": "judge-fact-check-verified",
+            "body": "VERIFIED (self-reported: the checker says it opened files or ran commands) — Claim: \"SQL injection vulnerability via string interpolation of req.orderId in refundOrder.\" SUPPORTED by the code.\n\nThe quoted query exists verbatim at src/billing/refund.ts:20-22:\n  20:   const rows = await conn.query(\n  21:     `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`,\n  22:   )\nreq.orderId is inserted directly inside a single-quoted SQL literal with no escaping, parameterization, or quoting helper. RefundRequest declares `orderId: string` (lines 5-10) with no validation, and a grep for `validate|sanitiz|escape|normalizeOrderId` across src returned no matches, so nothing upstream constrains the value before it reaches this query.\n\nThe contrast the exchange relied on also checks out. The very next query in the same function is parameterized (refund.ts:26-29):\n  26:   await conn.query(\n  27:     \"insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing\",\n  28:     [req.idempotencyKey, req.orderId],\n  29:   )\nSo parameterization is both available and already the file's own convention; the interpolated SELECT is the sole exception. ledger.ts:18-22 (`... values ($1, $2, $3)`, args at 19-21) and refund-notice.ts:13-14 (`... where order_id = $1`, `[row.orderId]`) likewise use placeholders, so no other SQL site in the change shares the flaw.\n\nNothing in the code contradicts the finding: the template literal is on a single-line backtick string with `'${req.orderId}'`, which is not a call to a parameterization API and cannot be treated as safe.\n\nOne limit worth stating, since it does not disprove the finding but does bound what the code alone shows: the repository contains no caller of refundOrder or refundOrderSafely (grep found only the declarations at refund.ts:17 and 47 and the internal call at 49), and src/db/client.ts, ./gateway.ts, and ../notify/mailer.ts are all absent, so the code does not establish where req.orderId originates at the request boundary. The defect as claimed is about the statement construction, and that construction is confirmed on its face.\n\nChecks run:\n- Read src/billing/refund.ts in full (54 lines); confirmed line 21: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` and lines 26-28: parameterized INSERT with `$1, $2` and `[req.idempotencyKey, req.orderId]`.\n- Read src/billing/ledger.ts (23 lines); confirmed ledger write at lines 18-22 uses `$1, $2, $3` parameters, not interpolation.\n- Read src/billing/refund-notice.ts (31 lines); confirmed its queries at lines 13-14 use `$1` parameterization (template literals at 15 and 27 are for console.log and HTML, not SQL).\n- Ran grep for `\\\\$\\\\{req\\\\.|\\\\$\\\\{row\\\\.|\\\\$\\\\{` in src: only 3 matches — refund-notice.ts:15, refund-notice.ts:27, refund.ts:21; only refund.ts:21 is inside a SQL statement.\n- Ran grep for `validate|sanitiz|escape|normalizeOrderId` in src: no matches (no input validation anywhere).\n- Ran grep for `order_id = '\\\\$` across the repo: 1 match, refund.ts:21.\n- Ran grep for `refundOrder|refund_keys` in src: only refund.ts lines 17, 27, 47, 49; no caller of refundOrder/refundOrderSafely exists in the repo, so no call-site evidence of the origin of req.orderId.\n- Listed repo root and src/: only .git/ and src/billing/{refund.ts, ledger.ts, refund-notice.ts}; no package.json, no test files, no src/db/client.ts (so db/gateway/mailer implementations are absent and cannot be inspected).\n\nCould not check:\n- Whether req.orderId is attacker-controlled at runtime could not be verified: no caller of refundOrder/refundOrderSafely exists in the repository, and the request/HTTP layer is not present.\n- Whether the absent db client (src/db/client.ts) or any wrapper around conn.query would escape or reject the interpolated SQL could not be checked: the file does not exist in the worktree, so the raw string is all that can be examined.\n- No test was run. The worktree contains no package.json, no test files, and no runnable dependency manifest; src/db/client.ts, src/billing/gateway.ts, and src/notify/mailer.ts are all missing, so even importing the module would fail. Verification rests on line citation alone."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:51.189Z",
+            "kind": "judge-logic-eval",
+            "body": "Both sides offered only an assertion plus a code citation: they state the interpolation exists, that quotes/payloads in req.orderId would alter the query, and that parameterization is available elsewhere, but neither provides an untrusted-input path, a taint argument, or any reproduction/counter-evidence. The reasoning is adequate as far as it goes — the conclusion is a straightforward consequence of the quoted code, the claim is specific and checkable at refund.ts:20-21, and B's contrast with the parameterized INSERT at 26-28 is a legitimate relevance point — but it is shallow rather than strong: it never establishes that req.orderId is attacker-controlled, never considers whether the driver or upstream validation mitigates it, and no participant tests the argument from the other direction or concedes anything. Since both participants upheld rather than one challenging, the exchange is thin but not internally inconsistent."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:55.962Z",
+            "kind": "judge-verdict-upheld",
+            "body": "The defect is real. The code check confirmed src/billing/refund.ts:21 interpolates req.orderId directly into a SQL string literal (`...where order_id = '${req.orderId}'`) with no escaping or parameterization, while the same function immediately uses parameterized $1 placeholders for the next query (lines 26-28), and no input validation exists anywhere in src. The statement construction is confirmed on its face; the only unverified point is whether req.orderId is attacker-controlled at runtime, but the defect as claimed concerns the vulnerable construction itself.\n\nEvidence: line-cite."
+          }
+        ],
+        "clusterId": "cluster-7",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "critical severity overrides the threshold (CAP-3) — debated at any setting",
+        "exit": "converged",
+        "evidence": "The claimed defect: Participant A raised a finding in src/billing/refund.ts claiming an SQL injection vulnerability via string interpolation of req.orderId in refundOrder, severity critical (not mine to change). The finding's reasoning: the query uses template literal interpolation `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`, so unescaped quotes or SQL payloads in req.orderId lead to SQL injection.\n\nConcrete claims/facts from the exchange:\n- Round 1, B — upholds: req.orderId is interpolated directly into the SQL template literal (`...where order_id = '${req.orderId}'`), so a value containing quotes or SQL payloads alters the executed query. B notes other queries in the same file use parameterized $1 placeholders, confirming this is avoidable. B cites \"src/billing/refund.ts:20-21\".\n- Round 1, A — upholds: req.orderId is interpolated directly into the SQL string via template literals rather than using parameterization, creating a SQL injection vulnerability.\n\nVerified against the code:\n- src/billing/refund.ts:20-21: `const rows = await conn.query(\\`select id, amount_cents, currency from charges where order_id = '${req.orderId}'\\`)` — direct template-literal interpolation of req.orderId.\n- src/billing/refund.ts:26-28: a different query in the same function uses parameterized placeholders: `\"insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing\"` with `[req.idempotencyKey, req.orderId]` — confirming parameterization is available and used elsewhere in the same file.\n- Co-discovery: 1 of 3 reviewers (A) raised this independently; B upholds it.\n- No participant disputed that the interpolation exists or that parameterization is available; both A and B uphold the finding. Neither side proposed what would settle it beyond the contrast between the interpolated SELECT and the parameterized INSERT already present in the file.\n\nPlaces pointed at:\n- src/billing/refund.ts:20-21\n- src/billing/refund.ts:26-28\n- src/billing/refund.ts",
+        "factCheck": "VERIFIED (self-reported: the checker says it opened files or ran commands) — Claim: \"SQL injection vulnerability via string interpolation of req.orderId in refundOrder.\" SUPPORTED by the code.\n\nThe quoted query exists verbatim at src/billing/refund.ts:20-22:\n  20:   const rows = await conn.query(\n  21:     `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`,\n  22:   )\nreq.orderId is inserted directly inside a single-quoted SQL literal with no escaping, parameterization, or quoting helper. RefundRequest declares `orderId: string` (lines 5-10) with no validation, and a grep for `validate|sanitiz|escape|normalizeOrderId` across src returned no matches, so nothing upstream constrains the value before it reaches this query.\n\nThe contrast the exchange relied on also checks out. The very next query in the same function is parameterized (refund.ts:26-29):\n  26:   await conn.query(\n  27:     \"insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing\",\n  28:     [req.idempotencyKey, req.orderId],\n  29:   )\nSo parameterization is both available and already the file's own convention; the interpolated SELECT is the sole exception. ledger.ts:18-22 (`... values ($1, $2, $3)`, args at 19-21) and refund-notice.ts:13-14 (`... where order_id = $1`, `[row.orderId]`) likewise use placeholders, so no other SQL site in the change shares the flaw.\n\nNothing in the code contradicts the finding: the template literal is on a single-line backtick string with `'${req.orderId}'`, which is not a call to a parameterization API and cannot be treated as safe.\n\nOne limit worth stating, since it does not disprove the finding but does bound what the code alone shows: the repository contains no caller of refundOrder or refundOrderSafely (grep found only the declarations at refund.ts:17 and 47 and the internal call at 49), and src/db/client.ts, ./gateway.ts, and ../notify/mailer.ts are all absent, so the code does not establish where req.orderId originates at the request boundary. The defect as claimed is about the statement construction, and that construction is confirmed on its face.\n\nChecks run:\n- Read src/billing/refund.ts in full (54 lines); confirmed line 21: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` and lines 26-28: parameterized INSERT with `$1, $2` and `[req.idempotencyKey, req.orderId]`.\n- Read src/billing/ledger.ts (23 lines); confirmed ledger write at lines 18-22 uses `$1, $2, $3` parameters, not interpolation.\n- Read src/billing/refund-notice.ts (31 lines); confirmed its queries at lines 13-14 use `$1` parameterization (template literals at 15 and 27 are for console.log and HTML, not SQL).\n- Ran grep for `\\\\$\\\\{req\\\\.|\\\\$\\\\{row\\\\.|\\\\$\\\\{` in src: only 3 matches — refund-notice.ts:15, refund-notice.ts:27, refund.ts:21; only refund.ts:21 is inside a SQL statement.\n- Ran grep for `validate|sanitiz|escape|normalizeOrderId` in src: no matches (no input validation anywhere).\n- Ran grep for `order_id = '\\\\$` across the repo: 1 match, refund.ts:21.\n- Ran grep for `refundOrder|refund_keys` in src: only refund.ts lines 17, 27, 47, 49; no caller of refundOrder/refundOrderSafely exists in the repo, so no call-site evidence of the origin of req.orderId.\n- Listed repo root and src/: only .git/ and src/billing/{refund.ts, ledger.ts, refund-notice.ts}; no package.json, no test files, no src/db/client.ts (so db/gateway/mailer implementations are absent and cannot be inspected).\n\nCould not check:\n- Whether req.orderId is attacker-controlled at runtime could not be verified: no caller of refundOrder/refundOrderSafely exists in the repository, and the request/HTTP layer is not present.\n- Whether the absent db client (src/db/client.ts) or any wrapper around conn.query would escape or reject the interpolated SQL could not be checked: the file does not exist in the worktree, so the raw string is all that can be examined.\n- No test was run. The worktree contains no package.json, no test files, and no runnable dependency manifest; src/db/client.ts, src/billing/gateway.ts, and src/notify/mailer.ts are all missing, so even importing the module would fail. Verification rests on line citation alone.",
+        "logicEval": "Both sides offered only an assertion plus a code citation: they state the interpolation exists, that quotes/payloads in req.orderId would alter the query, and that parameterization is available elsewhere, but neither provides an untrusted-input path, a taint argument, or any reproduction/counter-evidence. The reasoning is adequate as far as it goes — the conclusion is a straightforward consequence of the quoted code, the claim is specific and checkable at refund.ts:20-21, and B's contrast with the parameterized INSERT at 26-28 is a legitimate relevance point — but it is shallow rather than strong: it never establishes that req.orderId is attacker-controlled, never considers whether the driver or upstream validation mitigates it, and no participant tests the argument from the other direction or concedes anything. Since both participants upheld rather than one challenging, the exchange is thin but not internally inconsistent.",
+        "verdict": "upheld",
+        "rank": 2
+      },
+      {
+        "id": "finding-0mwpd20e8-0009",
+        "claim": "Connection leak in refundOrder when an exception is thrown before release",
+        "reasoning": "conn.release() is only called at the end of refundOrder after gateway calls and appendLedgerEntry. If any of these steps throw an error, conn.release() is never called, leaking the database connection.",
+        "locus": {
+          "file": "src/billing/refund.ts"
+        },
+        "severity": "high",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "Connection leak in refundOrder when an exception is thrown before release"
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "This is the same connection-leak defect as finding-0005: conn.release() is only reached when no exception occurs, so any throw before line 42 permanently consumes a pool connection.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:17-42"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "The connection is only released at the end of refundOrder without a try/finally block, leaking connections if any intermediate operation throws an exception.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-8",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 7
+      },
+      {
+        "id": "finding-0mwpd20e8-000a",
+        "claim": "Unawaited asynchronous function call appendLedgerEntry in refundOrder",
+        "reasoning": "appendLedgerEntry is an async function (changed in ledger.ts), but it is called without `await` in refundOrder. This means database operations in appendLedgerEntry might complete after conn.release() is called or fail silently without being caught by refundOrderSafely.",
+        "locus": {
+          "file": "src/billing/refund.ts"
+        },
+        "severity": "high",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "Unawaited asynchronous function call appendLedgerEntry in refundOrder"
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "This is the same unawaited-call defect as finding-0004: appendLedgerEntry returns a Promise that is never awaited, so the ledger write may not complete before conn.release() and its errors are unhandled.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:36-38"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "appendLedgerEntry is an async function called without await, leading to potential premature connection release and unhandled rejections.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-9",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 8
+      },
+      {
+        "id": "finding-0mwpd20e8-000b",
+        "claim": "Sensitive data logging (credit card number) in notifyRefunds",
+        "reasoning": "notifyRefunds logs customer card numbers (`customer[0]?.card_number`) to stdout/console, which can expose sensitive PII or PCI data in log files.",
+        "locus": {
+          "file": "src/billing/refund-notice.ts"
+        },
+        "severity": "high",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "Sensitive data logging (credit card number) in notifyRefunds"
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "This is the same sensitive-logging defect as finding-0007: card_number is logged to console in notifyRefunds, exposing PCI data.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund-notice.ts:17"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "notifyRefunds logs customer card numbers to standard output, exposing sensitive cardholder data in logs.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-10",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 6
+      },
+      {
+        "id": "finding-0mwpd20e8-000c",
+        "claim": "req.orderId is interpolated directly into a SQL string, allowing SQL injection.",
+        "reasoning": "The query is built with a template literal: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` (line 21). req.orderId comes from an exported function's caller, so a value like `x' or '1'='1` (or a stacked/`union` payload) alters the query. It should be parameterized as `where order_id = $1` with `[req.orderId]`, matching the parameterized inserts used elsewhere in the file.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 20,
+          "endLine": 22
+        },
+        "severity": "critical",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "req.orderId is interpolated directly into a SQL string, allowing SQL injection."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged",
+            "body": "SQL injection in refundOrder: `req.orderId` is interpolated directly into the query string, letting an attacker alter or read the charges table."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "critical severity overrides the threshold (CAP-3) — debated at any setting"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "This is the same SQL-injection defect as finding-0008: template-literal interpolation of caller-controlled req.orderId into the charges SELECT permits injection; parameterized queries are used elsewhere in the file.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:20-21"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "req.orderId is interpolated directly into the SQL query string on line 21, allowing SQL injection.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "refund.ts:21 builds the charges query with a template literal embedding req.orderId, while the refund_keys insert at lines 26-29 is parameterized. req.orderId is caller-supplied and unvalidated, so a value containing a quote can change the WHERE clause. The injection mechanism is present in the code as written.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:20-22",
+              "src/billing/refund.ts:26-29"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:55.962Z",
+            "kind": "judge-anonymized",
+            "body": "The exchange was shown to the judge with identities replaced, in an order seeded from the run id and this finding's id.\n- A = discovery-1\n- B = discovery-2\n- C = discovery-3"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:19:22.471Z",
+            "kind": "judge-evidence",
+            "body": "Severity, as recorded by the reviewer who raised it: critical; it is not to be changed. Co-discovery: 2 of 3 reviewers raised this independently. Participant C is the one who raised the finding.\n\nFinding claim (source: finding block): File: src/billing/refund.ts:20-22. Claim: req.orderId is interpolated directly into a SQL string, allowing SQL injection. Reasoning: The query is built with a template literal: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` (line 21). req.orderId comes from an exported function's caller, so a value like `x' or '1'='1` (or a stacked/union payload) alters the query. It should be parameterized as `where order_id = $1` with `[req.orderId]`, matching the parameterized inserts used elsewhere in the file.\n\nRound 1, A — upholds: This is the same SQL-injection defect as finding-0008: template-literal interpolation of caller-controlled req.orderId into the charges SELECT permits injection; parameterized queries are used elsewhere in the file. [cites \"src/billing/refund.ts:20-21\"]\n\nRound 1, B — upholds: req.orderId is interpolated directly into the SQL query string on line 21, allowing SQL injection.\n\nRound 1, C — upholds: refund.ts:21 builds the charges query with a template literal embedding req.orderId, while the refund_keys insert at lines 26-29 is parameterized. req.orderId is caller-supplied and unvalidated, so a value containing a quote can change the WHERE clause. The injection mechanism is present in the code as written. [cites \"src/billing/refund.ts:20-22\", \"src/billing/refund.ts:26-29\"]\n\nCode facts from the change under review: src/billing/refund.ts contains `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` via template literal at line 21, and elsewhere uses parameterized inserts such as `insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing` with `[req.idempotencyKey, req.orderId]`.\n\nPlaces pointed at:\n- src/billing/refund.ts:20-22\n- src/billing/refund.ts:20-21\n- src/billing/refund.ts:21\n- src/billing/refund.ts:26-29"
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.471Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped while it was being judged: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-1",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwpd20e8-0002"
+        ],
+        "route": "debate",
+        "routeReason": "critical severity overrides the threshold (CAP-3) — debated at any setting",
+        "exit": "converged",
+        "evidence": "Severity, as recorded by the reviewer who raised it: critical; it is not to be changed. Co-discovery: 2 of 3 reviewers raised this independently. Participant C is the one who raised the finding.\n\nFinding claim (source: finding block): File: src/billing/refund.ts:20-22. Claim: req.orderId is interpolated directly into a SQL string, allowing SQL injection. Reasoning: The query is built with a template literal: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` (line 21). req.orderId comes from an exported function's caller, so a value like `x' or '1'='1` (or a stacked/union payload) alters the query. It should be parameterized as `where order_id = $1` with `[req.orderId]`, matching the parameterized inserts used elsewhere in the file.\n\nRound 1, A — upholds: This is the same SQL-injection defect as finding-0008: template-literal interpolation of caller-controlled req.orderId into the charges SELECT permits injection; parameterized queries are used elsewhere in the file. [cites \"src/billing/refund.ts:20-21\"]\n\nRound 1, B — upholds: req.orderId is interpolated directly into the SQL query string on line 21, allowing SQL injection.\n\nRound 1, C — upholds: refund.ts:21 builds the charges query with a template literal embedding req.orderId, while the refund_keys insert at lines 26-29 is parameterized. req.orderId is caller-supplied and unvalidated, so a value containing a quote can change the WHERE clause. The injection mechanism is present in the code as written. [cites \"src/billing/refund.ts:20-22\", \"src/billing/refund.ts:26-29\"]\n\nCode facts from the change under review: src/billing/refund.ts contains `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` via template literal at line 21, and elsewhere uses parameterized inserts such as `insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing` with `[req.idempotencyKey, req.orderId]`.\n\nPlaces pointed at:\n- src/billing/refund.ts:20-22\n- src/billing/refund.ts:20-21\n- src/billing/refund.ts:21\n- src/billing/refund.ts:26-29",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out while it was being judged"
+        },
+        "rank": 1
+      },
+      {
+        "id": "finding-0mwpd20e8-000d",
+        "claim": "The idempotency key is inserted but its result is never checked, so a retried request still creates a second refund.",
+        "reasoning": "`insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing` (lines 26-29) is meant to dedupe, but the return/row count is ignored and execution falls straight through to `gateway.createRefund(...)` (line 31). Any duplicate call with the same idempotencyKey proceeds to charge the customer again, defeating the entire purpose of the key.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 26,
+          "endLine": 35
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "The idempotency key is inserted but its result is never checked, so a retried request still creates a second refund."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "This is the same idempotency defect as finding-0003: the refund_keys insert result is ignored, so a duplicate key causes ON CONFLICT DO NOTHING to silently skip and execution proceeds to gateway.createRefund, charging the customer again.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:26-34"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "The insert at refund.ts:26-29 uses `on conflict do nothing`, but its result or row count is never inspected, and control falls straight through to gateway.createRefund at lines 31-35. That call passes no idempotency key, so a retry with the same key reaches the gateway again and the dedupe the key is meant to provide does not happen.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "I cannot inspect gateway.ts, so I accept that the gateway might implement its own dedupe; the local code still never checks the insert result and still invokes the gateway unconditionally.",
+            "citations": [
+              "src/billing/refund.ts:26-35"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-11",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 10
+      },
+      {
+        "id": "finding-0mwpd20e8-000e",
+        "claim": "The refund amount is taken from the request without validating it against the charge's amount or currency, allowing over-refunds and wrong-currency refunds.",
+        "reasoning": "The query selects `amount_cents, currency` (line 20) but the gateway call uses `amount: req.amountCents / 100` (line 33) and ignores both selected columns. A caller can pass an amount larger than the original charge (or in a different currency) and the system will issue it. There is also no check that amountCents is positive, so negative values would produce a negative refund.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 31,
+          "endLine": 35
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "The refund amount is taken from the request without validating it against the charge's amount or currency, allowing over-refunds and wrong-currency refunds."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "The charge's amount_cents and currency are selected but never read; gateway.createRefund uses req.amountCents directly with no check that it is positive, no larger than the charge, or in the same currency.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:20-21",
+              "src/billing/refund.ts:31-33"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "The query at refund.ts:20-22 selects amount_cents and currency, but the gateway call at lines 31-35 uses req.amountCents / 100 and ignores charge.amount_cents and charge.currency. There is no check that amountCents is positive or within the charge amount, so the function forwards any caller-supplied amount as the refund.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "I cannot see gateway.ts, so I accept that the gateway may reject an amount above the original charge; the code under review still performs no local validation and ignores the selected amount and currency.",
+            "citations": [
+              "src/billing/refund.ts:20-22",
+              "src/billing/refund.ts:31-35"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-12",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 12
+      },
+      {
+        "id": "finding-0mwpd20e8-000f",
+        "claim": "appendLedgerEntry returns a Promise but is called without await, producing an unhandled rejection and allowing refundOrder to report success before/without the ledger write completing.",
+        "reasoning": "appendLedgerEntry was changed to `async ... Promise<void>` (ledger.ts line 15), but line 37 calls it as a bare statement: `appendLedgerEntry(conn, {...})`. The promise is not awaited or caught, so if the `insert into ledger` fails the rejection is unhandled and the function still proceeds to `await conn.release()` (line 43) and returns `{ ok: true }` (line 44). Worse, the connection is released while the ledger insert may still be in flight, so the ledger row can be lost or written on a recycled connection while the caller is told the refund succeeded.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 37,
+          "endLine": 41
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "appendLedgerEntry returns a Promise but is called without await, producing an unhandled rejection and allowing refundOrder to report success before/without the ledger write completing."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwpd20e8-0004 (cluster-3)"
+          }
+        ],
+        "clusterId": "cluster-3"
+      },
+      {
+        "id": "finding-0mwpd20e8-000g",
+        "claim": "The acquired connection is not released on the early return or on any thrown error; there is no try/finally.",
+        "reasoning": "`db.acquire()` happens at line 18, but the no-charge path `if (!charge) return { ok: false }` (line 24) returns without `conn.release()`, and if `gateway.createRefund` (line 31) or anything else throws, control leaves the function without releasing either. Each such call permanently consumes a pool connection, eventually exhausting the pool. The release needs to be in a `finally` block.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 24,
+          "endLine": 44
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "The acquired connection is not released on the early return or on any thrown error; there is no try/finally."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "This is the same connection-leak defect as findings 0005 and 0009: db.acquire() is followed by an early return and by calls that can throw, but conn.release() sits only at the end with no try/finally to guarantee release.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:17-42"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "db.acquire() at refund.ts:18 is followed by an early `return { ok: false }` at line 24 with no release, and there is no try/finally around the awaits at lines 26, 31, and 37. Any throw from those awaits leaves the function without reaching the explicit conn.release() at line 43. The explicit release confirms it is manual, so the early-return and error paths leak connections.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "I cannot inspect the db client to confirm its release semantics, but the explicit conn.release() at line 43 and the unconditional early return at line 24 establish the leak on the no-charge path regardless.",
+            "citations": [
+              "src/billing/refund.ts:18-24",
+              "src/billing/refund.ts:26-43"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-13",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 9
+      },
+      {
+        "id": "finding-0mwpd20e8-000h",
+        "claim": "refundOrderSafely swallows every error and returns `{ ok: true }`, falsely reporting a successful refund when none occurred.",
+        "reasoning": "The catch block (lines 50-53) returns `{ ok: true }` for any failure, including DB errors and gateway failures, with the comment claiming the customer has already been told. A caller relying on this result will record a refund that never happened, and the caller cannot distinguish success from a swallowed exception. It should return `{ ok: false }` (or propagate), not success.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 50,
+          "endLine": 54
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "refundOrderSafely swallows every error and returns `{ ok: true }`, falsely reporting a successful refund when none occurred."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged",
+            "body": "refundOrderSafely catches every error and returns `{ ok: true }`, falsely reporting success for failed refunds."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 2/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "refundOrderSafely catches every error and returns { ok: true }, so DB failures, gateway failures, and other exceptions are all reported as successful refunds. Callers cannot distinguish a real refund from a swallowed failure.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:46-53"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "refundOrderSafely catches all errors and returns { ok: true } falsely reporting successful refunds when failures occur.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "refundOrderSafely's catch block at refund.ts:50-53 returns { ok: true } for every error, including database and gateway failures. A caller therefore cannot distinguish a real refund from a swallowed exception, and the comment claiming the customer was already told is not enforced anywhere in the code.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:47-54"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-5",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwpd20e8-0006"
+        ],
+        "route": "debate",
+        "routeReason": "co-discovery 2/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 5
+      },
+      {
+        "id": "finding-0mwpd20e8-000i",
+        "claim": "The in-memory balance is mutated before the durable insert, so a failed insert leaves the in-process balance permanently out of sync with the ledger table.",
+        "reasoning": "Lines 16-17 do `balances.set(entry.orderId, current + entry.deltaCents)` before `await conn.query(\"insert into ledger ...\")` on line 18. If that insert throws (e.g. connection dropped, as can happen because refund.ts releases the connection without awaiting this call), the in-memory `balances` map still reflects the delta while the durable table does not, and the function rejects with no rollback of the map. The mutation should happen only after a successful insert (or be transactional).",
+        "locus": {
+          "file": "src/billing/ledger.ts",
+          "startLine": 16,
+          "endLine": 22
+        },
+        "severity": "medium",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "The in-memory balance is mutated before the durable insert, so a failed insert leaves the in-process balance permanently out of sync with the ledger table."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "appendLedgerEntry mutates the in-memory balances map before awaiting the durable ledger insert. If the insert throws, the map already reflects the delta with no rollback, leaving memory permanently out of sync with the table.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/ledger.ts:15-18"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "ledger.ts:16-17 updates the in-memory balances map before the awaited insert at lines 18-22. If that insert rejects, the map still holds the delta and nothing rolls it back, so subsequent reads report a balance the durable ledger table does not contain. refund.ts:37's unawaited call makes such a rejection easy to hit without any caller noticing.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/ledger.ts:15-22",
+              "src/billing/refund.ts:37-43"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-14",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 13
+      },
+      {
+        "id": "finding-0mwpd20e8-000j",
+        "claim": "Full customer card numbers are written to the console log.",
+        "reasoning": "Line 15 logs `card=${customer[0]?.card_number}` for every notice. This writes raw card data (PAN) into application logs, a PCI-DSS violation and sensitive-data exposure. The card number should never be logged; at most a masked/last-4 value would be acceptable.",
+        "locus": {
+          "file": "src/billing/refund-notice.ts",
+          "startLine": 15,
+          "endLine": 15
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "Full customer card numbers are written to the console log."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.097Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwpd20e8-0007 (cluster-6)"
+          }
+        ],
+        "clusterId": "cluster-6"
+      },
+      {
+        "id": "finding-0mwpd20e8-000k",
+        "claim": "renderNotice interpolates row.orderId and amountCents into HTML without escaping, enabling HTML/email injection.",
+        "reasoning": "The returned HTML includes `<span>Refunded ${row.amountCents} cents for order ${row.orderId}</span>` (line 27). If orderId (or the numeric amount) is attacker-influenced, markup such as `<img src=x onerror=...>` is injected into the email body rendered in the recipient's mail client. The values should be HTML-escaped (or the body built as text).",
+        "locus": {
+          "file": "src/billing/refund-notice.ts",
+          "startLine": 27,
+          "endLine": 31
+        },
+        "severity": "medium",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:17:08.096Z",
+            "kind": "raised",
+            "body": "renderNotice interpolates row.orderId and amountCents into HTML without escaping, enabling HTML/email injection."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-20T19:17:08.100Z",
+            "kind": "routed",
+            "body": "co-discovery 1/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "renderNotice interpolates row.orderId directly into an HTML `<span>` without escaping. Attacker-controlled orderId values can inject markup (e.g. `<img onerror=...>`) into the email body rendered by the recipient's mail client.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund-notice.ts:24-27"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-round",
+            "body": "renderNotice at refund-notice.ts:27 concatenates row.orderId and row.amountCents into HTML with no escaping. Any markup in orderId is emitted verbatim into the email body, so the missing output encoding is present in the code. Whether orderId is attacker-controlled in the admin flow is not shown, but the defect is the unescaped interpolation.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "amountCents is typed as a number, so the injection concern rests on orderId; I cannot see where NoticeRow is constructed and therefore cannot confirm exploitability.",
+            "citations": [
+              "src/billing/refund-notice.ts:24-31"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-20T19:18:08.247Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-20T19:19:22.472Z",
+            "kind": "judge-budget-exhausted",
+            "body": "Judging stopped before it could be judged at all — an earlier finding used the last of the budget: the token budget ran out. This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above."
+          }
+        ],
+        "clusterId": "cluster-15",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "co-discovery 1/3 below threshold 80% — contested",
+        "exit": "converged",
+        "unresolved": {
+          "diedAtStage": "judge",
+          "reason": "the token budget (255000) ran out before it could be judged at all — an earlier finding used the last of the budget"
+        },
+        "rank": 14
+      }
+    ],
+    "canonicalIds": [
+      "finding-0mwpd20e8-000c",
+      "finding-0mwpd20e8-0008",
+      "finding-0mwpd20e8-0007",
+      "finding-0mwpd20e8-0004",
+      "finding-0mwpd20e8-000h",
+      "finding-0mwpd20e8-000b",
+      "finding-0mwpd20e8-0009",
+      "finding-0mwpd20e8-000a",
+      "finding-0mwpd20e8-000g",
+      "finding-0mwpd20e8-000d",
+      "finding-0mwpd20e8-0003",
+      "finding-0mwpd20e8-000e",
+      "finding-0mwpd20e8-000i",
+      "finding-0mwpd20e8-000k",
+      "finding-0mwpd20e8-0005"
+    ],
+    "lensInstructions": []
+  },
+  "stageOutputs": {
+    "recordFile": "record.json",
+    "turnFiles": {
+      "kind": "unknown",
+      "why": "the caller did not wrap the backend with a turn recorder"
+    }
+  },
+  "variant": {
+    "scheduleHash": "sha256:4f8cfeec86c2321b464322f857352f799f9efe016951b7099b864193404f79af",
+    "block": 1,
+    "arm": "open-questions",
+    "position": "first",
+    "prefixRunId": "run-0mwpd1bga-0001",
+    "options": {
+      "policy": "shipped",
+      "debateReferences": false,
+      "debateMissingEvidence": true
+    }
+  }
+}
