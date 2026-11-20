@@ -3,12 +3,16 @@
  */
 
 import { describe, expect, test } from "bun:test"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
 
 import { ADVERSARIAL_ATTEMPT_ALLOWANCES } from "./governor.ts"
 import { MEASURED_HOST, OAUTH_PAYLOAD } from "./managed-host.ts"
 import { ADVERSARIAL_CANDIDATE_ITEMS, ADVERSARIAL_CANDIDATE_NON_GATES, ADVERSARIAL_PROTOCOL, ADVERSARIAL_RUN, adversarialReservation, adversarialRunProblem, API_KEY_EVALUATION_RUN, apiKeyEvaluationReservation, CANDIDATE_CLAIM_WORDING, candidateProblems, candidateRecordProblems, EVALUATION_PROTOCOL, GATE_11_EVIDENCE_SCOPE, GATE_11_PIN_LABELS, gate11PinProblems, gate11ScopeProblem, GATE_PHASES, EVALUATION_RUN, EVALUATION_RUN_3_PROPOSAL, EVALUATION_RUN_4_PROPOSAL, EVALUATION_RUN_5_PROPOSAL, EVALUATION_RUN_PROPOSAL, gatePreflight, HUMAN_BUDGET_OWNER, OAUTH_PILOT_PROPOSAL, OAUTH_PILOT_RUN, oauthPilotEvidencePattern, oauthPilotReservation, PAIRED_GATES, PAIRED_NON_GATES, VARIANT_EVALUATION_RUN, VARIANT_PROTOCOL, variantEvaluationEvidencePattern, variantProtocolPinProblem, type CandidateNonGate, type PairedGate } from "./paired-gates.ts"
 import { VARIANT_PROTOCOL_ID, variantProtocolRetriesRateLimits } from "./variants.ts"
 import { readFrozenProtocol } from "./schedule.ts"
+
+const REPO_ROOT = join(import.meta.dir, "..")
 
 const closedAll = (gates: readonly PairedGate[]): PairedGate[] =>
   gates.map((gate) => ({ ...gate, status: "CLOSED", evidence: gate.evidence ?? "a reviewed change" }))
@@ -1168,7 +1172,7 @@ describe("the debate-variants phase", () => {
   const variantGates = (table: readonly PairedGate[] = PAIRED_GATES) =>
     table.map((gate) => (gate.phase === "debate-variants" ? closed(gate) : gate))
 
-  test("gates 13 and 14 are its own and api-key only, 13 CLOSED on the launcher's tests and 14 OPEN since run 1 used its authorization; gates 1, 2, 5 and 6 are shared with it, and no authorization is", () => {
+  test("gates 13 and 14 are its own and api-key only, 13 CLOSED on the launcher's tests and 14 OPEN since run 1 used its authorization, with run 2 defined but not authorized; gates 1, 2, 5 and 6 are shared with it, and no authorization is", () => {
     const own = PAIRED_GATES.filter((gate) => gate.phase === "debate-variants")
     expect(own.map((gate) => [gate.number, gate.kind, gate.routes, gate.status])).toEqual([
       [13, "engineering", ["api-key"], "CLOSED"],
@@ -1178,8 +1182,26 @@ describe("the debate-variants phase", () => {
     expect(shared.map((gate) => gate.number)).toEqual([1, 2, 5, 6])
     expect(shared.every((gate) => gate.kind === "engineering")).toBe(true)
     expect(PAIRED_GATES.find((gate) => gate.number === 14)!.requires).toContain("Gate 9 authorizes the routing evaluation only")
-    expect(VARIANT_EVALUATION_RUN).toEqual({ run: 1, reservation: "ablation/evidence/debate-variants-evaluation-run-1.reservation", prior: [] })
+    expect(VARIANT_EVALUATION_RUN).toEqual({
+      run: 2,
+      reservation: "ablation/evidence/debate-variants-evaluation-run-2.reservation",
+      prior: [
+        {
+          run: 1,
+          reservation: "ablation/evidence/debate-variants-evaluation-run-1.reservation",
+          evidence: "ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json",
+        },
+      ],
+    })
     expect(variantEvaluationEvidencePattern(1).test("debate-variants-evaluation-run-1-2026-11-19.json")).toBe(true)
+    // Run 1's evidence exists in the repository under the name its run's pattern requires.
+    expect(existsSync(join(REPO_ROOT, VARIANT_EVALUATION_RUN.prior[0]!.evidence))).toBe(true)
+    expect(existsSync(join(REPO_ROOT, VARIANT_EVALUATION_RUN.prior[0]!.reservation))).toBe(true)
+    // And the gate's own text names run 2 and its reservation, and its note names what closing it needs.
+    const gate14 = PAIRED_GATES.find((gate) => gate.number === 14)!
+    expect(gate14.requires).toContain("authorizes run 2 (`VARIANT_EVALUATION_RUN`)")
+    expect(gate14.requires).toContain("ablation/evidence/debate-variants-evaluation-run-2.reservation")
+    expect(gate14.note).toContain("closing this gate again needs the budget owner's authorization of run 2")
   })
 
   test("the shipped table refuses the phase on gate 14 alone: run 1's authorization is spent, its run recorded in the note; the frozen protocol stays pinned", () => {

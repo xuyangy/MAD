@@ -51,8 +51,8 @@
  * pins version 2, frozen on 2026-11-20 (version 1, frozen on 2026-11-19, is the
  * protocol run 1 ran under); gate 14 is OPEN, because the budget
  * owner's authorization of run 1 alone (2026-11-19) is used: run 1 ran on
- * 2026-11-20 and halted, and its committed reservation makes a second start
- * refuse. The engineering gates 1, 2, 5 and 6,
+ * 2026-11-20 and halted. `VARIANT_EVALUATION_RUN` now names run 2, with run 1
+ * as its prior run, and no one has authorized it. The engineering gates 1, 2, 5 and 6,
  * which check the host, the worktree and the Tools port that launch shares,
  * name the phase in `alsoRequiredFor` and are required for it too. Only an
  * engineering gate may name another phase: gate 9, the routing evaluation's
@@ -497,16 +497,25 @@ export function variantEvaluationEvidencePattern(run: number): RegExp {
 }
 
 /**
- * The one debate-variants evaluation run gate 14 authorized, on the api-key
- * route. Run 1 ran on 2026-11-20 and halted
+ * The one debate-variants evaluation run gate 14 covers, on the api-key route:
+ * run 2, under the pinned protocol version 2. Run 1, authorized on 2026-11-19,
+ * ran on 2026-11-20 under version 1 and halted
  * (ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json); its
- * reservation is committed, so a start of this run refuses. No run came before
- * it, so `prior` is empty, and no pin is named.
+ * reservation and evidence are committed and listed in `prior`, and the
+ * launcher refuses run 2 unless both stay committed at HEAD. Run 2 is defined,
+ * not authorized: gate 14 is OPEN until the budget owner authorizes it. No pin
+ * is named.
  */
 export const VARIANT_EVALUATION_RUN: VariantEvaluationRun = Object.freeze({
-  run: 1,
-  reservation: variantEvaluationReservation(1),
-  prior: Object.freeze([]),
+  run: 2,
+  reservation: variantEvaluationReservation(2),
+  prior: Object.freeze([
+    Object.freeze({
+      run: 1,
+      reservation: variantEvaluationReservation(1),
+      evidence: "ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json",
+    }),
+  ]),
 })
 
 /**
@@ -1072,8 +1081,9 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       "(HALTED in block 1's shared prefix: request 7, on baidu/ernie-5.5-flash-preview:free, was answered HTTP 429 and " +
       "settled unknown; 7 requests journaled, the prefix did not fork and all nine continuations are not-attempted, " +
       `incomplete), with its committed reservation at ${variantEvaluationReservation(1)}. That authorization is spent; ` +
-      "no further live run is authorized. Closing this gate again needs a new run in `VARIANT_EVALUATION_RUN`, with run 1 " +
-      "among its prior runs, and the budget owner's authorization of that run"
+      "no further live run is authorized. Run 2 is now defined in `VARIANT_EVALUATION_RUN`, with run 1 as its prior run " +
+      `and its own reservation ${variantEvaluationReservation(2)}, under the pinned protocol version 2; closing this gate ` +
+      "again needs the budget owner's authorization of run 2"
   },
 ]
 
