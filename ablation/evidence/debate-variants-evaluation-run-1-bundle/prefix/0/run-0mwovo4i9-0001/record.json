@@ -1,0 +1,233 @@
+{
+  "runId": "run-0mwovo4i9-0001",
+  "startedAt": "2026-11-20T11:10:26.769Z",
+  "roster": {
+    "slots": [
+      {
+        "slot": "discovery-1",
+        "providerId": "router",
+        "modelId": "nvidia/nemotron-3.5-super-vl:free",
+        "identity": "nemotron-3.5-super-vl:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-2",
+        "providerId": "router",
+        "modelId": "baidu/ernie-5.5-flash-preview:free",
+        "identity": "ernie-5.5-flash-preview:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-3",
+        "providerId": "router",
+        "modelId": "dots-studio/dots-3-note-preview:free",
+        "identity": "dots-3-note-preview:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      }
+    ],
+    "lensSlots": [],
+    "requested": 3,
+    "distinctLineages": 0,
+    "providers": [
+      "router"
+    ]
+  },
+  "answered": 0,
+  "findings": [],
+  "pool": [],
+  "lensInstructions": [],
+  "threshold": 0.8,
+  "maxRounds": 3,
+  "warnings": [
+    {
+      "code": "provider-fan-out",
+      "stage": "roster",
+      "message": "This review sends the change to 1 provider(s): router. Models: router/nvidia/nemotron-3.5-super-vl:free, router/baidu/ernie-5.5-flash-preview:free, router/dots-studio/dots-3-note-preview:free.",
+      "detail": {
+        "providers": [
+          "router"
+        ],
+        "models": [
+          "router/nvidia/nemotron-3.5-super-vl:free",
+          "router/baidu/ernie-5.5-flash-preview:free",
+          "router/dots-studio/dots-3-note-preview:free"
+        ]
+      }
+    },
+    {
+      "code": "roster-lineage-unverified",
+      "stage": "roster",
+      "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+      "detail": {
+        "slot": "discovery-1",
+        "providerId": "router",
+        "modelId": "nvidia/nemotron-3.5-super-vl:free"
+      }
+    },
+    {
+      "code": "roster-lineage-unverified",
+      "stage": "roster",
+      "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-2) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+      "detail": {
+        "slot": "discovery-2",
+        "providerId": "router",
+        "modelId": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "code": "roster-lineage-unverified",
+      "stage": "roster",
+      "message": "`router/dots-studio/dots-3-note-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+      "detail": {
+        "slot": "discovery-3",
+        "providerId": "router",
+        "modelId": "dots-studio/dots-3-note-preview:free"
+      }
+    },
+    {
+      "code": "roster-single-lineage",
+      "stage": "roster",
+      "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 0 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), baidu/ernie-5.5-flash-preview:free (unverified), dots-studio/dots-3-note-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+      "detail": {
+        "requested": 3,
+        "distinctLineages": 0,
+        "lineages": [],
+        "providerConfigKey": "provider"
+      }
+    },
+    {
+      "code": "model-dropped-out",
+      "stage": "discover",
+      "message": "MODEL DROPPED OUT: `router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) failed once, and the budget refused the retry (model-error: APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further discover request inside this attempt). The run continued without it, and it is excluded from the co-discovery denominator.",
+      "detail": {
+        "slot": "discovery-1",
+        "model": "router/nvidia/nemotron-3.5-super-vl:free",
+        "attempts": 1,
+        "failure": "model-error",
+        "error": "APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further discover request inside this attempt"
+      }
+    },
+    {
+      "code": "model-dropped-out",
+      "stage": "discover",
+      "message": "MODEL DROPPED OUT: `router/baidu/ernie-5.5-flash-preview:free` (slot discovery-2) failed once, and the budget refused the retry (model-error: APIError: MAD relay refused this request: it follows a failed request of the same attempt, and MAD's retry policy is the only retry). The run continued without it, and it is excluded from the co-discovery denominator.",
+      "detail": {
+        "slot": "discovery-2",
+        "model": "router/baidu/ernie-5.5-flash-preview:free",
+        "attempts": 1,
+        "failure": "model-error",
+        "error": "APIError: MAD relay refused this request: it follows a failed request of the same attempt, and MAD's retry policy is the only retry"
+      }
+    },
+    {
+      "code": "model-dropped-out",
+      "stage": "discover",
+      "message": "MODEL DROPPED OUT: `router/dots-studio/dots-3-note-preview:free` (slot discovery-3) failed once, and the budget refused the retry (model-error: APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further discover request inside this attempt). The run continued without it, and it is excluded from the co-discovery denominator.",
+      "detail": {
+        "slot": "discovery-3",
+        "model": "router/dots-studio/dots-3-note-preview:free",
+        "attempts": 1,
+        "failure": "model-error",
+        "error": "APIError: MAD relay refused this request: its admission was refused: the run's own ledger refused a further discover request inside this attempt"
+      }
+    },
+    {
+      "code": "denominator-reduced",
+      "stage": "discover",
+      "message": "Only 0 of 3 roster model(s) answered. Every co-discovery fraction below is over 0, not over 3 requested.",
+      "detail": {
+        "answered": 0,
+        "filled": 3,
+        "requested": 3,
+        "cancelled": false,
+        "skippedForBudget": 0
+      }
+    },
+    {
+      "code": "usage-unquantified",
+      "stage": "discover",
+      "message": "USAGE UNQUANTIFIED: 1 discovery turn(s) have usage MAD cannot count (the relay has no usage figure for a physical request of this attempt: the provider answered HTTP 429, which carries no usage figure). Those turns may have been billed and cannot be assumed free: the TOKENS total for this run is OBSERVED spend and excludes any usage they were not reported for, and MAD does not fill the gap in.",
+      "detail": {
+        "turns": 1,
+        "executions": [
+          {
+            "slot": "discovery-2",
+            "attempt": 1,
+            "executionId": "block-1-prefix/exec-2",
+            "why": "the relay has no usage figure for a physical request of this attempt: the provider answered HTTP 429, which carries no usage figure"
+          }
+        ]
+      }
+    }
+  ],
+  "ledger": {
+    "entries": [
+      {
+        "slot": "discovery-1",
+        "stage": "discover",
+        "attempt": 1,
+        "tokens": {
+          "input": 5064,
+          "output": 125,
+          "reasoning": 1602,
+          "cacheRead": 0,
+          "cacheWrite": 0
+        }
+      },
+      {
+        "slot": "discovery-3",
+        "stage": "discover",
+        "attempt": 1,
+        "tokens": {
+          "input": 4737,
+          "output": 262,
+          "reasoning": 1392,
+          "cacheRead": 6144,
+          "cacheWrite": 0
+        }
+      }
+    ],
+    "total": {
+      "input": 9801,
+      "output": 387,
+      "reasoning": 2994,
+      "cacheRead": 6144,
+      "cacheWrite": 0
+    },
+    "cap": 255000,
+    "maxConcurrency": 4,
+    "shares": {
+      "discover": 0.3,
+      "debate": 0.65,
+      "judge": 1
+    },
+    "unknownUsage": [
+      {
+        "slot": "discovery-2",
+        "stage": "discover",
+        "attempt": 1,
+        "executionId": "block-1-prefix/exec-2",
+        "why": "the relay has no usage figure for a physical request of this attempt: the provider answered HTTP 429, which carries no usage figure"
+      }
+    ],
+    "stopOnUnknownUsage": true
+  }
+}

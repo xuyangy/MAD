@@ -44,7 +44,7 @@ describe("PAIRED_GATES", () => {
       [11, "adversarial attempt accounting", "engineering", "adversarial", "story 2-7f2", "CLOSED"],
       [12, "bounded materializer termination", "engineering", "adversarial", "story 2-7e2", "CLOSED"],
       [13, "debate-variants launcher wiring", "engineering", "debate-variants", "the debate-variants launcher work", "CLOSED"],
-      [14, "debate-variants evaluation spend authorization", "authorization", "debate-variants", HUMAN_BUDGET_OWNER, "CLOSED"],
+      [14, "debate-variants evaluation spend authorization", "authorization", "debate-variants", HUMAN_BUDGET_OWNER, "OPEN"],
     ])
     // Routes: gates 1 and 9 cover the api-key route, gates 4, 7, 8 and 10 to 12 the oauth route, and every other gate both.
     expect(PAIRED_GATES.map((gate) => [gate.number, gate.routes ?? "every route"])).toEqual([
@@ -274,11 +274,11 @@ describe("PAIRED_GATES", () => {
     }
   })
 
-  test("exactly gates 3, 4, 8, 9, 10 and 14 are authorization gates, owned by the human budget owner; 14 is CLOSED and the rest OPEN", () => {
+  test("exactly gates 3, 4, 8, 9, 10 and 14 are authorization gates, owned by the human budget owner, and all are OPEN", () => {
     const authorization = PAIRED_GATES.filter((gate) => gate.kind === "authorization")
     expect(authorization.map((gate) => gate.number)).toEqual([3, 4, 8, 9, 10, 14])
     for (const gate of authorization) expect(gate.owner).toBe(HUMAN_BUDGET_OWNER)
-    expect(authorization.map((gate) => gate.status)).toEqual(["OPEN", "OPEN", "OPEN", "OPEN", "OPEN", "CLOSED"])
+    expect(authorization.map((gate) => gate.status)).toEqual(["OPEN", "OPEN", "OPEN", "OPEN", "OPEN", "OPEN"])
   })
 
   test("the closed engineering gates name the launcher checks and their tests", () => {
@@ -1168,11 +1168,11 @@ describe("the debate-variants phase", () => {
   const variantGates = (table: readonly PairedGate[] = PAIRED_GATES) =>
     table.map((gate) => (gate.phase === "debate-variants" ? closed(gate) : gate))
 
-  test("gates 13 and 14 are its own and api-key only, 13 CLOSED on the launcher's tests and 14 on the budget owner's authorization of run 1; gates 1, 2, 5 and 6 are shared with it, and no authorization is", () => {
+  test("gates 13 and 14 are its own and api-key only, 13 CLOSED on the launcher's tests and 14 OPEN since run 1 used its authorization; gates 1, 2, 5 and 6 are shared with it, and no authorization is", () => {
     const own = PAIRED_GATES.filter((gate) => gate.phase === "debate-variants")
     expect(own.map((gate) => [gate.number, gate.kind, gate.routes, gate.status])).toEqual([
       [13, "engineering", ["api-key"], "CLOSED"],
-      [14, "authorization", ["api-key"], "CLOSED"],
+      [14, "authorization", ["api-key"], "OPEN"],
     ])
     const shared = PAIRED_GATES.filter((gate) => gate.alsoRequiredFor?.includes("debate-variants"))
     expect(shared.map((gate) => gate.number)).toEqual([1, 2, 5, 6])
@@ -1182,14 +1182,29 @@ describe("the debate-variants phase", () => {
     expect(variantEvaluationEvidencePattern(1).test("debate-variants-evaluation-run-1-2026-11-19.json")).toBe(true)
   })
 
-  test("the shipped table opens the phase on the api-key route: gate 14 authorizes run 1 and the frozen protocol is pinned", () => {
+  test("the shipped table refuses the phase on gate 14 alone: run 1's authorization is spent, its run recorded in the note; the frozen protocol stays pinned", () => {
     const result = gatePreflight(PAIRED_GATES, "debate-variants", "api-key")
-    expect(result.problems).toEqual([])
-    expect(result.ok).toBe(true)
+    expect(result.problems.map((problem) => problem.split(" ").slice(0, 2).join(" "))).toEqual(["gate 14"])
+    expect(result.ok).toBe(false)
     const gate14 = PAIRED_GATES.find((gate) => gate.number === 14)!
-    for (const text of ["I authorize debate-variants run 1", "2026-11-19", VARIANT_EVALUATION_RUN.reservation, "2,585,000", "1,985,000", "admission thresholds, not a bill", "was not started"]) {
-      expect(gate14.evidence, text).toContain(text)
+    expect(gate14.evidence).toBeUndefined()
+    for (const text of [
+      "I authorize debate-variants run 1",
+      "2026-11-19",
+      VARIANT_EVALUATION_RUN.reservation,
+      "2,585,000",
+      "1,985,000",
+      "admission thresholds, not a bill",
+      "Run 1 ran on 2026-11-20",
+      "ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json",
+      "HALTED in block 1's shared prefix: request 7, on baidu/ernie-5.5-flash-preview:free, was answered HTTP 429",
+      "That authorization is spent; no further live run is authorized",
+    ]) {
+      expect(gate14.note, text).toContain(text)
     }
+    // With gate 14 closed again (a new authorization), the rest of the table opens the phase.
+    const reopened = PAIRED_GATES.map((gate) => (gate.number === 14 ? { ...gate, status: "CLOSED" as const, evidence: "injected" } : gate))
+    expect(gatePreflight(reopened, "debate-variants", "api-key").ok).toBe(true)
     // Still never the routing evaluation, and never oauth.
     expect(gatePreflight(PAIRED_GATES, "evaluation", "api-key").problems.map((problem) => problem.split(" ").slice(0, 2).join(" "))).toEqual(["gate 9"])
     expect(gatePreflight(PAIRED_GATES, "debate-variants", "oauth").ok).toBe(false)

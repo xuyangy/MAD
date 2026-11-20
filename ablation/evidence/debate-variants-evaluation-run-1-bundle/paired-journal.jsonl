@@ -1,0 +1,14 @@
+{"type":"issued","physicalId":"request-1","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-1","attempt":1,"runId":"run-0mwovo4i9-0001","scope":"debate-variants"}
+{"type":"issued","physicalId":"request-2","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-2","attempt":1,"runId":"run-0mwovo4i9-0001","scope":"debate-variants"}
+{"type":"issued","physicalId":"request-3","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-3","attempt":1,"runId":"run-0mwovo4i9-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-2","settlement":{"kind":"usage","tokens":{"input":2833,"output":47,"reasoning":1136,"cacheRead":1792,"cacheWrite":0}}}
+{"type":"settled","physicalId":"request-3","settlement":{"kind":"usage","tokens":{"input":3211,"output":113,"reasoning":103,"cacheRead":1536,"cacheWrite":0}}}
+{"type":"issued","physicalId":"request-4","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-3","attempt":1,"step":2,"runId":"run-0mwovo4i9-0001","scope":"debate-variants"}
+{"type":"issued","physicalId":"request-5","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-2","attempt":1,"step":2,"runId":"run-0mwovo4i9-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-5","settlement":{"kind":"usage","tokens":{"input":1293,"output":95,"reasoning":7,"cacheRead":4608,"cacheWrite":0}}}
+{"type":"issued","physicalId":"request-6","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-2","attempt":1,"step":3,"runId":"run-0mwovo4i9-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-6","settlement":{"kind":"usage","tokens":{"input":1307,"output":69,"reasoning":31,"cacheRead":5888,"cacheWrite":0}}}
+{"type":"issued","physicalId":"request-7","category":"blocks","block":1,"phase":"prefix","stage":"discover","slot":"discovery-2","attempt":1,"step":4,"runId":"run-0mwovo4i9-0001","scope":"debate-variants"}
+{"type":"settled","physicalId":"request-7","settlement":{"kind":"unknown","why":"the provider answered HTTP 429, which carries no usage figure"}}
+{"type":"settled","physicalId":"request-1","settlement":{"kind":"usage","tokens":{"input":5064,"output":125,"reasoning":1602,"cacheRead":0,"cacheWrite":0}}}
+{"type":"settled","physicalId":"request-4","settlement":{"kind":"usage","tokens":{"input":1526,"output":149,"reasoning":1289,"cacheRead":4608,"cacheWrite":0}}}

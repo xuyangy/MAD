@@ -1,0 +1,52 @@
+{
+  "entries": [
+    {
+      "slot": "discovery-1",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 5064,
+        "output": 125,
+        "reasoning": 1602,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "slot": "discovery-3",
+      "stage": "discover",
+      "attempt": 1,
+      "tokens": {
+        "input": 4737,
+        "output": 262,
+        "reasoning": 1392,
+        "cacheRead": 6144,
+        "cacheWrite": 0
+      }
+    }
+  ],
+  "total": {
+    "input": 9801,
+    "output": 387,
+    "reasoning": 2994,
+    "cacheRead": 6144,
+    "cacheWrite": 0
+  },
+  "cap": 255000,
+  "maxConcurrency": 4,
+  "shares": {
+    "discover": 0.3,
+    "debate": 0.65,
+    "judge": 1
+  },
+  "unknownUsage": [
+    {
+      "slot": "discovery-2",
+      "stage": "discover",
+      "attempt": 1,
+      "executionId": "block-1-prefix/exec-2",
+      "why": "the relay has no usage figure for a physical request of this attempt: the provider answered HTTP 429, which carries no usage figure"
+    }
+  ],
+  "stopOnUnknownUsage": true
+}

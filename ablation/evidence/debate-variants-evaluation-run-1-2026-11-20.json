@@ -1,0 +1,92 @@
+{
+  "kind": "MEASURED RUNTIME CASE — debate-variants run 1 on the api-key route (OpenRouter, :free model ids): HALTED in block 1's shared prefix when request 7 was answered HTTP 429 by the configured OpenRouter endpoint; no continuation started; incomplete",
+  "design": "debate-variants",
+  "run": 1,
+  "status": "HALTED: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1, step 4, baidu/ernie-5.5-flash-preview:free) was settled unknown because the provider answered HTTP 429, which carries no usage figure; the journal's halt latched, the prefix did not fork, and all nine scheduled continuations are not-attempted; `complete: false`",
+  "authorization": "gate 14, CLOSED at 82b533a on the human budget owner's 2026-11-19 authorization of run 1 alone, under PROTOCOL-mad-debate-variants v1 (sha256:c7f7ee681c49b71f47591cc465f3e3d94bf44c905a57003a64192e65a81908ec); the launch, at c684616, recorded gate table blob 754608d3e2054a5f924068b34852d491b79b9002",
+  "reservation": {
+    "path": "ablation/evidence/debate-variants-evaluation-run-1.reservation",
+    "createdAt": "2026-11-20T11:10:25.920Z",
+    "redacted": "its `out` field is `<out>` in the committed file; the launcher wrote the absolute output path there. The file as written had sha256 e847342fe4757b3de7369a56ea1f3a5b590d9565692cc4abfedbb25dbecf35ff; every other field is as written"
+  },
+  "codeRevision": "c68461681403347d57c20e172962c4796b766169, worktree clean",
+  "command": "bun run paired --live --design debate-variants --pin router/nvidia/nemotron-3.5-super-vl:free --provider-url https://openrouter.ai/api/v1 --provider-key-env OPENROUTER_API_KEY --provider-model nvidia/nemotron-3.5-super-vl:free --provider-model baidu/ernie-5.5-flash-preview:free --provider-model dots-studio/dots-3-note-preview:free --directory <labelled-change> --out <out>",
+  "host": "opencode 1.19.5, binary sha256 feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c; the relay held the credential and forwarded to https://openrouter.ai/api/v1",
+  "roster": {
+    "resolved": [
+      "discovery-1 router/nvidia/nemotron-3.5-super-vl:free",
+      "discovery-2 router/baidu/ernie-5.5-flash-preview:free",
+      "discovery-3 router/dots-studio/dots-3-note-preview:free"
+    ],
+    "lineages": "all three unverified in MAD's lineage table; roster-single-lineage (DEGRADED ROSTER: 0 distinct verified lineages)"
+  },
+  "schedule": {
+    "hash": "sha256:c904083e84e05c1e4257fa38542bb410dd699aafccabc71b3f29cc4ed05e2288",
+    "draw": 11,
+    "order": {
+      "1": [
+        "open-questions",
+        "references",
+        "baseline"
+      ],
+      "2": [
+        "baseline",
+        "open-questions",
+        "references"
+      ],
+      "3": [
+        "references",
+        "baseline",
+        "open-questions"
+      ]
+    },
+    "startedAt": "2026-11-20T11:10:26.767Z"
+  },
+  "requests": {
+    "journaled": 7,
+    "settledWithUsage": 6,
+    "settledUnknown": 1,
+    "bySlot": {
+      "discovery-1": [
+        "request-1"
+      ],
+      "discovery-2": [
+        "request-2",
+        "request-5",
+        "request-6",
+        "request-7"
+      ],
+      "discovery-3": [
+        "request-3",
+        "request-4"
+      ]
+    },
+    "usageTokens": {
+      "input": 15234,
+      "output": 598,
+      "reasoning": 4168,
+      "cacheRead": 18432,
+      "cacheWrite": 0
+    },
+    "relay": "7 forwarded, 4 refused: one retry of request-7's failed attempt (MAD's retry policy is the only retry), one admission refused by the halted journal, and two refused by the run's own ledger"
+  },
+  "halt": {
+    "file": "unknown-usage-halt.json",
+    "request": "request-7",
+    "why": "the provider answered HTTP 429, which carries no usage figure",
+    "source": "the configured endpoint, https://openrouter.ai/api/v1, answered request 7 with HTTP 429. Its body and headers were not captured, so where behind OpenRouter it was throttled, and any Retry-After, are not known"
+  },
+  "slots": "all nine not-attempted, each with the halt as its reason (paired-slots.jsonl)",
+  "read": {
+    "source": "bun run eval-read --bundle <out> (ablation/evidence/debate-variants-evaluation-run-1-eval-read.txt)",
+    "summary": "THIS BUNDLE IS INCOMPLETE; no arm dump was written; block 1's prefix records forked: false, so no contrast is available in any block; eval-read counts 19326 executed-here tokens in block 1's prefix as a floor, with 1 unknown-usage turn"
+  },
+  "postStop": "the managed host exited with status 143 after SIGTERM; the relay stopped; 0 late usage lines persisted. The launcher reported that the host's plugin install left @opencode-ai/plugin 1.19.5 in its config directory; whether that came from a network fetch during the run was not established",
+  "billing": "every model id was a :free id; MAD's ledger counts tokens, and request 7's are unknown. Provider charges were not independently verified",
+  "bundle": {
+    "committed": "ablation/evidence/debate-variants-evaluation-run-1-bundle, a copy of <out> with SHA256SUMS over the committed files",
+    "changed": "prefix/0/prefix.json's `dump` path is replaced by `<out>/prefix/0/run-0mwovo4i9-0001`; its original sha256 was 742ae9fd8cc930f67ab61fb4a0f3ef8d2c9447bb3f06df062f85d36273e1b193; every other file is byte for byte as written"
+  },
+  "console": "ablation/evidence/debate-variants-evaluation-run-1-console.txt, the launcher's output with paths replaced by placeholders",
+  "wording": "no variant was measured: the run says nothing about the references or open-questions arms against the baseline. It shows that under protocol v1 one HTTP 429 halts the whole run, here in its first block"
+}

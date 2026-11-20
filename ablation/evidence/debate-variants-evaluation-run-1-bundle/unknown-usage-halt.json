@@ -1,0 +1,9 @@
+{
+  "halted": true,
+  "haltReason": "request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure",
+  "source": "paired journal",
+  "stop": null,
+  "integrity": [],
+  "operational": [],
+  "scope": "debate-variants"
+}

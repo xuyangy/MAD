@@ -1,0 +1,49 @@
+{
+  "slots": [
+    {
+      "slot": "discovery-1",
+      "providerId": "router",
+      "modelId": "nvidia/nemotron-3.5-super-vl:free",
+      "identity": "nemotron-3.5-super-vl:free",
+      "lineage": {
+        "lineage": "unverified",
+        "label": "lineage unverified",
+        "verified": false
+      },
+      "toolcall": true,
+      "alsoAvailableVia": []
+    },
+    {
+      "slot": "discovery-2",
+      "providerId": "router",
+      "modelId": "baidu/ernie-5.5-flash-preview:free",
+      "identity": "ernie-5.5-flash-preview:free",
+      "lineage": {
+        "lineage": "unverified",
+        "label": "lineage unverified",
+        "verified": false
+      },
+      "toolcall": true,
+      "alsoAvailableVia": []
+    },
+    {
+      "slot": "discovery-3",
+      "providerId": "router",
+      "modelId": "dots-studio/dots-3-note-preview:free",
+      "identity": "dots-3-note-preview:free",
+      "lineage": {
+        "lineage": "unverified",
+        "label": "lineage unverified",
+        "verified": false
+      },
+      "toolcall": true,
+      "alsoAvailableVia": []
+    }
+  ],
+  "lensSlots": [],
+  "requested": 3,
+  "distinctLineages": 0,
+  "providers": [
+    "router"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-11-20T11:10:26.766Z",
+  "arms": [
+    {
+      "armId": "open-questions",
+      "repeatId": 0
+    },
+    {
+      "armId": "references",
+      "repeatId": 0
+    },
+    {
+      "armId": "baseline",
+      "repeatId": 0
+    },
+    {
+      "armId": "baseline",
+      "repeatId": 1
+    },
+    {
+      "armId": "open-questions",
+      "repeatId": 1
+    },
+    {
+      "armId": "references",
+      "repeatId": 1
+    },
+    {
+      "armId": "references",
+      "repeatId": 2
+    },
+    {
+      "armId": "baseline",
+      "repeatId": 2
+    },
+    {
+      "armId": "open-questions",
+      "repeatId": 2
+    }
+  ]
+}

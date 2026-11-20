@@ -48,9 +48,10 @@
  * gate 14 the budget owner's authorization of the one run
  * `VARIANT_EVALUATION_RUN` names, under the frozen protocol `VARIANT_PROTOCOL`
  * pins. Gate 13 is CLOSED on the launcher's fake-only tests; `VARIANT_PROTOCOL`
- * pins the protocol frozen on 2026-11-19; gate 14 is CLOSED on the budget
- * owner's authorization of run 1 alone (2026-11-19), and the launcher's
- * reservation makes a second start refuse. The engineering gates 1, 2, 5 and 6,
+ * pins the protocol frozen on 2026-11-19; gate 14 is OPEN, because the budget
+ * owner's authorization of run 1 alone (2026-11-19) is used: run 1 ran on
+ * 2026-11-20 and halted, and its committed reservation makes a second start
+ * refuse. The engineering gates 1, 2, 5 and 6,
  * which check the host, the worktree and the Tools port that launch shares,
  * name the phase in `alsoRequiredFor` and are required for it too. Only an
  * engineering gate may name another phase: gate 9, the routing evaluation's
@@ -492,9 +493,11 @@ export function variantEvaluationEvidencePattern(run: number): RegExp {
 }
 
 /**
- * The one debate-variants evaluation run gate 14 would authorize, on the
- * api-key route: a placeholder identity for a future authorization, not one.
- * No such run has happened, so `prior` is empty, and no pin is named.
+ * The one debate-variants evaluation run gate 14 authorized, on the api-key
+ * route. Run 1 ran on 2026-11-20 and halted
+ * (ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json); its
+ * reservation is committed, so a start of this run refuses. No run came before
+ * it, so `prior` is empty, and no pin is named.
  */
 export const VARIANT_EVALUATION_RUN: VariantEvaluationRun = Object.freeze({
   run: 1,
@@ -1042,7 +1045,7 @@ export const PAIRED_GATES: readonly PairedGate[] = [
     phase: "debate-variants",
     routes: ["api-key"],
     owner: HUMAN_BUDGET_OWNER,
-    status: "CLOSED",
+    status: "OPEN",
     requires:
       `the budget owner freezes ${VARIANT_PROTOCOL_ID} at ${VARIANT_PROTOCOL.path}, records its version and frozen_hash in ` +
       `\`VARIANT_PROTOCOL\`, and authorizes run ${VARIANT_EVALUATION_RUN.run} (\`VARIANT_EVALUATION_RUN\`) of the three ` +
@@ -1051,16 +1054,22 @@ export const PAIRED_GATES: readonly PairedGate[] = [
       `${VARIANT_EVALUATION_RUN.reservation} exclusively before it starts a host or a relay, and refuses while it exists on ` +
       "disk or is committed at HEAD. Gate 9 authorizes the routing evaluation only and never stands in for it, nor does " +
       "this gate for gate 9. No story closes it",
-    evidence:
+    note:
       "the human budget owner, on 2026-11-19, typed as the argument of `/backlog-bridge-loop` in the Claude Code session of " +
       '2026-11-19: "I authorize debate-variants run 1: close gate 14 in ablation/paired-gates.ts with my authorization as ' +
-      'evidence, using the frozen VARIANT_ALLOWANCES — do not start the run". It authorizes run 1 only ' +
-      `(\`VARIANT_EVALUATION_RUN\`, reservation ${VARIANT_EVALUATION_RUN.reservation}), on the api-key route, under ` +
+      'evidence, using the frozen VARIANT_ALLOWANCES — do not start the run". It authorized run 1 only ' +
+      `(reservation ${variantEvaluationReservation(1)}), on the api-key route, under ` +
       `${VARIANT_PROTOCOL_ID} v1 (frozen 2026-11-19, pinned in \`VARIANT_PROTOCOL\`), in ledger tokens at the frozen ` +
       "thresholds: global 2,585,000, Blocks 1,985,000, prefix 60,000 per block, continuation 195,000 per arm per block, " +
       "run cap 255,000. These are admission thresholds, not a bill: admitted work may overshoot them, the host may make " +
-      "requests MAD does not meter, and nothing here bounds provider pricing or quota. The run was not started by this " +
-      "closure; once its reservation exists, the authorization is used whatever the outcome"
+      "requests MAD does not meter, and nothing here bounds provider pricing or quota. Run 1 ran on 2026-11-20 on " +
+      "OpenRouter free models (router/nvidia/nemotron-3.5-super-vl:free pinned, with baidu/ernie-5.5-flash-preview:free and " +
+      "dots-studio/dots-3-note-preview:free) and is recorded in ablation/evidence/debate-variants-evaluation-run-1-2026-11-20.json " +
+      "(HALTED in block 1's shared prefix: request 7, on baidu/ernie-5.5-flash-preview:free, was answered HTTP 429 and " +
+      "settled unknown; 7 requests journaled, the prefix did not fork and all nine continuations are not-attempted, " +
+      `incomplete), with its committed reservation at ${variantEvaluationReservation(1)}. That authorization is spent; ` +
+      "no further live run is authorized. Closing this gate again needs a new run in `VARIANT_EVALUATION_RUN`, with run 1 " +
+      "among its prior runs, and the budget owner's authorization of that run"
   },
 ]
 

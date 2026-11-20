@@ -1,0 +1,144 @@
+eval-read at commit c68461681403347d57c20e172962c4796b766169 over <out>; paths replaced by placeholders; every line after this one is its stdout
+MAD evaluation bundle — <out>
+declared 9 arm-repeat(s), created 2026-11-20T11:10:26.766Z
+
+THIS BUNDLE IS INCOMPLETE.
+Arms are listed below with the reason they are not in the table.
+This report makes no cross-arm claim from a bundle in this state.
+
+MISSING ARMS
+  open-questions repeat 0 — the bundle declared this arm and no dump was written for it
+  references repeat 0 — the bundle declared this arm and no dump was written for it
+  baseline repeat 0 — the bundle declared this arm and no dump was written for it
+  baseline repeat 1 — the bundle declared this arm and no dump was written for it
+  open-questions repeat 1 — the bundle declared this arm and no dump was written for it
+  references repeat 1 — the bundle declared this arm and no dump was written for it
+  references repeat 2 — the bundle declared this arm and no dump was written for it
+  baseline repeat 2 — the bundle declared this arm and no dump was written for it
+  open-questions repeat 2 — the bundle declared this arm and no dump was written for it
+
+COMPARABLE ARMS
+  none — no arm carried a comparable identity
+
+USAGE COMPLETENESS, PER ARM — a fact about MAD's INSTRUMENTATION, not about the change
+under review, which is why it labels these rows and does not segregate them:
+  no arm in this bundle was readable, so no usage verdict is stated for any of them.
+NO FINDING WAS COMPARED ACROSS ARMS IN THIS TABLE. This bundle carries a sealed paired schedule,
+so its arms ARE paired — by `Finding.id`, within each block, by `ablation/paired-read.ts`, which
+`bun run eval-read` prints below this report. This table establishes only that the arms are
+comparable; the paired contrast and its confounds are that report's.
+
+MAD debate-variants report
+  bundle: <out>
+  schedule: sha256:c904083e84e05c1e4257fa38542bb410dd699aafccabc71b3f29cc4ed05e2288, protocol PROTOCOL-mad-debate-variants version 1, draw 11
+  block 1 order: open-questions, references, baseline
+  block 2 order: baseline, open-questions, references
+  block 3 order: references, baseline, open-questions
+  planted-defect recall: scored against the committed labelled change
+  newly issued attempts: counted from the replayed journal
+  adjudication sheet: absent (no adjudication sheet at `<out>/adjudication.json`)
+
+Block 1
+  shared prefix run-0mwovo4i9-0001: does not bind its arms (its prefix records `forked: false` (the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure), so the two arms did not continue ONE prepared review and their `Finding.id`s are not the same candidates)
+    attempts 3; executed-here tokens 19326 (a floor: usage is not completely known); unknown-usage turns 1
+  open-questions (first)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  references (second)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  baseline (third)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  contrasts:
+    references vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+    open-questions vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+
+Block 2
+  shared prefix: does not bind its arms (its prefix evidence `<out>/prefix/1/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/1/prefix.json'))
+    attempts missing (its prefix evidence is not this schedule's block 2: its prefix evidence `<out>/prefix/1/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/1/prefix.json')); executed-here tokens missing (its prefix evidence is not this schedule's block 2: its prefix evidence `<out>/prefix/1/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/1/prefix.json')); unknown-usage turns missing (its prefix evidence is not this schedule's block 2: its prefix evidence `<out>/prefix/1/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/1/prefix.json'))
+  baseline (first)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  open-questions (second)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  references (third)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  contrasts:
+    references vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+    open-questions vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+
+Block 3
+  shared prefix: does not bind its arms (its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json'))
+    attempts missing (its prefix evidence is not this schedule's block 3: its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json')); executed-here tokens missing (its prefix evidence is not this schedule's block 3: its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json')); unknown-usage turns missing (its prefix evidence is not this schedule's block 3: its prefix evidence `<out>/prefix/2/prefix.json` could not be read (ENOENT: no such file or directory, open '<out>/prefix/2/prefix.json'))
+  references (first)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  baseline (second)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  open-questions (third)
+    status: not-attempted — the experiment halted: request `request-7` (block 1 prefix, discover/discovery-2 attempt 1) billed an UNKNOWN amount: the provider answered HTTP 429, which carries no usage figure
+    binding: NOT bound — no readable manifest: the bundle declared this arm and no dump was written for it
+    completed: no
+  contrasts:
+    references vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+    open-questions vs baseline: withheld (the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it))
+
+Promotion (ablation/DEBATE-VARIANTS.md)
+  references: NOT PROMOTED
+    coverage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    recall: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    precision: FAIL
+      - no readable adjudication sheet: no adjudication sheet at `<out>/adjudication.json`
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    cost: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    unknown-usage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+  open-questions: NOT PROMOTED
+    coverage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    recall: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    precision: FAIL
+      - no readable adjudication sheet: no adjudication sheet at `<out>/adjudication.json`
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    cost: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+    unknown-usage: FAIL
+      - block 1 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 2 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+      - block 3 is withheld: the block's baseline did not complete: its evidence is not bound (no readable manifest: the bundle declared this arm and no dump was written for it)
+
+This report changes no default. A variant becomes a default only by a change a person makes after reading it.

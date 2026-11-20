@@ -3177,17 +3177,19 @@ describe("--design debate-variants", () => {
     expect(read.text).toContain("MAD debate-variants report")
   })
 
-  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the gates and the protocol pass and the run is reserved", async () => {
+  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the protocol passes and gate 14 refuses at stage 1: run 1's authorization is spent", async () => {
     const env = await setup()
     const real = join(REPO_ROOT, VARIANT_EVALUATION_RUN.reservation)
     const before = existsSync(real) ? await readFile(real, "utf8") : null
-    const { overrides } = overridesFor(env)
+    const { overrides, host, meter } = overridesFor(env)
     const result = await captured(() => main(variantArgv(env), overrides))
-    expect(result.code, result.text).toBe(0)
+    expect(result.code).toBe(1)
     expect(result.text).toContain(`PASS  frozen protocol`)
     expect(result.text).toContain(`${VARIANT_PROTOCOL.id} v${VARIANT_PROTOCOL.version} ${VARIANT_PROTOCOL.frozenHash}, the protocol \`VARIANT_PROTOCOL\` pins`)
-    expect(result.text).not.toContain("REFUSED")
-    expect(JSON.parse(await readFile(reservationFile(env), "utf8"))).toMatchObject({ run: 1, design: "debate-variants", protocol: { hash: VARIANT_PROTOCOL.frozenHash } })
+    expect(result.text).toContain("REFUSED: gate 14 (debate-variants evaluation spend authorization) is OPEN")
+    expect(existsSync(reservationFile(env))).toBe(false)
+    expect(host.started).toEqual([])
+    expect(meter.started).toEqual([])
     // The repository's own reservation is left as it was, whether or not a real run has made it.
     expect(existsSync(real) ? await readFile(real, "utf8") : null).toBe(before)
   })
