@@ -126,6 +126,8 @@ export interface Scenario {
   observeAfterMs: number
   /** Journal lines written before the scenario runs, so a gate refuses partway through it. */
   seed?: JournalLine[]
+  /** The one discovery slot's provider and model; absent, the stub's (`STUB_PROVIDER`, `STUB_MODEL`). */
+  slot?: { providerId: string; modelId: string }
 }
 
 /** How far below block 1's prefix allowance the step-refusal scenario starts: less than one stub answer. */
@@ -544,6 +546,11 @@ export interface ScenarioRecord {
   why: string
   hostStop: string
   proxyAttempts: ProxyAttempt[]
+  /**
+   * With several provider blocks (`ProbeContext.hostBlocks`): for every request the relay received, in order, the
+   * named provider it was routed to, or `null` when it was routed to none.
+   */
+  relayProviders?: (string | null)[]
 }
 
 export interface HostIdentity {
@@ -753,6 +760,8 @@ export interface ProbeContext {
   ) => ModelBackend
   /** Starts the relay for one host. The default is `startRequestMeter` in front of the stub. */
   startRelay?: (context: ProbeContext) => RequestMeter
+  /** The host's provider blocks for a relay. The default is the one stub block at the relay's `baseURL`. */
+  hostBlocks?: (relay: RequestMeter) => ProviderBlock[]
 }
 
 const slug = (name: string) => name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()
@@ -776,7 +785,7 @@ export async function managedProbeHost(context: ProbeContext): Promise<ProbeHost
   let spawned: Stoppable | undefined
   if (context.relay === undefined) throw new Error("no relay was started for this host")
   const started = await startManagedHost({
-    block: relayBlock(context.relay),
+    ...(context.hostBlocks === undefined ? { block: relayBlock(context.relay) } : { blocks: context.hostBlocks(context.relay) }),
     credential: context.relay.hostKey,
     proxy: context.proxy.url,
     scratchParent: context.scratchParent,
@@ -880,7 +889,7 @@ async function journalLines(root: string): Promise<JournalLine[]> {
 async function discoverOnce(
   context: ProbeContext,
   root: string,
-  options: { tools?: Record<string, boolean>; turnTimeoutMs: number; observeAfterMs: number },
+  options: { tools?: Record<string, boolean>; turnTimeoutMs: number; observeAfterMs: number; slot?: { providerId: string; modelId: string } },
 ): Promise<{
   marks: AdmissionMark[]
   refusals: { cause: string; reason: string }[]
@@ -915,7 +924,8 @@ async function discoverOnce(
     relay = (context.startRelay ?? stubRelay)(context)
     context.relay = relay
     host = await (context.startHost ?? managedProbeHost)(context)
-    const roster = selectRoster([{ providerId: STUB_PROVIDER, modelId: STUB_MODEL, toolcall: true }], { slots: 1, providerConfigKey: "provider" }).roster
+    const slot = options.slot ?? { providerId: STUB_PROVIDER, modelId: STUB_MODEL }
+    const roster = selectRoster([{ ...slot, toolcall: true }], { slots: 1, providerConfigKey: "provider" }).roster
     const backendOptions = {
       directory: context.workDir,
       slots: roster.slots,
@@ -993,6 +1003,7 @@ export async function runScenario(context: ProbeContext, scenario: Scenario): Pr
     ...verdict,
     hostStop: run.hostStop,
     proxyAttempts: context.proxy.attempts().slice(proxyBefore),
+    ...(context.hostBlocks === undefined ? {} : { relayProviders: run.events.map((event) => event.provider ?? null) }),
   }
 }
 
@@ -1216,6 +1227,10 @@ export async function outProblem(out: string, scratchRoot: string = tmpdir()): P
 
 /** Test-only: a shorter deadline, a shorter settle bound, a fake body or hooks into the real one. The shipped values are the constants above and the real probe. */
 export interface ProbeSeams extends ProbeHooks {
+  /** The evidence file a body writes in `--out`, removed if the deadline passes. Defaults to `EVIDENCE_FILE`. */
+  evidenceFile?: string
+  /** Every dummy credential a body uses, redacted from a failure's message. Defaults to `STUB_KEY`. */
+  secrets?: readonly string[]
   deadlineMs?: number
   settleMs?: number
   body?: ProbeBody
@@ -1297,12 +1312,14 @@ export async function main(argv: readonly string[] = Bun.argv, seams: ProbeSeams
     for (const problem of problems) console.error(problem)
     if (bounded === "timed-out") {
       // A body that finished writing during the settle window leaves no evidence of a run that did not finish in time.
-      await rm(join(parsed.out, EVIDENCE_FILE), { force: true }).catch((error: unknown) => console.error(`${EVIDENCE_FILE} could not be removed: ${messageOf(error)}`))
+      const evidenceFile = seams.evidenceFile ?? EVIDENCE_FILE
+      await rm(join(parsed.out, evidenceFile), { force: true }).catch((error: unknown) => console.error(`${evidenceFile} could not be removed: ${messageOf(error)}`))
       console.error(`the probe did not finish within ${deadlineMs} ms. NOTHING ABOVE IS A COMPLETE MEASUREMENT.`)
       return 1
     }
     if ("failed" in bounded) {
-      console.error(`the probe failed: ${redactText(bounded.failed, secretForms(STUB_KEY))}. Nothing above is a complete measurement.`)
+      const secrets = (seams.secrets ?? [STUB_KEY]).flatMap((secret) => secretForms(secret))
+      console.error(`the probe failed: ${redactText(bounded.failed, secrets)}. Nothing above is a complete measurement.`)
       return 1
     }
     return problems.length > 0 ? 1 : bounded.code

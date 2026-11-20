@@ -3383,19 +3383,20 @@ describe("--design debate-variants", () => {
     const env = await setup()
     const real = join(REPO_ROOT, VARIANT_EVALUATION_RUN.reservation)
     const before = existsSync(real) ? await readFile(real, "utf8") : null
-    // The roster gate 14's evidence names, as --provider-id groups; the credentials are markers, not keys.
+    // The roster gate 14's evidence names, as --provider-id groups whose ids are not the host's built-in providers'
+    // (`google` is one, which the measured host refuses at stage 2); the credentials are markers, not keys.
     const routerModels = ["nvidia/nemotron-3.5-super-vl:free", "baidu/ernie-5.5-flash-preview:free"]
     const googleModels = ["gemini-3.5-flash-lite"]
     const flags = [
       "--provider-id", "router", "--provider-url", ROUTER_URL, "--provider-key-env", "OPENROUTER_API_KEY",
       ...routerModels.flatMap((model) => ["--provider-model", model]),
-      "--provider-id", "google", "--provider-url", GOOGLE_URL, "--provider-key-env", "GEMINI_API_KEY",
+      "--provider-id", "gemini-api", "--provider-url", GOOGLE_URL, "--provider-key-env", "GEMINI_API_KEY",
       ...googleModels.flatMap((model) => ["--provider-model", model]),
     ]
     const argv = namedArgv(env.directory, env.out, flags, ["--design", "debate-variants"]).map((arg) => (arg === NAMED_PIN ? "router/nvidia/nemotron-3.5-super-vl:free" : arg))
     const { overrides, meter } = overridesFor(env, {
       env: { OPENROUTER_API_KEY: ROUTER_KEY, GEMINI_API_KEY: GOOGLE_KEY },
-      enumerate: async () => [...routerModels.map((model) => candidate("router", model)), ...googleModels.map((model) => candidate("google", model))],
+      enumerate: async () => [...routerModels.map((model) => candidate("router", model)), ...googleModels.map((model) => candidate("gemini-api", model))],
     })
     const result = await captured(() => main(argv, overrides))
     expect(result.code, result.text).toBe(0)
@@ -3409,14 +3410,14 @@ describe("--design debate-variants", () => {
       pins: ["router/nvidia/nemotron-3.5-super-vl:free"],
       providers: [
         { id: "router", url: ROUTER_URL, keyEnv: "OPENROUTER_API_KEY", models: routerModels },
-        { id: "google", url: GOOGLE_URL, keyEnv: "GEMINI_API_KEY", models: googleModels },
+        { id: "gemini-api", url: GOOGLE_URL, keyEnv: "GEMINI_API_KEY", models: googleModels },
       ],
     })
     expect(meter.started).toEqual([
       {
         upstreams: [
           { id: "router", url: ROUTER_URL, credential: ROUTER_KEY },
-          { id: "google", url: GOOGLE_URL, credential: GOOGLE_KEY },
+          { id: "gemini-api", url: GOOGLE_URL, credential: GOOGLE_KEY },
         ],
         rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY,
       },

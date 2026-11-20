@@ -75,6 +75,8 @@ export interface StubRequest {
   session?: string
   /** Story 2-8c2 — whether the request carried the host's relay key rather than the credential the relay holds. */
   placeholderKey: boolean
+  /** With a stub started with `key`: whether the request carried exactly that key as its bearer. Absent otherwise. */
+  ownKey?: boolean
   /** For `hang`: when the connection closed, and who closed it, if it did. */
   closed?: {
     at: number
@@ -104,9 +106,9 @@ export interface AccountingStub {
 /** A payload `discover`'s envelope schema accepts. */
 export const EMPTY_FINDINGS = { findings: [] }
 
-/** The usage model request `modelIndex` is served with: distinct for every model request. */
-export function usageFor(modelIndex: number): ServedUsage {
-  const prompt = 1000 + modelIndex
+/** The usage model request `modelIndex` is served with: distinct for every model request, and offset by `base`. */
+export function usageFor(modelIndex: number, base = 1000): ServedUsage {
+  const prompt = base + modelIndex
   const completion = 10 + modelIndex
   return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion }
 }
@@ -135,7 +137,13 @@ function toolNames(tools: unknown): string[] {
   })
 }
 
-export function startAccountingStub(): AccountingStub {
+/**
+ * A local stand-in provider. `key`, when given, is the credential the stub
+ * expects, and each request records whether it carried exactly that key; it is
+ * never recorded itself. `usageBase` offsets every prompt figure it serves, so
+ * two stubs serve figures that cannot be mistaken for each other's.
+ */
+export function startAccountingStub(options: { key?: string; usageBase?: number } = {}): AccountingStub {
   let queue: StubBehaviour[] = []
   let otherwise: StubBehaviour = "ok"
   let payload: unknown = EMPTY_FINDINGS
@@ -166,6 +174,7 @@ export function startAccountingStub(): AccountingStub {
       ...(body.tool_choice === undefined ? {} : { toolChoice: body.tool_choice }),
       ...(request.headers.get("x-session-affinity") === null ? {} : { session: request.headers.get("x-session-affinity")! }),
       placeholderKey: (request.headers.get("authorization") ?? "").includes(RELAY_KEY_PREFIX),
+      ...(options.key === undefined ? {} : { ownKey: request.headers.get("authorization") === `Bearer ${options.key}` }),
     }
     recorded.push(entry)
     if (!isModel) return new Response("not found", { status: 404 })
@@ -197,7 +206,7 @@ export function startAccountingStub(): AccountingStub {
         })
     }
 
-    const usage = usageFor(entry.modelIndex!)
+    const usage = usageFor(entry.modelIndex!, options.usageBase)
     entry.servedUsage = usage
     const offeredStructured = entry.toolsOffered.find((name) => name === "StructuredOutput")
     const tool = behaviour.startsWith("tool:") ? behaviour.slice("tool:".length) : offeredStructured

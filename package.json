@@ -27,6 +27,7 @@
     "adversarial": "bun run scripts/adversarial.ts",
     "adversarial-probe": "bun run scripts/adversarial-probe.ts",
     "accounting-probe": "bun run scripts/accounting-probe.ts",
+    "provider-routing-probe": "bun run scripts/provider-routing-probe.ts",
     "oauth-prepare": "bun run scripts/oauth-prepare.ts",
     "oauth-probe": "bun run scripts/oauth-probe.ts",
     "permission-probe": "bun run scripts/permission-probe.ts",

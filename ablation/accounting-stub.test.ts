@@ -43,6 +43,32 @@ function chunks(text: string): Record<string, unknown>[] {
 }
 
 describe("the stub", () => {
+  test("with a key it records whether each request carried exactly that key, never the key; with a usage base it serves from it", async () => {
+    const key = "mad-stub-test-key-not-a-credential"
+    const keyed = startAccountingStub({ key, usageBase: 5000 })
+    running.push(keyed)
+    keyed.reset({ queue: [], otherwise: "ok" })
+    const send = (authorization?: string) =>
+      fetch(`${keyed.baseURL}/chat/completions`, {
+        method: "POST",
+        body: JSON.stringify({ model: "g1", stream: false }),
+        headers: { "content-type": "application/json", ...(authorization === undefined ? {} : { authorization }) },
+      }).then((response) => response.text())
+    await send(`Bearer ${key}`)
+    await send(`Bearer ${key}x`)
+    await send()
+    expect(keyed.requests().map((entry) => entry.ownKey)).toEqual([true, false, false])
+    expect(keyed.requests()[0]!.servedUsage).toEqual(usageFor(1, 5000))
+    expect(usageFor(1, 5000)).toEqual({ prompt_tokens: 5001, completion_tokens: 11, total_tokens: 5012 })
+    expect(JSON.stringify(keyed.requests())).not.toContain(key)
+    // Without a key, no request says anything about one, and the base is the default.
+    const plain = stub()
+    plain.reset({ queue: [], otherwise: "ok" })
+    await completion(plain.baseURL, { model: "m1", stream: false }).then((response) => response.text())
+    expect("ownKey" in plain.requests()[0]!).toBe(false)
+    expect(plain.requests()[0]!.servedUsage).toEqual(usageFor(1))
+  })
+
   test("binds to 127.0.0.1 and serves /v1", () => {
     const server = stub()
     expect(server.hostname).toBe("127.0.0.1")

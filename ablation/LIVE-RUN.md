@@ -941,7 +941,7 @@ bun run paired --live \
   --pin router/nvidia/nemotron-3.5-super-vl:free \
   --provider-id router --provider-url https://openrouter.ai/api/v1 --provider-key-env OPENROUTER_API_KEY \
   --provider-model nvidia/nemotron-3.5-super-vl:free --provider-model baidu/ernie-5.5-flash-preview:free \
-  --provider-id google --provider-url https://generativelanguage.googleapis.com/v1beta/openai \
+  --provider-id gemini-api --provider-url https://generativelanguage.googleapis.com/v1beta/openai \
   --provider-key-env GEMINI_API_KEY --provider-model gemini-3.5-flash-lite \
   --directory /scratch/mad-labelled-change --out /scratch/mad-paired-2026-11-20
 ```
@@ -953,7 +953,13 @@ the reservation, ids that repeat in any case, two groups reading the same creden
 credential, a pin whose provider is no group or whose model is not its group's, the pin's model configured
 by another provider too (selection dedupes across providers), and a credential sent to the wrong service: an
 OpenRouter key (`sk-or-`) only goes to openrouter.ai, and openrouter.ai only gets an OpenRouter key. No
-credential is printed, only its variable's name. Without `--provider-id` the flags describe the one provider
+credential is printed, only its variable's name. **A `--provider-id` must not be one of the host's built-in
+provider ids** (`google` is one): the measured host merges its own catalog into such a block, and stage 2's registry
+check refuses the host, after the run's reservation is made, so the authorization is used. `bun run
+provider-routing-probe --out <dir>` runs the relay and the measured host with two providers, `router` and `gemini-api`,
+whose upstreams are local stubs with dummy keys, and reports per provider whether each request reached only its own
+provider with its own key and model and was settled with the figure that provider served; it bills nothing. Without
+`--provider-id` the flags describe the one provider
 whose id is the pin's, as above, and the relay and host are started exactly as for one provider.
 **The several-provider path is verified on fakes only:** gates 1 and 2 were closed on evidence from a
 one-upstream relay on the real host, and nothing in the gate table changes with this. Whether a zero-bill
