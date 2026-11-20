@@ -1774,12 +1774,27 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         // identity rule selection uses (`normalizeModelIdentity`), so a pin no
         // configured model can satisfy refuses here, before the reservation and
         // the host. Stage 2 still checks the host's own roster.
+        // `normalizeModelIdentity` drops a router's vendor path (`nvidia/` in `nvidia/m:free`), so a pin that
+        // names one must also match it, and configured ids under other vendor paths with the pin's identity refuse:
+        // selection would collapse them into one and might keep another vendor's.
         if (flags.pin !== undefined) {
-          const wanted = normalizeModelIdentity(flags.pin.modelId)
-          if (!provider.models.some((model) => normalizeModelIdentity(model) === wanted)) {
+          const pin = flags.pin
+          const wanted = normalizeModelIdentity(pin.modelId)
+          if (!provider.models.some((model) => normalizeModelIdentity(model) === wanted && sameVendorPath(pin.modelId, model))) {
             problems.push(
               `the pin \`${flags.pin.providerId}/${flags.pin.modelId}\` names a model no --provider-model configures ` +
                 `(${provider.models.map((model) => `\`${model}\``).join(", ")}); add it with --provider-model, or pin one of those models`,
+            )
+          }
+        }
+        if (flags.pin !== undefined && flags.pin.modelId.includes("/")) {
+          const pin = flags.pin
+          const identity = normalizeModelIdentity(pin.modelId)
+          const others = provider.models.filter((model) => normalizeModelIdentity(model) === identity && !sameVendorPath(pin.modelId, model))
+          if (others.length > 0 && provider.models.some((model) => normalizeModelIdentity(model) === identity && sameVendorPath(pin.modelId, model))) {
+            problems.push(
+              `the pin \`${pin.providerId}/${pin.modelId}\` names one vendor path, but --provider-model also configures ` +
+                `${others.map((model) => `\`${model}\``).join(", ")}, the same model under selection's identity rule (\`${identity}\`) and another vendor; configure one of them`,
             )
           }
         }
@@ -2506,6 +2521,17 @@ export function oauthRosterProblems(roster: Roster, warnings: readonly Warning[]
 }
 
 /**
+ * Whether `configured` carries the vendor path a pinned model id names: everything before its last `/`,
+ * compared without case. A pin with no `/` in its model id names none, so any configured id matches.
+ */
+export function sameVendorPath(pinned: string, configured: string): boolean {
+  const cut = pinned.lastIndexOf("/")
+  if (cut < 0) return true
+  const other = configured.lastIndexOf("/")
+  return other >= 0 && configured.slice(0, other).toLowerCase() === pinned.slice(0, cut).toLowerCase()
+}
+
+/**
  * Why the resolved roster is not the shipped default roster with `--pin` as its
  * pin: the pin did not fill a slot, or the roster is short of its slots.
  * `selectRoster` only warns about either; the launcher refuses.
@@ -2517,6 +2543,7 @@ export function rosterProblemsFor(roster: Roster, warnings: readonly Warning[], 
   const pinned = roster.slots.some(
     (slot) =>
       slot.identity === identity &&
+      sameVendorPath(pin.modelId, slot.modelId) &&
       (slot.providerId.toLowerCase() === provider || slot.alsoAvailableVia.some((via) => via.toLowerCase() === provider)),
   )
   if (!pinned) problems.push(`the pinned model ${pin.providerId}/${pin.modelId} holds no slot in the resolved roster`)

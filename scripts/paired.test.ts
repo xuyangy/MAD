@@ -77,6 +77,8 @@ import {
   productionTools,
   reserveApiKeyEvaluationRun,
   reserveEvaluationRun,
+  rosterProblemsFor,
+  sameVendorPath,
   toolsIdentity,
   variantGatesIdentity,
   type ApiKeyEvaluationReservation,
@@ -85,6 +87,8 @@ import {
   type SignalSource,
   type ToolsFactory,
 } from "./paired.ts"
+import { lineageOf, normalizeModelIdentity } from "../core/domain/lineage.ts"
+import type { Roster } from "../core/domain/roster.ts"
 
 const REPO_ROOT = resolve(import.meta.dir, "..")
 const scratch: string[] = []
@@ -1152,6 +1156,80 @@ describe("stage 1 refuses an api-key pin no --provider-model configures", () => 
       expect(backend.calls).toEqual([])
     })
   }
+  test("a router's `vendor/model` ids are accepted: the pin splits at its first `/`, and the host block and the roster carry the full ids", async () => {
+    const env = await setup()
+    const models = ["nvidia/nemotron-3.5-super-vl:free", "baidu/ernie-5.5-flash-preview:free", "dots-studio/dots-3-note-preview:free"]
+    const { overrides, host } = overridesFor(env, { gates: closedGates, enumerate: async () => models.map((model) => candidate("relay", model)) })
+    const result = await captured(() => main(argvWith(env, "relay/nvidia/nemotron-3.5-super-vl:free", models), overrides))
+    expect(result.text).toContain("PASS  managed host provider block")
+    expect(result.text).not.toContain("contains `/`")
+    expect(result.text).not.toContain("has an empty `/`-separated segment")
+    expect(result.text).not.toContain("holds no slot")
+    expect(result.text).toContain("stage 3 of 4")
+    expect(host.started.map((asked) => ("block" in asked ? [asked.block.id, [...asked.block.models]] : null))).toEqual([["relay", models]])
+    // The pin is recorded and selected with its full model id, vendor path included.
+    const reservation = JSON.parse(await readFile(join(dirname(env.scratchParent), "reservation-root", API_KEY_EVALUATION_RUN.reservation), "utf8")) as { pins: string[] }
+    expect(reservation.pins).toEqual(["relay/nvidia/nemotron-3.5-super-vl:free"])
+    expect(result.text).toContain("discovery-1: relay/nvidia/nemotron-3.5-super-vl:free")
+  })
+
+  test("a pin whose vendor path no --provider-model carries refuses at stage 1, though its leaf matches", async () => {
+    const env = await setup()
+    const models = ["nvidia/nemotron-3.5-super-vl:free", "baidu/ernie-5.5-flash-preview:free", "dots-studio/dots-3-note-preview:free"]
+    const { overrides, host, meter } = overridesFor(env, { gates: closedGates, enumerate: async () => models.map((model) => candidate("relay", model)) })
+    const result = await captured(() => main(argvWith(env, "relay/wrong/nemotron-3.5-super-vl:free", models), overrides))
+    expect(result.code).toBe(1)
+    expect(result.text).toContain("the pin `relay/wrong/nemotron-3.5-super-vl:free` names a model no --provider-model configures")
+    expect(existsSync(join(dirname(env.scratchParent), "reservation-root"))).toBe(false)
+    expect(host.started).toEqual([])
+    expect(meter.started).toEqual([])
+  })
+
+  test("a vendor-qualified pin refuses at stage 1 when another vendor's id with its leaf is configured: selection would read them as one model", async () => {
+    const env = await setup()
+    const { overrides, host } = overridesFor(env, { gates: closedGates })
+    const result = await captured(() => main(argvWith(env, "relay/nvidia/m1", ["nvidia/m1", "other/m1", "gpt-5"]), overrides))
+    expect(result.code).toBe(1)
+    expect(result.text).toContain(
+      "the pin `relay/nvidia/m1` names one vendor path, but --provider-model also configures `other/m1`, the same model under selection's identity rule (`m1`) and another vendor; configure one of them",
+    )
+    expect(host.started).toEqual([])
+  })
+
+  test("an unqualified pin keeps its behaviour when a model and its dated alias are both configured", async () => {
+    const env = await setup()
+    const models = ["claude-sonnet-4-5", "claude-sonnet-4-5-20250929", "gpt-5", "gemini-2.5-pro"]
+    const { overrides } = overridesFor(env, { gates: closedGates, enumerate: async () => models.map((model) => candidate("relay", model)) })
+    const result = await captured(() => main(argvWith(env, "relay/claude-sonnet-4-5-20250929", models), overrides))
+    expect(result.text).toContain("PASS  managed host provider block")
+    expect(result.text).not.toContain("holds no slot")
+    expect(result.text).toContain("stage 3 of 4")
+  })
+
+  test("the stage-2 roster check holds a vendor-qualified pin to its vendor path; an unqualified pin and a dated alias keep their behaviour", () => {
+    const slot = (modelId: string) => ({ slot: "discovery-1", providerId: "relay", modelId, identity: normalizeModelIdentity(modelId), lineage: lineageOf(modelId), toolcall: true, alsoAvailableVia: [] })
+    const roster = (modelId: string) => ({ slots: [slot(modelId), slot("x/gpt-5"), slot("x/gemini-2.5-pro")], lensSlots: [], distinctLineages: 0 }) as unknown as Roster
+    const holds = (modelId: string, pin: string) => !rosterProblemsFor(roster(modelId), [], { providerId: "relay", modelId: pin }).some((problem) => problem.includes("holds no slot"))
+    expect(holds("nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3.5-super-vl:free")).toBe(true)
+    expect(holds("nvidia/nemotron-3.5-super-vl:free", "NVIDIA/nemotron-3.5-super-vl:free")).toBe(true)
+    expect(holds("nvidia/nemotron-3.5-super-vl:free", "wrong/nemotron-3.5-super-vl:free")).toBe(false)
+    expect(holds("nvidia/nemotron-3.5-super-vl:free", "nemotron-3.5-super-vl:free")).toBe(true)
+    expect(holds("claude-sonnet-4-5", "claude-sonnet-4-5-20250929")).toBe(true)
+    expect(holds("anthropic/claude-sonnet-4-5", "anthropic/claude-sonnet-4-5-20250929")).toBe(true)
+    expect(sameVendorPath("a/b/m", "a/b/m-2025")).toBe(true)
+    expect(sameVendorPath("a/m", "m")).toBe(false)
+  })
+
+  test("a `--provider-model` with an empty `/`-separated segment refuses at stage 1", async () => {
+    const env = await setup()
+    const { overrides, host, meter } = overridesFor(env, { gates: closedGates })
+    const result = await captured(() => main(argvWith(env, "relay/nvidia/m1", ["nvidia/m1", "vendor//m2"]), overrides))
+    expect(result.code).toBe(1)
+    expect(result.text).toContain("FAIL  managed host provider block")
+    expect(result.text).toContain("the model id `vendor//m2` has an empty `/`-separated segment")
+    expect(host.started).toEqual([])
+    expect(meter.started).toEqual([])
+  })
 })
 
 /**

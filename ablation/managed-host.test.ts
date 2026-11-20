@@ -233,7 +233,12 @@ describe("the generated config and the provider block", () => {
     for (const url of ["http://127.0.0.1:9/v1", "http://localhost:9/v1", "http://[::1]:9/v1", "https://router.example/v1"]) {
       expect(providerBlockProblems({ ...BLOCK, baseURL: url }), url).toEqual([])
     }
-    expect(providerBlockProblems({ ...BLOCK, models: ["vendor/m1"] }).join("\n")).toContain("contains `/`")
+    // A router's `vendor/model` id is accepted; the host splits the pin at its first `/` only.
+    expect(providerBlockProblems({ ...BLOCK, models: ["vendor/m1"] })).toEqual([])
+    expect(providerBlockProblems({ ...BLOCK, models: ["nvidia/nemotron-3.5-super-vl:free"] })).toEqual([])
+    for (const model of ["/m1", "m1/", "vendor//m1", "/"]) {
+      expect(providerBlockProblems({ ...BLOCK, models: [model] }).join("\n"), model).toContain("has an empty `/`-separated segment")
+    }
     expect(providerBlockProblems({ ...BLOCK, models: [" m1"] }).join("\n")).toContain("is blank or padded")
   })
 

@@ -291,7 +291,9 @@ export function providerBlockProblems(block: ProviderBlock): string[] {
   const seen = new Set<string>()
   for (const model of block.models) {
     if (model.trim().length === 0 || model !== model.trim()) problems.push(`the model id ${JSON.stringify(model)} is blank or padded`)
-    else if (model.includes("/")) problems.push(`the model id \`${model}\` contains \`/\`, which the host reads as a provider separator`)
+    // A model id may hold `/` (a router's `vendor/model`): the host splits `provider/model` at the first `/` only,
+    // and the rest is the model id. Each `/`-separated segment must be non-empty.
+    else if (model.split("/").some((segment) => segment.length === 0)) problems.push(`the model id \`${model}\` has an empty \`/\`-separated segment`)
     else if (seen.has(model)) problems.push(`the model id \`${model}\` is named twice`)
     seen.add(model)
   }

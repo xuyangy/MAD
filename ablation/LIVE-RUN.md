@@ -1057,7 +1057,9 @@ copy, removed on success, on refusal, on a thrown error and on SIGINT or SIGTERM
   not one, that the managed host sets itself (`PATH`, `HOME`, the XDG and proxy variables,
   `OPENCODE_*`), or that configures the host's runtime or connections (`NODE_*`, `BUN_*`,
   `NPM_CONFIG_*`, `LD_*`, `DYLD_*`, `SSL_CERT_*`, `ALL_PROXY`); a credential variable that is unset or
-  empty; and a repeated, blank, padded or `/`-containing model id;
+  empty; a repeated, blank or padded model id, or one with an empty `/`-separated segment; and, for a pin
+  whose model id holds `/`, a configured id under another vendor path that selection's identity rule reads
+  as the pinned model;
 - a binary that is not the measured build, refused by its hash before it is started; a host whose
   version is not the measured one, or whose effective config or provider registry, for its own
   directory or for `--directory`, is not the generated one;
@@ -1129,7 +1131,12 @@ environment, never on a command line. On the launcher path that key is the relay
 block's URL is the relay's. The block is refused when its URL is not https (plain http
 only to 127.0.0.1, ::1 or localhost) or carries a user name, password, query string or fragment, when
 the credential variable's name is one the host itself sets, and when a model id is blank, padded,
-repeated or contains `/`.
+repeated or has an empty `/`-separated segment. A model id may hold `/`, as a router's `vendor/model`
+does: the pin `router/nvidia/nemotron-3.5-super-vl:free` names provider `router` and model
+`nvidia/nemotron-3.5-super-vl:free`, split at the first `/` only, as the host splits it. A pin whose
+model id holds `/` must match a configured id's vendor path (everything before its last `/`) as well
+as its identity, at stage 1 and in the stage-2 roster, so `router/wrong/nemotron-3.5-super-vl:free`
+refuses rather than resolving to the NVIDIA model. The OAuth route's model ids still refuse `/`.
 
 It starts `opencode serve --hostname 127.0.0.1 --port 0` with an environment built from nothing: a fixed
 system `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`), `HOME` and the four XDG directories in private
