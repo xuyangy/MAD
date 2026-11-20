@@ -761,6 +761,13 @@ export function deniedWork(
     (finding) => finding.unresolved !== undefined && !finding.unresolved.reason.startsWith("the run was cancelled"),
   ).length
   if (stranded > 0) parts.push(`${stranded} finding(s) were left unresolved`)
+  // A tool step the run's own ledger refused never reaches the journal, so the record's ledger is its only trace;
+  // its model may have dropped out of that turn without stranding a finding.
+  const ledgerRefused = record.ledger.refusedSteps ?? []
+  if (ledgerRefused.length > 0) {
+    const first = ledgerRefused[0]!
+    parts.push(`${ledgerRefused.length} tool step(s) were refused by the run's own ledger, beginning in ${first.stage}: ${first.reason}`)
+  }
   // Every cause counts: a halted or stopped admission denied the work as surely as
   // an exhausted allowance did.
   const refusals = refused.filter(

@@ -881,7 +881,7 @@ describe("runPairedBlocks — refusals after the lock release it and spend nothi
 })
 
 describe("deniedWork — which refusals fail which slot (story 2-5c review)", () => {
-  const clean = { skippedForBudget: [], findings: [] } as unknown as RunRecord
+  const clean = { skippedForBudget: [], findings: [], ledger: { refusedSteps: undefined } } as unknown as RunRecord
   const refusal = (over: Partial<RefusedAdmission>): RefusedAdmission => ({
     block: 1,
     phase: "on",
@@ -905,10 +905,26 @@ describe("deniedWork — which refusals fail which slot (story 2-5c review)", ()
   })
 
   test("a finding left unresolved by a cancellation is not a denial; one stranded by budget is", () => {
-    const cancelled = { skippedForBudget: [], findings: [{ unresolved: { diedAtStage: "judge", reason: "the run was cancelled while it was being judged" } }] } as unknown as RunRecord
-    const stranded = { skippedForBudget: [], findings: [{ unresolved: { diedAtStage: "judge", reason: "the token budget (255000) ran out" } }] } as unknown as RunRecord
+    const cancelled = { ...clean, findings: [{ unresolved: { diedAtStage: "judge", reason: "the run was cancelled while it was being judged" } }] } as unknown as RunRecord
+    const stranded = { ...clean, findings: [{ unresolved: { diedAtStage: "judge", reason: "the token budget (255000) ran out" } }] } as unknown as RunRecord
     expect(deniedWork(cancelled, [], 1, "on")).toBeNull()
     expect(deniedWork(stranded, [], 1, "on")).toContain("1 finding(s)")
+  })
+
+  test("a tool step the run's own ledger refused is a denial, though no finding was stranded and the journal holds no refusal", () => {
+    const refused = {
+      ...clean,
+      ledger: {
+        refusedSteps: [
+          { stage: "judge", reason: "the run's own ledger refused a further judge request inside this attempt" },
+          { stage: "debate", reason: "the run's own ledger refused a further debate request inside this attempt" },
+        ],
+      },
+    } as unknown as RunRecord
+    expect(deniedWork(refused, [], 1, "on")).toBe(
+      "2 tool step(s) were refused by the run's own ledger, beginning in judge: the run's own ledger refused a further judge request inside this attempt",
+    )
+    expect(deniedWork({ ...clean, ledger: { refusedSteps: [] } } as unknown as RunRecord, [], 1, "on")).toBeNull()
   })
 })
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { cancelledTurn } from "../ports/model-backend.ts"
-import { settlementOf } from "./settlement.ts"
+import { settlementOf, stageGatedTurn } from "./settlement.ts"
 
 describe("settlementOf — story 2-8c3a's `abandoned`", () => {
   test("an abandoned unknown keeps the flag on its settlement", () => {
@@ -48,5 +48,42 @@ describe("settlementOf — a turn the backend ended before its prompt", () => {
   test("usage on the envelope wins over the marker, so a reported bill is never dropped", () => {
     const usageUnknown = { executionId: "e", why: "w" }
     expect(settlementOf({ ...cancelledTurn("s"), usageUnknown }, false)).toEqual({ kind: "unknown", why: "w", executionId: "e" })
+  })
+})
+
+describe("stageGatedTurn — a step the run's own ledger refuses is recorded by the caller", () => {
+  const turn = () => {
+    const asked: unknown[] = []
+    return {
+      asked,
+      turn: {
+        admitStep: async (retry?: unknown) => {
+          asked.push(retry ?? null)
+          return { ok: true as const, step: 2, settle: async () => {} }
+        },
+        settleFirst: async () => {},
+      },
+    }
+  }
+
+  test("refused: onRefused hears the reason once, the experiment is never asked, and the decision carries the same reason", async () => {
+    const inner = turn()
+    const heard: string[] = []
+    const gated = stageGatedTurn(inner.turn, () => false, "judge", (reason) => heard.push(reason))!
+    const decision = await gated.admitStep()
+    expect(decision).toEqual({ ok: false, cause: "budget", reason: "the run's own ledger refused a further judge request inside this attempt" })
+    expect(heard).toEqual(["the run's own ledger refused a further judge request inside this attempt"])
+    expect(inner.asked).toEqual([])
+  })
+
+  test("allowed: the experiment is asked and onRefused hears nothing; without onRefused a refusal still refuses", async () => {
+    const inner = turn()
+    const heard: string[] = []
+    const allowed = stageGatedTurn(inner.turn, () => true, "debate", (reason) => heard.push(reason))!
+    expect((await allowed.admitStep()).ok).toBe(true)
+    expect(inner.asked).toHaveLength(1)
+    expect(heard).toEqual([])
+    const silent = stageGatedTurn(turn().turn, () => false, "discover")!
+    expect((await silent.admitStep()).ok).toBe(false)
   })
 })

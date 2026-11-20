@@ -94,6 +94,8 @@ import { z } from "zod"
 import {
   ceilingClause,
   mayISpend,
+  recordRefusedStep,
+  stoppedOnUnknownUsage,
   recordTurn,
   recordUnknownTurn,
   unknownUsageCount,
@@ -438,7 +440,9 @@ async function runJudgeTurn<T>(
         return { refused: false, envelope: cancelledTurn<T>(slot), attempts: attempt - 1 }
       }
       settle = decision.settle
-      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "judge"), "judge")
+      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "judge"), "judge", (reason) =>
+        recordRefusedStep(input.ledger, "judge", reason),
+      )
     }
     let envelope: Envelope<T>
     let threw = false
@@ -1142,12 +1146,18 @@ export async function judge(input: JudgeInput): Promise<JudgeStageResult> {
    */
   let turnsBefore = 0
   const strandedWhere = (): StrandedWhere => {
+    // Under the unknown-usage stop the budget may be far from spent, so the clause names no budget.
+    const unknownStop = stoppedOnUnknownUsage(ledger)
     if (counts.turns === 0) {
-      return `before judging could start — the budget was already spent by the time judging began`
+      return unknownStop
+        ? `before judging could start — the run had stopped spending by the time judging began`
+        : `before judging could start — the budget was already spent by the time judging began`
     }
     return counts.turns > turnsBefore
       ? `while it was being judged`
-      : `before it could be judged at all — an earlier finding used the last of the budget`
+      : unknownStop
+        ? `before it could be judged at all — the run had stopped spending before its turn`
+        : `before it could be judged at all — an earlier finding used the last of the budget`
   }
 
   /** One place records a verdict, so it cannot be written without its entry. */
@@ -2392,6 +2402,17 @@ export async function judge(input: JudgeInput): Promise<JudgeStageResult> {
         `UNRESOLVED section with the evidence they accumulated — nothing was dropped.`,
       detail: { cap: ledger.cap, unresolved: strandedByBudget, admission: refusedBy },
     })
+  } else if (strandedByBudget > 0 && stoppedOnUnknownUsage(ledger)) {
+    // The run's own gate refused because a turn's usage was not reported, whatever was spent.
+    warnings.push({
+      code: "unresolved-findings",
+      stage: "judge",
+      message:
+        `UNKNOWN-USAGE STOP IN JUDGING: ${strandedByBudget} finding(s) were still undecided when the ` +
+        `run stopped spending because a turn's usage was not reported. They are reported in the UNRESOLVED ` +
+        `section with the evidence they accumulated — nothing was dropped.`,
+      detail: { cap: ledger.cap, unresolved: strandedByBudget, unknownUsageStop: true },
+    })
   } else if (strandedByBudget > 0) {
     warnings.push({
       code: "unresolved-findings",
@@ -2482,8 +2503,10 @@ export async function judge(input: JudgeInput): Promise<JudgeStageResult> {
  */
 type StrandedWhere =
   | `before judging could start — the budget was already spent by the time judging began`
+  | `before judging could start — the run had stopped spending by the time judging began`
   | `while it was being judged`
   | `before it could be judged at all — an earlier finding used the last of the budget`
+  | `before it could be judged at all — the run had stopped spending before its turn`
 
 /**
  * AD-6d — mark one finding as undecided because the money ran out.
@@ -2524,8 +2547,8 @@ function strand(
     kind: "judge-budget-exhausted",
     body:
       admissionReason === undefined
-        ? `Judging stopped ${where}: the token budget ran out. This finding was left undecided rather ` +
-          `than dropped, and whatever earlier steps produced for it is recorded above.`
+        ? `Judging stopped ${where}: ${stoppedOnUnknownUsage(ledger) ? "a turn's usage was not reported, so the run stopped spending" : "the token budget ran out"}. ` +
+          `This finding was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above.`
         : `Judging stopped ${where}: the experiment's admission refused the next request. This finding ` +
           `was left undecided rather than dropped, and whatever earlier steps produced for it is recorded above.`,
   })

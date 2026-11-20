@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import type { BudgetLedger } from "../budget/ledger.ts"
-import { emptyLedger, emptyTokenUsage, recordTurn } from "../domain/run-record.ts"
+import { emptyLedger, emptyTokenUsage, recordTurn, recordUnknownTurn } from "../domain/run-record.ts"
 import type { Entry, Finding, Severity } from "../domain/finding.ts"
 import type { Refusal } from "../domain/refusal.ts"
 import type { LensSlot, Roster, RosterSlot } from "../domain/roster.ts"
@@ -583,6 +583,24 @@ describe("AD-15 / AD-6d — the budget runs out", () => {
     expect(f.verdict).toBeUndefined()
     expect(f.unresolved?.diedAtStage).toBe("judge")
     expect(f.history.some((e) => e.kind === "judge-budget-exhausted")).toBe(true)
+  })
+
+  test("under the unknown-usage stop, judging never starts and the reason names the unknown, not a budget", async () => {
+    // The cap is far from spent; an earlier turn's usage was not reported and the run stops on that.
+    const ledger = { ...emptyLedger(1_000_000), stopOnUnknownUsage: true } as BudgetLedger
+    recordUnknownTurn(ledger, { slot: "discovery-2", stage: "discover", attempt: 1, executionId: "exec-1", why: "HTTP 503" })
+    const f = argued()
+    const result = await run([f], { ledger })
+    expect(result.turns).toBe(0)
+    expect(f.unresolved?.reason).toBe(
+      "the run stopped spending because a turn's usage was not reported before judging could start — the run had stopped spending by the time judging began",
+    )
+    const entry = f.history.find((e) => e.kind === "judge-budget-exhausted")!
+    expect(entry.body).toContain("a turn's usage was not reported, so the run stopped spending")
+    expect(entry.body).not.toContain("budget ran out")
+    const warning = result.warnings.find((w) => w.code === "unresolved-findings")!
+    expect(warning.message.startsWith("UNKNOWN-USAGE STOP IN JUDGING: 1 finding(s) were still undecided")).toBe(true)
+    expect(warning.message).not.toContain("token cap")
   })
 
   test("a cap ALREADY SPENT by an earlier stage strands everything, and says so differently", async () => {
@@ -1770,6 +1788,11 @@ describe("judge — the per-request admission seam (story 2-5c)", () => {
       expect(refused.ok ? "" : refused.reason).toContain("further judge request")
     }
     expect(admission.steps).toEqual([])
+    // No journal line is written for them, so the ledger keeps the only record, one per refused step.
+    expect(ledger.refusedSteps).toEqual(
+      backend.admittedTurns.map(() => ({ stage: "judge", reason: "the run's own ledger refused a further judge request inside this attempt" })),
+    )
+    expect(ledger.refusedSteps!.length).toBeGreaterThan(0)
   })
 
   test("every role asks, and every admitted attempt is settled", async () => {

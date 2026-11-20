@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import type { ZodType } from "zod"
 
 import { createLimiter } from "../budget/limiter.ts"
-import { emptyLedger, emptyTokenUsage } from "../domain/run-record.ts"
+import { emptyLedger, emptyTokenUsage, recordUnknownTurn } from "../domain/run-record.ts"
 import { CODING_DISCOVERY_GENERALIST as DISCOVERY_INSTRUCTIONS } from "../instructions/coding/discovery.ts"
 import type { BackendCapabilities, Envelope, ModelBackend } from "../ports/model-backend.ts"
 import { selectRoster } from "../roster/select.ts"
@@ -1017,6 +1017,27 @@ describe("discover — AD-15 / CAP-7: the budget gate (story 8)", () => {
     })
   })
 
+  test("under the unknown-usage stop, unasked slots are blamed on that stop, never on a budget nobody spent", async () => {
+    const ledger = { ...emptyLedger(1_000_000), stopOnUnknownUsage: true }
+    recordUnknownTurn(ledger, { slot: "discovery-9", stage: "discover", attempt: 1, executionId: "exec-0", why: "HTTP 503" })
+    const out = await discover({
+      roster: rosterOf(2, THREE_MODELS),
+      backend: new FakeBackend(answering(["discovery-1", "discovery-2"])),
+      instructions: DISCOVERY_INSTRUCTIONS,
+      input: "diff",
+      clock: fakeClock(),
+      ledger,
+    })
+    expect(out.skippedForBudget).toEqual(["discovery-1", "discovery-2"])
+    const truncated = out.warnings.find((w) => w.code === "discovery-truncated")!
+    expect(truncated.message.startsWith("UNKNOWN-USAGE STOP TRUNCATED DISCOVERY: 2 pool slot(s)")).toBe(true)
+    expect(truncated.message).toContain("because the unknown-usage stop refused them, because an earlier turn's usage was not reported")
+    expect(truncated.message).not.toContain("would have taken the run past")
+    const reduced = out.warnings.find((w) => w.code === "denominator-reduced")!
+    expect(reduced.message).toContain("2 were never asked: the unknown-usage stop refused their turn, because an earlier turn's usage was not reported.")
+    expect(reduced.message).not.toContain("budget ran out")
+  })
+
   test("`discovery-truncated` is raised ONCE, and counts pool and lens slots apart", async () => {
     // An unasked POOL slot costs the co-discovery denominator every later
     // fraction divides by; an unasked LENS slot costs only that lens's vantage
@@ -1195,6 +1216,10 @@ describe("discover — an unknown bill is recorded as unknown (story 2.3, AC1)",
     // And nothing was invented to fill the gap: no entry, no zero, no total.
     expect(ledger.entries).toEqual([])
     expect(ledger.total).toEqual(emptyTokenUsage())
+    // The retry was refused by the unknown-usage stop, with the budget unreached, so the drop-out names that stop.
+    const droppedOut = discovered.warnings.find((w) => w.code === "model-dropped-out")
+    expect(droppedOut?.message).toContain("failed once, and the unknown-usage stop (an earlier turn's usage was not reported) refused the retry")
+    expect(droppedOut?.message).not.toContain("the budget refused the retry")
 
     // The slot still reports as a drop-out, because it IS one — the model
     // failed. What changed is only that MAD did not ask it a second time.
@@ -1333,6 +1358,8 @@ describe("discover — the per-request admission seam (story 2-5c)", () => {
     expect(refused).toMatchObject({ ok: false, cause: "budget" })
     expect(refused.ok ? "" : refused.reason).toContain("the run's own ledger refused a further discover request")
     expect(admission.steps).toHaveLength(1)
+    // No journal line is written for it, so the ledger keeps the only record.
+    expect(ledger.refusedSteps).toEqual([{ stage: "discover", reason: "the run's own ledger refused a further discover request inside this attempt" }])
   })
 
   test("story 2-8c2 — an admission that hands out no handle passes none to the backend", async () => {

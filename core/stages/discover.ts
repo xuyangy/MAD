@@ -111,6 +111,9 @@ import type { RecoveryPlan, RosterSlot, Roster } from "../domain/roster.ts"
 import {
   ceilingNamed,
   mayISpend,
+  ownGateCause,
+  recordRefusedStep,
+  stoppedOnUnknownUsage,
   recordTurn,
   recordUnknownTurn,
   unknownUsageCount,
@@ -448,7 +451,9 @@ async function runWithOneRetry(
         }
       }
       settle = decision.settle
-      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "discover"), "discover")
+      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "discover"), "discover", (reason) =>
+        recordRefusedStep(input.ledger, "discover", reason),
+      )
     }
     let envelope: Envelope<DiscoveryEnvelope>
     let threw = false
@@ -582,6 +587,13 @@ function notReplacedReason(entry: NotReplaced): string {
     case "cancelled":
       return "the run was stopped before a replacement was dispatched"
   }
+}
+
+/** The run's own gate behind a refused retry, in words (`ownGateCause`). */
+const RETRY_REFUSER: Record<"budget" | "unknown-usage" | "either", string> = {
+  budget: "the budget",
+  "unknown-usage": "the unknown-usage stop (an earlier turn's usage was not reported)",
+  either: "the budget or the unknown-usage stop",
 }
 
 export async function discover(input: DiscoverInput): Promise<DiscoverResult> {
@@ -779,7 +791,7 @@ export async function discover(input: DiscoverInput): Promise<DiscoverResult> {
             : `failed once, then its retry was refused (${describeRefusal(refusal)})`
           : outcome.attempts < 2
             ? outcome.admissionReason === undefined
-              ? `failed once, and the budget refused the retry`
+              ? `failed once, and ${RETRY_REFUSER[ownGateCause(input.ledger, "discover")]} refused the retry`
               : `failed once, and the experiment's admission refused the retry (${oneLine(outcome.admissionReason)})`
             : `failed twice`
       warnings.push({
@@ -1226,7 +1238,9 @@ export async function discover(input: DiscoverInput): Promise<DiscoverResult> {
     // CAP-5 — THE TITLE NAMES THE SAME CAUSES AS THE BODY: every gate behind a
     // skipped roster slot, and every gate behind a held replacement.
     const gates = new Set<"BUDGET" | "ADMISSION" | "UNKNOWN-USAGE STOP">()
-    if (admissionRefusals.size < skippedForBudget.length) gates.add("BUDGET")
+    // Under the unknown-usage stop the run's own gate refused for that reason, not for the budget.
+    const unknownStop = stoppedOnUnknownUsage(input.ledger)
+    if (admissionRefusals.size < skippedForBudget.length) gates.add(unknownStop ? "UNKNOWN-USAGE STOP" : "BUDGET")
     if (admissionRefusals.size > 0) gates.add("ADMISSION")
     for (const entry of heldReplacements) {
       gates.add(entry.reason === "budget" ? "BUDGET" : entry.reason === "admission" ? "ADMISSION" : "UNKNOWN-USAGE STOP")
@@ -1235,7 +1249,9 @@ export async function discover(input: DiscoverInput): Promise<DiscoverResult> {
     const cause =
       admissionRefusals.size === skippedForBudget.length
         ? `the experiment's admission refused them (${admissionReasons.join("; ")})`
-        : `doing so would have taken the run past ${ceilingNamed(input.ledger, "discover")}` +
+        : (unknownStop
+            ? "the unknown-usage stop refused them, because an earlier turn's usage was not reported"
+            : `doing so would have taken the run past ${ceilingNamed(input.ledger, "discover")}`) +
           (admissionReasons.length > 0 ? `, or the experiment's admission refused them (${admissionReasons.join("; ")})` : "")
     warnings.push({
       code: "discovery-truncated",
@@ -1278,15 +1294,19 @@ export async function discover(input: DiscoverInput): Promise<DiscoverResult> {
     const poolIds = new Set(executionPoolIds())
     const poolSkippedCount = skippedForBudget.filter((slot) => poolIds.has(slot)).length
     const poolAdmissionRefused = skippedForBudget.filter((slot) => poolIds.has(slot) && admissionRefusals.has(slot)).length
+    // Under the unknown-usage stop the run's own gate refused for that reason, not for the budget.
+    const ownGate = stoppedOnUnknownUsage(input.ledger)
+      ? "the unknown-usage stop refused their turn, because an earlier turn's usage was not reported"
+      : "the budget ran out before their turn"
     const becauseBudget =
       poolSkippedCount === 0
         ? ""
         : poolAdmissionRefused === poolSkippedCount
           ? ` ${poolSkippedCount} were never asked: the experiment's admission refused their turn.`
           : poolAdmissionRefused === 0
-            ? ` ${poolSkippedCount} were never asked: the budget ran out before their turn.`
+            ? ` ${poolSkippedCount} were never asked: ${ownGate}.`
             : // CAP-5 — a mixed set names both causes, neither alone.
-              ` ${poolSkippedCount} were never asked: the budget ran out before their turn, or the experiment's ` +
+              ` ${poolSkippedCount} were never asked: ${ownGate}, or the experiment's ` +
               `admission refused it.`
     // Ledger #7 — THE THIRD KNOWN CAUSE: the host reported a pool turn aborted.
     // Worded without an actor, because the report does not know one.

@@ -1078,8 +1078,9 @@ async function execute(
 
 /**
  * What a gate denied a returned adversarial run, or `null`: discovery slots
- * skipped for budget, findings stranded by anything but a cancellation, and any
- * refused adversarial admission of this run.
+ * skipped for budget, findings stranded by anything but a cancellation, tool
+ * steps the run's own ledger refused, and any refused adversarial admission of
+ * this run.
  */
 export function deniedAdversarialWork(record: RunRecord, refused: readonly AdversarialRefusal[], label: string): string | null {
   const parts: string[] = []
@@ -1089,6 +1090,12 @@ export function deniedAdversarialWork(record: RunRecord, refused: readonly Adver
     (finding) => finding.unresolved !== undefined && !finding.unresolved.reason.startsWith("the run was cancelled"),
   ).length
   if (stranded > 0) parts.push(`${stranded} finding(s) were left unresolved`)
+  // A tool step the run's own ledger refused never reaches the journal, so the record's ledger is its only trace.
+  const ledgerRefused = record.ledger.refusedSteps ?? []
+  if (ledgerRefused.length > 0) {
+    const first = ledgerRefused[0]!
+    parts.push(`${ledgerRefused.length} tool step(s) were refused by the run's own ledger, beginning in ${first.stage}: ${first.reason}`)
+  }
   const refusals = refused.filter((refusal) => refusal.label === label)
   if (refusals.length > 0) {
     const first = refusals[0]!

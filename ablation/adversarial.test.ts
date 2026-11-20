@@ -11,10 +11,11 @@ import { writeFileSync } from "node:fs"
 import { chmod, mkdir, readdir, readFile, rm, stat, symlink, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { emptyTokenUsage } from "../core/domain/run-record.ts"
+import { emptyTokenUsage, type RunRecord } from "../core/domain/run-record.ts"
 import { ADVERSARIAL_CASES } from "../fixtures/adversarial/material.ts"
 import { ADVERSARIAL_SEAL } from "../fixtures/adversarial/seal.ts"
 import {
+  deniedAdversarialWork,
   deliveryOf,
   deliveryProbe,
   furthestStage,
@@ -28,6 +29,7 @@ import {
   type AdversarialRunContext,
 } from "./adversarial.ts"
 import { spawnGit, type RunGit } from "./adversarial-materialize.ts"
+import type { AdversarialRefusal } from "./journal.ts"
 import { ADVERSARIAL_ALLOWANCES } from "./governor.ts"
 import { concurrencyProblem } from "./adversarial-schedule.ts"
 import { ATTEMPT_CONFIG, experimentRoot, frozenV3Copy, sealedSuite, targetFinding } from "./adversarial-read.fixture.ts"
@@ -1546,5 +1548,26 @@ describe("story 2-7f — the per-run host lifecycle", () => {
     expect("hostIsolation" in plain.schedule.config).toBe(false)
     expect(isolated.schedule.config).toMatchObject({ hostTools: { "*": false, StructuredOutput: true }, hostIsolation: "fresh-per-run" })
     expect(isolated.schedule.configDigest).not.toBe(plain.schedule.configDigest)
+  })
+})
+
+describe("deniedAdversarialWork — what a gate denied a returned adversarial run", () => {
+  const clean = { skippedForBudget: [], findings: [], ledger: { refusedSteps: undefined } } as unknown as RunRecord
+  const refusal = (label: string): AdversarialRefusal => ({ label, stage: "judge", slot: "discovery-1", attempt: 1, cause: "budget", reason: "allowance exhausted" })
+
+  test("nothing denied is null; another run's refusal is not this run's", () => {
+    expect(deniedAdversarialWork(clean, [], "case-1/a")).toBeNull()
+    expect(deniedAdversarialWork(clean, [refusal("case-2/a")], "case-1/a")).toBeNull()
+    expect(deniedAdversarialWork(clean, [refusal("case-1/a")], "case-1/a")).toContain("1 admission(s) were refused")
+  })
+
+  test("a tool step the run's own ledger refused is a denial, though no finding was stranded and the journal holds no refusal", () => {
+    const refused = {
+      ...clean,
+      ledger: { refusedSteps: [{ stage: "debate", reason: "the run's own ledger refused a further debate request inside this attempt" }] },
+    } as unknown as RunRecord
+    expect(deniedAdversarialWork(refused, [], "case-1/a")).toBe(
+      "1 tool step(s) were refused by the run's own ledger, beginning in debate: the run's own ledger refused a further debate request inside this attempt",
+    )
   })
 })

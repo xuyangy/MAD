@@ -50,16 +50,16 @@ export function stageGatedTurn(
   turn: AdmittedTurn | undefined,
   mayStep: () => boolean,
   stage: AdmissionStage,
+  onRefused?: (reason: string) => void,
 ): AdmittedTurn | undefined {
   if (turn === undefined) return undefined
   return {
     async admitStep(retry?: StepRetry): Promise<StepDecision> {
       if (!mayStep()) {
-        return {
-          ok: false,
-          cause: "budget",
-          reason: `the run's own ledger refused a further ${stage} request inside this attempt`,
-        }
+        const reason = `the run's own ledger refused a further ${stage} request inside this attempt`
+        // No journal line is written for it, so the caller keeps the only record (`TokenLedger.refusedSteps`).
+        onRefused?.(reason)
+        return { ok: false, cause: "budget", reason }
       }
       return turn.admitStep(retry)
     },

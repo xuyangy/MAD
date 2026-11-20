@@ -5,6 +5,8 @@ import { tokens } from "../test-support/fakes.ts"
 import {
   budgetReport,
   ceilingClause,
+  recordRefusedStep,
+  stoppedOnUnknownUsage,
   ceilingNamed,
   clampTokenCap,
   hasInheritedUsage,
@@ -688,5 +690,42 @@ describe("ledger #20 — a ledger with NO unknown-usage collection is UNAUDITED"
     // The comparison is not vacuous: the cap both admits and refuses here.
     expect(mayISpend(legacy(400), "judge")).toBe(true)
     expect(mayISpend(legacy(10), "judge")).toBe(false)
+  })
+})
+
+describe("the unknown-usage stop, named as the cause where it is one", () => {
+  const unknownStopped = (stop: boolean): BudgetLedger => {
+    const ledger = { ...emptyLedger(400), stopOnUnknownUsage: stop } as BudgetLedger
+    recordUnknownTurn(ledger, { slot: "discovery-1", stage: "discover", attempt: 1, executionId: "exec-1", why: "HTTP 503" })
+    return ledger
+  }
+
+  test("under the stop, an unknown is the reason, and ceilingClause names it rather than a budget nobody spent", () => {
+    const ledger = unknownStopped(true)
+    expect(stoppedOnUnknownUsage(ledger)).toBe(true)
+    expect(mayISpend(ledger, "judge")).toBe(false)
+    expect(ceilingClause(ledger, "judge")).toBe("the run stopped spending because a turn's usage was not reported")
+    expect(ceilingClause(ledger, "debate")).toBe("the run stopped spending because a turn's usage was not reported")
+    // The ceiling as a dial is still named as the ceiling: it describes the run's setting, not this refusal.
+    expect(ceilingNamed(ledger, "judge")).toBe("the token cap of 400")
+  })
+
+  test("without the stop, or with complete usage, nothing changes", () => {
+    expect(stoppedOnUnknownUsage(unknownStopped(false))).toBe(false)
+    expect(ceilingClause(unknownStopped(false), "judge")).toBe("the token budget (400) ran out")
+    const complete = { ...emptyLedger(400), stopOnUnknownUsage: true } as BudgetLedger
+    expect(stoppedOnUnknownUsage(complete)).toBe(false)
+    expect(ceilingClause(complete, "judge")).toBe("the token budget (400) ran out")
+  })
+
+  test("recordRefusedStep keeps every refused step in order, and a ledger with none carries no list", () => {
+    const ledger = emptyLedger(400) as BudgetLedger
+    expect(ledger.refusedSteps).toBeUndefined()
+    recordRefusedStep(ledger, "judge", "first")
+    recordRefusedStep(ledger, "debate", "second")
+    expect(ledger.refusedSteps).toEqual([
+      { stage: "judge", reason: "first" },
+      { stage: "debate", reason: "second" },
+    ])
   })
 })

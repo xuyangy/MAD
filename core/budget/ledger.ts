@@ -188,6 +188,36 @@ export function mayISpend(ledger: BudgetLedger, stage: SpendStage): boolean {
  * say" is not "nothing", so `mayISpend` refuses it under `stopOnUnknownUsage`
  * exactly as it refuses a known unknown.
  */
+/**
+ * Whether `mayISpend` refuses because a turn's usage is unknown under
+ * `stopOnUnknownUsage`, rather than because a ceiling was reached. It is
+ * checked first there, so when it holds it is the reason, whatever was spent.
+ */
+export function stoppedOnUnknownUsage(ledger: BudgetLedger): boolean {
+  return ledger.stopOnUnknownUsage && !usageIsComplete(ledger)
+}
+
+/** The clause `ceilingClause` gives a finding stranded by the unknown-usage stop; a reader of the record matches on it. */
+export const UNKNOWN_USAGE_STOP_CLAUSE = "the run stopped spending because a turn's usage was not reported"
+
+/**
+ * Which of the run's own gates can have refused `stage` in a finished run: the
+ * token budget, the unknown-usage stop, or either. Read after the fact, so it
+ * is exact only where it can be: with the stop in force and the stage's ceiling
+ * never reached by the end, the budget cannot have refused, so the stop did;
+ * with the ceiling reached, either may have.
+ */
+export function ownGateCause(ledger: BudgetLedger, stage: SpendStage): "budget" | "unknown-usage" | "either" {
+  if (!stoppedOnUnknownUsage(ledger)) return "budget"
+  const ceiling = stageCeiling(ledger, stage)
+  return ceiling === null || spent(ledger) < ceiling ? "unknown-usage" : "either"
+}
+
+/** Records a tool step the run's own ledger refused inside an admitted attempt (`TokenLedger.refusedSteps`). */
+export function recordRefusedStep(ledger: BudgetLedger, stage: SpendStage, reason: string): void {
+  ;(ledger.refusedSteps ??= []).push({ stage, reason })
+}
+
 export function usageIsComplete(ledger: TokenLedger): boolean {
   if (!usageIsAudited(ledger)) return false
   return ledger.unknownUsage.length === 0
@@ -511,6 +541,7 @@ export function ceilingClause(ledger: BudgetLedger, stage: SpendStage): string {
   // of the two failures: `(null)` at least announced itself as a bug.
   // Unreachable through the gate — an uncapped run never refuses a turn — but
   // these are exported helpers and an exported helper is a seam.
+  if (stoppedOnUnknownUsage(ledger)) return UNKNOWN_USAGE_STOP_CLAUSE
   if (ledger.cap === null) return "the run was stopped, though no token cap was set"
   const ceiling = stageCeiling(ledger, stage)
   if (ceiling === null || ceiling === ledger.cap) {

@@ -3684,3 +3684,105 @@ describe("the JUDGE summary reports a host-aborted check (ledger #7)", () => {
     expect(rendered).not.toContain("NEVER COMPLETED")
   })
 })
+
+describe("the report names the run's own gate exactly: the budget, the unknown-usage stop, or either", () => {
+  const debateCounts = (partial: Partial<DebateCounts> = {}): DebateCounts => ({
+    debated: 1,
+    converged: 1,
+    convergedUncontested: 0,
+    convergedUnsure: 0,
+    stalled: 0,
+    cap: 0,
+    unresolved: 0,
+    rounds: 2,
+    turns: 4,
+    attempts: 4,
+    ...partial,
+  })
+  const stopped = (rec: RunRecord): RunRecord => {
+    rec.ledger.stopOnUnknownUsage = true
+    billedUncounted(rec, "HTTP 503")
+    return rec
+  }
+
+  test("a slot unasked under the stop with the budget never reached is blamed on the stop, in every sentence", () => {
+    const rec = stopped(record([], 1, ["security", "tests"]))
+    rec.ledger.cap = 1_000_000
+    rec.skippedForBudget = ["discovery-lens-tests"]
+    const rendered = output(rec)
+    expect(rendered).toContain("NEVER ASKED: the unknown-usage stop refused this slot")
+    expect(rendered).toContain("1 of them were NEVER ASKED, refused by the unknown-usage stop")
+    expect(rendered).not.toContain("the budget refused this slot")
+    expect(rendered).not.toContain("refused by the budget")
+    // The BUDGET block at the foot of the report says the same.
+    expect(rendered).toContain("1 discovery slot(s) were never asked, because the unknown-usage stop refused them")
+    expect(rendered).not.toContain("to stay inside discovery's share")
+  })
+
+  test("mixed refusals under the stop: the headline names the stop and the admission, as the count does", () => {
+    const lensRun = stopped(record([], 0, ["security"]))
+    lensRun.ledger.cap = 1_000_000
+    const [pool, lens] = [lensRun.roster.slots[0]!.slot, lensRun.roster.lensSlots[0]!.slot]
+    lensRun.skippedForBudget = [pool, lens]
+    lensRun.warnings = [
+      {
+        code: "discovery-truncated",
+        stage: "discover",
+        message: "UNKNOWN-USAGE STOP AND ADMISSION TRUNCATED DISCOVERY",
+        detail: { slots: [pool, lens], admission: { [lens]: "refused by the experiment" } },
+      },
+    ]
+    const rendered = output(lensRun)
+    expect(rendered).toContain(
+      "  NOTHING WAS EXAMINED — the unknown-usage stop or the experiment's admission refused every slot before any model was asked.",
+    )
+    expect(rendered).toContain("because the unknown-usage stop refused them (an earlier turn's usage was not reported) or because the experiment's admission refused them")
+    expect(rendered).toContain("2 discovery slot(s) (1 pool, 1 lens) were never asked, because the unknown-usage stop refused them (an earlier turn's usage was not reported) or because the experiment's admission refused them")
+  })
+
+  test("nothing examined under the stop says the stop refused every slot, and why they were never asked", () => {
+    const starved = stopped(record([], 0))
+    starved.ledger.cap = 1_000_000
+    starved.skippedForBudget = ["discovery-1"]
+    const rendered = output(starved)
+    expect(rendered).toContain("NOTHING WAS EXAMINED — the unknown-usage stop refused every slot before any model was asked.")
+    expect(rendered).toContain(
+      "were never asked, because the unknown-usage stop refused them (an earlier turn's usage was not reported).",
+    )
+    expect(rendered).not.toContain("the budget ran out before any model was asked")
+  })
+
+  test("with the stop in force and the ceiling reached, either gate may have refused, and the report says both", () => {
+    const starved = stopped(record([], 0))
+    starved.ledger.cap = 0
+    starved.skippedForBudget = ["discovery-1"]
+    const rendered = output(starved)
+    expect(rendered).toContain("NOTHING WAS EXAMINED — the budget or the unknown-usage stop refused every slot before any model was asked.")
+    expect(rendered).toContain("to stay inside the token budget, or because the unknown-usage stop refused them")
+  })
+
+  test("debate's unresolved line counts each cause from the findings' own stranding reasons", () => {
+    const byStop = finding({ severity: "high", file: "a.ts", route: "debate", routeReason: "contested" })
+    byStop.unresolved = { diedAtStage: "debate", reason: "the run stopped spending because a turn's usage was not reported after round 1 of 3" }
+    const byBudget = finding({ severity: "high", file: "b.ts", route: "debate", routeReason: "contested" })
+    byBudget.unresolved = { diedAtStage: "debate", reason: "the token budget (40) ran out after round 1 of 3" }
+    const route = { toDebate: 2, toJudge: 0, toJudgeAtThreshold: 0, toJudgeNoPrior: 0 }
+    const onlyStop = output(record([byStop], 3, [], 0.8, route, debateCounts({ converged: 0, unresolved: 1, rounds: 1, turns: 2 })))
+    expect(onlyStop).toContain("1 finding(s) never reached an exit: the run stopped spending because a turn's usage was not reported.")
+    const mixed = output(record([byStop, byBudget], 3, [], 0.8, route, debateCounts({ converged: 0, unresolved: 2, rounds: 1, turns: 2 })))
+    expect(mixed).toContain(
+      "2 finding(s) never reached an exit: the token budget ran out for 1, and for 1 the run stopped spending because a turn's usage was not reported.",
+    )
+  })
+
+  test("the judge summary splits its own gate's strands into the budget and the unknown-usage stop", () => {
+    const byStop = finding({ severity: "high", file: "a.ts" })
+    byStop.unresolved = { diedAtStage: "judge", reason: "the run stopped spending because a turn's usage was not reported while it was being judged" }
+    const rendered = output(
+      record([byStop], 1, [], 0.8, undefined, undefined, DEFAULT_MAX_ROUNDS, { ...JUDGE_COUNTS, judged: 3, unresolved: 2, unresolvedByCancellation: 0 }),
+    )
+    expect(rendered).toContain("1 stranded by the budget, 1 stranded by the unknown-usage stop")
+    expect(rendered).toContain("1 finding(s) ran out of budget before a verdict")
+    expect(rendered).toContain("1 finding(s) were left undecided when the run stopped spending because a turn's usage was not reported, and are in the")
+  })
+})

@@ -232,6 +232,13 @@ export interface LateUsageReconciliation {
   stillUnknown: number
 }
 
+/** A tool step the run's own ledger refused inside an admitted attempt. */
+export interface RefusedStep {
+  stage: "discover" | "debate" | "judge"
+  /** Why the ledger refused it, as the stage's gate stated it. */
+  reason: string
+}
+
 export interface TokenLedger {
   entries: LedgerEntry[]
   total: TokenUsage
@@ -286,6 +293,14 @@ export interface TokenLedger {
    * because one unknown is all it takes for the comparison to be impossible.
    */
   stopOnUnknownUsage: boolean
+  /**
+   * Every later request inside an admitted attempt (a tool step) that the run's
+   * own ledger refused (`core/stages/settlement.ts`'s `stageGatedTurn`), in
+   * order. Such a refusal never reaches the experiment's admission, so this is
+   * its only record; the attempt it cut short may have left its model out of
+   * that turn without stranding a finding. Absent when none was refused.
+   */
+  refusedSteps?: RefusedStep[]
   /**
    * AD-15 — the ceiling, in tokens, and `null` MEANS "no ceiling". Required and
    * never optional, for the same reason `RunRecord.threshold` is: absent and

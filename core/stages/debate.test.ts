@@ -6,7 +6,7 @@ import { mayISpend, spent, type BudgetLedger } from "../budget/ledger.ts"
 import type { CoDiscovery, Entry, Finding, Severity } from "../domain/finding.ts"
 import type { Refusal } from "../domain/refusal.ts"
 import type { LensSlot, Roster, RosterSlot } from "../domain/roster.ts"
-import { emptyLedger, withShares, type RunRecord } from "../domain/run-record.ts"
+import { emptyLedger, recordUnknownTurn, withShares, type RunRecord } from "../domain/run-record.ts"
 import { CODING_DEBATE_GENERALIST } from "../instructions/coding/debate.ts"
 import { CODING_LENS_INSTRUCTIONS } from "../instructions/coding/lenses.ts"
 import { cancelledTurn, type ModelBackend } from "../ports/model-backend.ts"
@@ -2284,6 +2284,11 @@ describe("debate — the per-request admission seam (story 2-5c)", () => {
       expect(refused.ok ? "" : refused.reason).toContain("further debate request")
     }
     expect(admission.steps).toEqual([])
+    // No journal line is written for them, so the ledger keeps the only record, one per refused step.
+    expect(ledger.refusedSteps).toEqual(
+      backend.admittedTurns.map(() => ({ stage: "debate", reason: "the run's own ledger refused a further debate request inside this attempt" })),
+    )
+    expect(ledger.refusedSteps!.length).toBeGreaterThan(0)
   })
 
   test("every participant's attempt asks, and is settled", async () => {
@@ -2300,6 +2305,32 @@ describe("debate — the per-request admission seam (story 2-5c)", () => {
     const asked = admission.asked.map((request) => `${request.stage}/${request.slot}/${request.attempt}`).sort()
     expect(asked).toEqual(["debate/discovery-1/1", "debate/discovery-2/1"])
     expect(admission.settlements.map((entry) => entry.settlement.kind)).toEqual(["usage", "usage"])
+  })
+
+  test("under the unknown-usage stop, no round runs and every sentence names the unknown, not a budget", async () => {
+    // The cap is far from spent; an earlier turn's usage was not reported and the run stops on that.
+    const ledger = { ...emptyLedger(1_000_000), stopOnUnknownUsage: true } as BudgetLedger
+    recordUnknownTurn(ledger, { slot: "discovery-2", stage: "discover", attempt: 1, executionId: "exec-1", why: "HTTP 503" })
+    const finding = contested()
+    const result = await run(
+      [finding],
+      {
+        "discovery-1": [says({ findingId: "f-1", position: "upholds" })],
+        "discovery-2": [says({ findingId: "f-1", position: "denies" })],
+      },
+      { ledger },
+    )
+    expect(result.turns).toBe(0)
+    expect(finding.unresolved?.reason).toBe(
+      "the run stopped spending because a turn's usage was not reported before its first round could run — the run had stopped spending by the time debate started",
+    )
+    const entry = finding.history.find((e) => e.kind === "budget-exhausted")!
+    expect(entry.body).toContain("a turn's usage was not reported, so the run stopped spending")
+    const warning = result.warnings.find((w) => w.code === "unresolved-findings")!
+    expect(warning.message.startsWith("UNKNOWN-USAGE STOP IN DEBATE: 1 contested finding(s)")).toBe(true)
+    expect(warning.message).not.toContain("token cap")
+    expect(warning.message).toContain("before the run stopped spending because a turn's usage was not reported")
+    expect(warning.message).not.toContain("budget ran out")
   })
 
   test("a refused participant strands the round on the budget path, with no drop-out and no exit", async () => {

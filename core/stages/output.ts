@@ -102,7 +102,9 @@ import {
   budgetReport,
   ceilingNamed,
   hasInheritedUsage,
+  ownGateCause,
   spentTokens,
+  UNKNOWN_USAGE_STOP_CLAUSE,
   unknownUsageClause,
   usageByOrigin,
   usageIsAudited,
@@ -295,6 +297,28 @@ function admissionRefusedSlots(record: RunRecord): Set<string> {
 
 type SkipCause = "budget" | "admission" | "mixed"
 
+/** The run's own gate behind an unasked slot, in words (`ownGateCause`): the budget, the unknown-usage stop, or either. */
+function ownGateWords(record: RunRecord): { noun: string; refused: string } {
+  switch (ownGateCause(record.ledger, "discover")) {
+    case "budget":
+      return { noun: "the budget", refused: "to stay inside the token budget" }
+    case "unknown-usage":
+      return { noun: "the unknown-usage stop", refused: "because the unknown-usage stop refused them (an earlier turn's usage was not reported)" }
+    case "either":
+      return {
+        noun: "the budget or the unknown-usage stop",
+        refused: "to stay inside the token budget, or because the unknown-usage stop refused them (an earlier turn's usage was not reported)",
+      }
+  }
+}
+
+/** How many of a stage's findings were stranded by the unknown-usage stop, read off their stranding reasons. */
+function strandedByUnknownStop(record: RunRecord, stage: "debate" | "judge"): number {
+  return record.findings.filter(
+    (finding) => finding.unresolved?.diedAtStage === stage && finding.unresolved.reason.startsWith(UNKNOWN_USAGE_STOP_CLAUSE),
+  ).length
+}
+
 function skipCauseOf(record: RunRecord, slots: readonly string[]): SkipCause {
   const admission = admissionRefusedSlots(record)
   const byAdmission = slots.filter((slot) => admission.has(slot)).length
@@ -303,15 +327,16 @@ function skipCauseOf(record: RunRecord, slots: readonly string[]): SkipCause {
 }
 
 /** Why the slots were never asked, as a clause that follows "were never asked". */
-function whyUnasked(cause: SkipCause): string {
+function whyUnasked(cause: SkipCause, record: RunRecord): string {
+  const own = ownGateWords(record)
   switch (cause) {
     case "budget":
-      return "to stay inside the token budget"
+      return own.refused
     case "admission":
       return "because the experiment's admission refused them (the discovery-truncated warning says why)"
     case "mixed":
       return (
-        "to stay inside the token budget or because the experiment's admission refused them (each slot's " +
+        `${own.refused} or because the experiment's admission refused them (each slot's ` +
         "NEVER ASKED mark in the ROSTER says which)"
       )
   }
@@ -705,8 +730,15 @@ function debateSummary(record: RunRecord): string[] {
     )
   }
   if (counts.unresolved > 0) {
+    const byUnknown = strandedByUnknownStop(record, "debate")
+    const cause =
+      byUnknown === 0
+        ? "the token budget ran out"
+        : byUnknown >= counts.unresolved
+          ? UNKNOWN_USAGE_STOP_CLAUSE
+          : `the token budget ran out for ${counts.unresolved - byUnknown}, and for ${byUnknown} ${UNKNOWN_USAGE_STOP_CLAUSE}`
     lines.push(
-      `  ${counts.unresolved} finding(s) never reached an exit: the token budget ran out. They are`,
+      `  ${counts.unresolved} finding(s) never reached an exit: ${cause}. They are`,
       `  in the UNRESOLVED section below, not dropped.`,
     )
   }
@@ -771,9 +803,12 @@ function judgeSummary(record: RunRecord): string[] {
   // cap stranded findings their own stop stranded — while the two warnings a few
   // lines above already had the split right. The summary and the warnings now
   // read off the same two numbers.
-  const strandedByBudget = counts.unresolved - counts.unresolvedByCancellation
+  const strandedByOwnGate = counts.unresolved - counts.unresolvedByCancellation
+  const strandedByUnknown = Math.min(strandedByUnknownStop(record, "judge"), strandedByOwnGate)
+  const strandedByBudget = strandedByOwnGate - strandedByUnknown
   const stranded: string[] = []
   if (strandedByBudget > 0) stranded.push(`${strandedByBudget} stranded by the budget`)
+  if (strandedByUnknown > 0) stranded.push(`${strandedByUnknown} stranded by the unknown-usage stop`)
   if (counts.unresolvedByCancellation > 0) {
     stranded.push(`${counts.unresolvedByCancellation} left undecided when ${stoppedTheRun(record.cancelled?.cause ?? "user")}`)
   }
@@ -905,6 +940,12 @@ function judgeSummary(record: RunRecord): string[] {
   if (strandedByBudget > 0) {
     lines.push(
       `  ${strandedByBudget} finding(s) ran out of budget before a verdict and are in the`,
+      `  UNRESOLVED section below with whatever the earlier steps had produced.`,
+    )
+  }
+  if (strandedByUnknown > 0) {
+    lines.push(
+      `  ${strandedByUnknown} finding(s) were left undecided when ${UNKNOWN_USAGE_STOP_CLAUSE}, and are in the`,
       `  UNRESOLVED section below with whatever the earlier steps had produced.`,
     )
   }
@@ -1373,8 +1414,9 @@ export function renderRunRecord(record: RunRecord): string {
   // raised to remove, one list up.
   const skipped = new Set(record.skippedForBudget ?? [])
   const refusedByAdmission = admissionRefusedSlots(record)
+  const ownGate = ownGateWords(record).noun
   const refuser = (slot: string): string =>
-    refusedByAdmission.has(slot) ? "the experiment's admission refused this slot" : "the budget refused this slot"
+    refusedByAdmission.has(slot) ? "the experiment's admission refused this slot" : `${ownGate} refused this slot`
   for (const slot of record.roster.slots) {
     const lineage = slot.lineage.verified ? slot.lineage.label : "lineage unverified"
     const also =
@@ -1441,7 +1483,7 @@ export function renderRunRecord(record: RunRecord): string {
     const unasked = record.roster.lensSlots.length - asked.length
     // F4 again, in the summary line a reader skims instead of the rows.
     const budgetNote =
-      unasked > 0 ? ` — ${unasked} of them were NEVER ASKED, refused by the budget` : ""
+      unasked > 0 ? ` — ${unasked} of them were NEVER ASKED, refused by ${ownGateWords(record).noun}` : ""
     lines.push(
       `  lens slots: ${record.roster.lensSlots.length} (${record.roster.lensSlots
         .map((s) => s.lens)
@@ -1512,7 +1554,7 @@ export function renderRunRecord(record: RunRecord): string {
   )
   const skippedForBudget = record.skippedForBudget?.length ?? 0
   // CAP-5 — the cause the record supports for those slots, never assumed to be the budget.
-  const unaskedBecause = whyUnasked(skipCauseOf(record, record.skippedForBudget ?? []))
+  const unaskedBecause = whyUnasked(skipCauseOf(record, record.skippedForBudget ?? []), record)
   // Ledger #7 — A THIRD, SEPARATE CAUSE: the host reported a POOL slot's
   // discovery turn aborted. Counted off the discovery stage's
   // `turn-host-aborted` warnings for roster pool slots only, so a lens turn or a
@@ -1675,15 +1717,17 @@ export function renderRunRecord(record: RunRecord): string {
       const lensNotSkipped = record.roster.lensSlots.filter((lensSlot) => !skippedSlots.has(lensSlot.slot))
       const cause = skipCauseOf(record, record.skippedForBudget ?? [])
       const skippedLine =
-        `  ${poolSkipped} pool slot(s) and ${lensSkipped} lens slot(s) were never asked, ${whyUnasked(cause)}.`
+        `  ${poolSkipped} pool slot(s) and ${lensSkipped} lens slot(s) were never asked, ${whyUnasked(cause, record)}.`
       if (poolNotSkipped === 0 && lensNotSkipped.length === 0) {
         lines.push(
           cause === "budget"
-            ? "  NOTHING WAS EXAMINED — the budget ran out before any model was asked."
+            ? ownGateCause(record.ledger, "discover") === "budget"
+              ? "  NOTHING WAS EXAMINED — the budget ran out before any model was asked."
+              : `  NOTHING WAS EXAMINED — ${ownGateWords(record).noun} refused every slot before any model was asked.`
             : cause === "admission"
               ? "  NOTHING WAS EXAMINED — the experiment's admission refused every slot before any model was asked."
-              : "  NOTHING WAS EXAMINED — the budget or the experiment's admission refused every slot before any " +
-                "model was asked.",
+              : `  NOTHING WAS EXAMINED — ${ownGateWords(record).noun} or the experiment's admission refused every slot ` +
+                "before any model was asked.",
         )
         lines.push(skippedLine)
       } else {
@@ -2210,12 +2254,17 @@ function budgetBlock(record: RunRecord): string[] {
         ? ` (${skippedPool} pool, ${skippedLenses} lens)`
         : ""
     const cause = skipCauseOf(record, record.skippedForBudget)
+    const ownGate = {
+      budget: "to stay inside discovery's share",
+      "unknown-usage": "because the unknown-usage stop refused them (an earlier turn's usage was not reported)",
+      either: "to stay inside discovery's share, or because the unknown-usage stop refused them (an earlier turn's usage was not reported)",
+    }[ownGateCause(record.ledger, "discover")]
     const why =
       cause === "budget"
-        ? "to stay inside discovery's share"
+        ? ownGate
         : cause === "admission"
           ? "because the experiment's admission refused them"
-          : "to stay inside discovery's share or because the experiment's admission refused them"
+          : `${ownGate} or because the experiment's admission refused them`
     lines.push(
       `  ${record.skippedForBudget.length} discovery slot(s)${split} were never asked, ${why} — those slots ` +
         `were not skipped because a model failed.`,

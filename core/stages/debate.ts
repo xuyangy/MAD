@@ -86,6 +86,8 @@ import {
   ceilingClause,
   ceilingNamed,
   mayISpend,
+  recordRefusedStep,
+  stoppedOnUnknownUsage,
   recordTurn,
   recordUnknownTurn,
   unknownUsageCount,
@@ -525,7 +527,9 @@ async function runDebateTurn(
         return { refused: false, envelope: cancelledTurn<DebateEnvelope>(slot), attempts: attempt - 1 }
       }
       settle = decision.settle
-      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "debate"), "debate")
+      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "debate"), "debate", (reason) =>
+        recordRefusedStep(input.ledger, "debate", reason),
+      )
     }
     let envelope: Envelope<DebateEnvelope>
     let threw = false
@@ -965,10 +969,11 @@ function exitFor(
  * AD-6(f) splits everywhere else, surviving in the one function the story's own
  * Code Map told a reader to read first.
  */
-export type StrandCause = "budget" | "cancellation" | "mad-stop"
+export type StrandCause = "budget" | "unknown-usage" | "cancellation" | "mad-stop"
 
 const CAUSE_CLAUSE: Record<StrandCause, string> = {
   budget: "before the budget ran out",
+  "unknown-usage": "before the run stopped spending because a turn's usage was not reported",
   cancellation: "before you stopped the run",
   // CAP-3 — MAD stopped the run itself (`core/domain/stop-cause.ts`).
   "mad-stop": `before ${stoppedTheRun("session-policy")}`,
@@ -1637,9 +1642,13 @@ export async function debate(input: DebateInput): Promise<DebateStageResult> {
     // read differently: one debate ran out of money partway, the other never
     // started because earlier stages had already spent the budget (code review
     // 2026-08-24).
+    // Under the unknown-usage stop the budget may be far from spent, so no clause below names it.
+    const unknownStop = stoppedOnUnknownUsage(ledger)
     const where =
       rounds === 0
-        ? `before its first round could run — the budget was already spent by the time debate started`
+        ? unknownStop
+          ? `before its first round could run — the run had stopped spending by the time debate started`
+          : `before its first round could run — the budget was already spent by the time debate started`
         : `after round ${rounds} of ${maxRounds}`
     for (const room of stranded) {
       room.finding.unresolved = {
@@ -1663,8 +1672,8 @@ export async function debate(input: DebateInput): Promise<DebateStageResult> {
         kind: "budget-exhausted",
         body:
           admissionOf(room) === undefined
-            ? `Debate stopped ${where}: the token budget ran out. This finding was left undecided ` +
-              `rather than dropped.`
+            ? `Debate stopped ${where}: ${unknownStop ? "a turn's usage was not reported, so the run stopped spending" : "the token budget ran out"}. ` +
+              `This finding was left undecided rather than dropped.`
             : `Debate stopped ${where}: the experiment's admission refused the next request. This ` +
               `finding was left undecided rather than dropped.`,
       })
@@ -1687,7 +1696,7 @@ export async function debate(input: DebateInput): Promise<DebateStageResult> {
       const withPositions = stranded.filter(
         (room) => standingPositions(room.finding).size > 0,
       ).length
-      const carried = carriedClause(stranded.length, withPositions)
+      const carried = carriedClause(stranded.length, withPositions, unknownStop ? "unknown-usage" : "budget")
 
       warnings.push({
         code: "unresolved-findings",
@@ -1697,8 +1706,11 @@ export async function debate(input: DebateInput): Promise<DebateStageResult> {
             ? `ADMISSION REFUSED IN DEBATE: ${stranded.length} contested finding(s) were still undecided ` +
               `when the experiment's admission refused the next request (${admissionReasons.join("; ")}), ` +
               `${where}. ${carried}`
-            : `BUDGET EXHAUSTED IN DEBATE: ${stranded.length} contested finding(s) were still undecided ` +
-              `when ${ceilingNamed(ledger, "debate")} was reached, ${where}. ${carried}`,
+            : unknownStop
+              ? `UNKNOWN-USAGE STOP IN DEBATE: ${stranded.length} contested finding(s) were still undecided ` +
+                `when the run stopped spending because a turn's usage was not reported, ${where}. ${carried}`
+              : `BUDGET EXHAUSTED IN DEBATE: ${stranded.length} contested finding(s) were still undecided ` +
+                `when ${ceilingNamed(ledger, "debate")} was reached, ${where}. ${carried}`,
         detail: {
           ...(admissionReasons.length === 0 ? {} : { admission: admissionReasons }),
           cap: ledger.cap,
