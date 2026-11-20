@@ -175,7 +175,7 @@ import { isAbsolute, join, posix, resolve } from "node:path"
 import { realRefusalFor, refusalFor } from "../adapters/opencode/artifacts.ts"
 import { runBoundedBlame, type BlameExecOutcome, type SpawnBlame, type SpawnedBlame } from "../adapters/opencode/blame-exec.ts"
 import { OpencodeModelBackend, type OpencodeBackendOptions } from "../adapters/opencode/model-backend.ts"
-import { PROTOCOL_V2_RATE_LIMIT_RETRY, startRequestMeter, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
+import { PROTOCOL_V2_RATE_LIMIT_RETRY, PROTOCOL_V3_RESEND, startRequestMeter, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
 import { DEFAULT_DISCOVERY_SLOTS } from "../adapters/opencode/plugin.ts"
 import { enumerateCandidates, OPENCODE_HOST_GUIDANCE, OPENCODE_PROVIDER_CONFIG_KEY } from "../adapters/opencode/roster.ts"
 import {
@@ -233,7 +233,7 @@ import {
 } from "../ablation/paired-gates.ts"
 import { runVariantBlocks } from "../ablation/variant-runner.ts"
 import { createVariantSchedule } from "../ablation/variant-schedule.ts"
-import { variantProtocolRetriesRateLimits } from "../ablation/variants.ts"
+import { variantProtocolRules, type VariantProtocolRules } from "../ablation/variants.ts"
 import { isLaunchEvidenceFile, LAUNCH_EVIDENCE_DIR, launchIdentityProblems, reserveExclusive, stageOneBinary, type ReserveResult } from "../ablation/launch-contract.ts"
 import {
   createSchedule,
@@ -1567,11 +1567,16 @@ function stopMeter(managed: ManagedSlot): Promise<void> {
       const refused = events.filter((event) => event.outcome === "refused")
       console.log(`\nRelay stopped: ${events.length - refused.length} request(s) forwarded, ${refused.length} refused.`)
       for (const event of refused) console.log(`  refused ${event.path} (session ${event.session ?? "none"}): ${event.reason}`)
-      // Protocol v2 (D9): every rate-limited request, its wait, and every re-send.
+      // Protocol v2 and v3 (D9): every request settled zero on a pre-body error, its wait, every re-send, and each chain's end.
       for (const event of events) {
         if (event.waitPlannedMs !== undefined) {
           const waited = event.waitOutcome === undefined ? "not begun" : `${event.waitOutcome} after ${event.waitedMs} ms`
-          console.log(`  rate-limited step ${event.step} (session ${event.session ?? "none"}): HTTP 429 settled zero; wait planned ${event.waitPlannedMs} ms, ${waited}`)
+          console.log(
+            `  rate-limited step ${event.step} (session ${event.session ?? "none"}): HTTP ${event.status ?? 429} settled zero; wait planned ${event.waitPlannedMs} ms, ${waited}`,
+          )
+        }
+        if (event.chainEnd !== undefined) {
+          console.log(`  chain ended at step ${event.step} (session ${event.session ?? "none"}): HTTP ${event.status ?? "none"} settled zero, not re-sent (${event.chainEnd})`)
         }
         if (event.retryOf !== undefined) console.log(`  re-sent step ${event.retryOf} as step ${event.step} (session ${event.session ?? "none"}): HTTP ${event.status ?? "none"}`)
       }
@@ -2222,13 +2227,15 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         // pointed at the relay and given only a placeholder key.
         // Protocol v2 (D9): the relay re-sends a pre-body 429 only for a debate-variants run under a pinned protocol
         // that defines it; the runner opens the journal by the same rule from the schedule sealed under that protocol.
-        const rateLimitRetry = variant && verifiedVariantProtocol !== undefined && variantProtocolRetriesRateLimits(verifiedVariantProtocol)
+        const rules: VariantProtocolRules | undefined = variant && verifiedVariantProtocol !== undefined ? variantProtocolRules(verifiedVariantProtocol) : undefined
+        const rateLimitRetry = rules?.resend === "v3" ? PROTOCOL_V3_RESEND : rules?.resend === "v2" ? PROTOCOL_V2_RATE_LIMIT_RETRY : undefined
         // One unnamed provider keeps the relay's one upstream; --provider-id groups each get a named route.
         const meter = (overrides.startMeter ?? startRequestMeter)({
           ...(flags.namedProviders
             ? { upstreams: providers!.map((block, index) => ({ id: block.id, url: block.baseURL, credential: credentials![index]! })) }
             : { upstream: providers![0]!.baseURL, credential: credentials![0]! }),
-          ...(rateLimitRetry ? { rateLimitRetry: PROTOCOL_V2_RATE_LIMIT_RETRY } : {}),
+          ...(rateLimitRetry === undefined ? {} : { rateLimitRetry }),
+          ...(rules?.usageReading === "additive" ? { usageReading: "additive" as const } : {}),
         })
         managed.meter = meter
         const hostBlocks = flags.namedProviders
@@ -2240,9 +2247,14 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
         if (variant && verifiedVariantProtocol !== undefined) {
           const pinned = `${verifiedVariantProtocol.id} v${verifiedVariantProtocol.version}`
           console.log(
-            rateLimitRetry
-              ? `  rate limits: a pre-body HTTP 429 is a known zero, re-sent to the same model at most three times; a 429 to the third re-send settles unknown and halts (${pinned}, D9)`
-              : `  rate limits: an HTTP 429 settles unknown and halts (${pinned} defines no re-sends)`,
+            rules?.resend === "v3"
+              ? `  provider errors: a pre-body HTTP ${PROTOCOL_V3_RESEND.statuses!.join("/")} is a known zero, re-sent to the same model ` +
+                  "at most five times (10/30/60/120/240 s when none is named, each wait at most 300 s; a longer named wait ends the " +
+                  `chain); the chain's last stays a known zero and fails its attempt; usage is read additively; turn deadline ` +
+                  `${rules.turnTimeoutMs! / 1000} s (${pinned}, D9)`
+              : rules?.resend === "v2"
+                ? `  rate limits: a pre-body HTTP 429 is a known zero, re-sent to the same model at most three times; a 429 to the third re-send settles unknown and halts (${pinned}, D9)`
+                : `  rate limits: an HTTP 429 settles unknown and halts (${pinned} defines no re-sends)`,
           )
         }
         started = await (overrides.startHost ?? startManagedHost)({
@@ -2454,6 +2466,9 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
   /** The backend every phase gets: the injected one, or the opencode adapter on the managed host. */
   function phaseBackend(context: PairedPhaseContext, lateUsage: LateUsageReporter, resolved: Roster): ModelBackend {
     if (overrides.backendFor !== undefined) return overrides.backendFor(context, lateUsage, resolved)
+    // The verified debate-variants protocol's turn deadline, when it sets one (v3); absent, the adapter's default.
+    const protocol = prepared.design === "debate-variants" ? prepared.variantProtocol : undefined
+    const turnTimeoutMs = protocol === undefined ? undefined : variantProtocolRules(protocol).turnTimeoutMs
     return (overrides.createBackend ?? ((options: OpencodeBackendOptions) => new OpencodeModelBackend(options)))({
       serverUrl: prepared.host.url,
       directory,
@@ -2463,6 +2478,8 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       executionIdPrefix: `block-${context.block}-${context.phase}/`,
       tools: PAIRED_HOST_TOOLS,
       ...(managed.meter === undefined ? {} : { meter: managed.meter }),
+      // Protocol v3 (D9) seals a turn deadline long enough for its re-send waits; earlier versions keep the adapter's.
+      ...(turnTimeoutMs === undefined ? {} : { timeoutMs: turnTimeoutMs }),
     })
   }
 

@@ -40,7 +40,7 @@ import {
 } from "../ablation/managed-host.ts"
 import type { PairedPhaseContext } from "../ablation/paired.ts"
 import { API_KEY_EVALUATION_RUN, EVALUATION_PROTOCOL, EVALUATION_RUN, PAIRED_GATES, type PairedGate } from "../ablation/paired-gates.ts"
-import { PROTOCOL_V2_RATE_LIMIT_RETRY, startRequestMeter, type RelayEvent, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
+import { PROTOCOL_V2_RATE_LIMIT_RETRY, PROTOCOL_V3_RESEND, startRequestMeter, type RelayEvent, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
 import { readFrozenProtocol, SCHEDULE_FILE, SLOT_STATUS_FILE, START_MARKER_FILE, sha256, type PairedSchedule } from "../ablation/schedule.ts"
 import { VARIANT_EVALUATION_RUN, VARIANT_PROTOCOL } from "../ablation/paired-gates.ts"
 import type { VariantSchedule } from "../ablation/variant-schedule.ts"
@@ -3308,6 +3308,66 @@ describe("--design debate-variants", () => {
     const read = await captured(() => evalReadMain(["bun", "eval-read", "--bundle", env.out]))
     expect(read.text).toContain("  rate limits: rate-limited requests and their re-sends counted from the replayed journal (protocol D9)")
     expect(read.text).toContain("    rate limits rate-limited 0, re-sent 0, re-sends not issued 0")
+  })
+
+  test("with a pinned version 3 protocol the relay gets v3's re-sends and additive usage reading, and every phase backend the 2,100 s turn deadline", async () => {
+    const env = await setup()
+    const protocol = await frozenVariantProtocol(3)
+    const fake = scripted()
+    const deadlines: (number | undefined)[] = []
+    const { overrides, meter } = overridesFor(env, {
+      gates: closedGates,
+      variantProtocolFile: protocol.file,
+      variantProtocol: protocol.pin,
+      backendFor: undefined,
+      createBackend: (options) => {
+        deadlines.push(options.timeoutMs)
+        return fake.backendFor({} as PairedPhaseContext, options.lateUsage!)
+      },
+    })
+    const result = await captured(() => main(variantArgv(env), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(meter.started).toEqual([{ upstream: PROVIDER_URL, credential: KEY, rateLimitRetry: PROTOCOL_V3_RESEND, usageReading: "additive" }])
+    expect(result.text).toContain(`provider errors: a pre-body HTTP 408/409/425/429/500/502/503/504/520/521/522/523/524/529 is a known zero`)
+    expect(result.text).toContain(`turn deadline 2100 s (${VARIANT_PROTOCOL_ID} v3, D9)`)
+    expect(deadlines.length).toBeGreaterThan(0)
+    expect(new Set(deadlines)).toEqual(new Set([2_100_000]))
+  })
+
+  test("when the relay stops, the report names each zero-settled request's own status and each chain's end", async () => {
+    const env = await setup()
+    const protocol = await frozenVariantProtocol(3)
+    const relayed = scriptedMeter([
+      { at: 0, session: "s1", path: "/chat/completions", outcome: "forwarded", step: 1, status: 503, waitPlannedMs: 10_000, waitedMs: 10_000, waitOutcome: "completed" },
+      { at: 1, session: "s1", path: "/chat/completions", outcome: "forwarded", step: 2, retryOf: 1, status: 529, chainEnd: "named wait over the cap" },
+    ])
+    const { overrides } = overridesFor(env, { gates: closedGates, variantProtocolFile: protocol.file, variantProtocol: protocol.pin, startMeter: relayed.startMeter })
+    const result = await captured(() => main(variantArgv(env), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(result.text).toContain("rate-limited step 1 (session s1): HTTP 503 settled zero; wait planned 10000 ms, completed after 10000 ms")
+    expect(result.text).toContain("re-sent step 1 as step 2 (session s1): HTTP 529")
+    expect(result.text).toContain("chain ended at step 2 (session s1): HTTP 529 settled zero, not re-sent (named wait over the cap)")
+  })
+
+  test("under version 2 every phase backend keeps the adapter's own turn deadline", async () => {
+    const env = await setup()
+    const protocol = await frozenVariantProtocol(2)
+    const fake = scripted()
+    const deadlines: (number | undefined)[] = []
+    const { overrides } = overridesFor(env, {
+      gates: closedGates,
+      variantProtocolFile: protocol.file,
+      variantProtocol: protocol.pin,
+      backendFor: undefined,
+      createBackend: (options) => {
+        deadlines.push(options.timeoutMs)
+        return fake.backendFor({} as PairedPhaseContext, options.lateUsage!)
+      },
+    })
+    const result = await captured(() => main(variantArgv(env), overrides))
+    expect(result.code, result.text).toBe(0)
+    expect(deadlines.length).toBeGreaterThan(0)
+    expect(new Set(deadlines)).toEqual(new Set([undefined]))
   })
 
   test("under version 2, through the production phase factory and the real relay (scripted upstream), one pre-body 429 is re-sent and eval-read counts it", async () => {

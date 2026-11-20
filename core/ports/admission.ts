@@ -75,9 +75,13 @@ export type AdmissionSettlement =
   | { kind: "unknown"; why: string; executionId?: string; abandoned?: true }
   | { kind: "not-issued" }
 
-/** A physical request answered HTTP 429 before any response body (see `AdmissionSettlement`). */
+/**
+ * A physical request answered with an error status before any response body (see `AdmissionSettlement`):
+ * HTTP 429 under PROTOCOL-mad-debate-variants v2, any status v3's D9 lists under v3. Which statuses a journal
+ * keeps is the journal's rule, not this type's.
+ */
 export interface RateLimitedMark {
-  status: 429
+  status: number
 }
 
 /**

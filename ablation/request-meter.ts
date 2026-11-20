@@ -65,6 +65,15 @@
  *   the body is read. The host sees only the last answer, so its own retry rule
  *   is unchanged.
  *
+ * - **Pre-body errors and usage, under protocol v3 (draft).** With `PROTOCOL_V3_RESEND`, every status of
+ *   `PROTOCOL_V3_RESEND_STATUSES` answered before any body is a known zero marked with its status and re-sent as
+ *   above, at most five times (10, 30, 60, 120 then 240 seconds when none is named, each wait at most 300 seconds); a
+ *   named wait over 300 seconds ends the chain, and the chain's last request stays a known zero: the host gets that
+ *   error and the session is failed, so the attempt fails as a model error. Any other error status is unknown, as
+ *   before. With `usageReading: "additive"`, a figure whose cached or reasoning count is outside its total, or that
+ *   reports a cache write, is read without dropping any count (`usageFrom`), and a stream's last readable figure is
+ *   the request's.
+ *
  * Every refusal is a local `400`, which the measured host does not retry (the
  * probe's `400` scenario).
  */
@@ -106,18 +115,65 @@ const DROPPED_RESPONSE_HEADERS = ["content-length", "content-encoding", "transfe
 /** Protocol v2 (D9): the settlement reason for a rate limit the provider reported after its response began. */
 export const IN_BODY_RATE_LIMIT = "the provider reported a rate limit after its response began, so what it billed is unknown"
 
+/** Protocol v3 (D9): why a response that reported any error after it began has an unknown figure. */
+export const IN_BODY_ERROR = "the provider reported an error after its response began, so what it billed is unknown"
+
+/** Whether a parsed response object reports any error: an `error` that is an object or a non-empty string. */
+export function reportsError(parsed: unknown): boolean {
+  const error = (parsed as { error?: unknown } | null)?.error
+  return (error !== null && typeof error === "object") || (typeof error === "string" && error.length > 0)
+}
+
 /** PROTOCOL-mad-debate-variants v2, D9: how the relay re-sends a request the provider answered HTTP 429 before any body. */
 export interface RateLimitRetryPolicy {
   /** The waits used when a 429 names none, in order; their count is the most re-sends of one request. */
   delaysMs: readonly number[]
   /** No wait, named or default, is longer. */
   capMs: number
+  /** The pre-body statuses that are known zeros and re-sent. Absent, 429 only (protocol v2). */
+  statuses?: readonly number[]
+  /** Protocol v3: a named wait longer than `capMs` is not shortened; it ends the chain. Absent, it is capped (v2). */
+  namedOverCapEndsChain?: boolean
+  /**
+   * Protocol v3: when the chain ends, its last pre-body error stays a known zero and fails its attempt, rather than
+   * settling unknown (v2's terminal 429).
+   */
+  terminalKnownZero?: boolean
+  /**
+   * Protocol v3: any error a response reports after it began (an `error` object in a stream event or in a body with
+   * a success status), not only a rate limit, makes its figure unknown, whatever readable usage came before it.
+   */
+  anyErrorInBodyIsUnknown?: boolean
   /** Injected in tests; resolves after `ms`, or early when `signal` aborts. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>
 }
 
 /** Protocol v2's rule: three re-sends, waiting 10, 30 then 60 seconds when the 429 names no wait, each capped at 120 seconds. */
 export const PROTOCOL_V2_RATE_LIMIT_RETRY: RateLimitRetryPolicy = Object.freeze({ delaysMs: Object.freeze([10_000, 30_000, 60_000]), capMs: 120_000 })
+
+/** Protocol v3's pre-body error statuses (D9): each is a known zero and re-sent. */
+export const PROTOCOL_V3_RESEND_STATUSES: readonly number[] = Object.freeze([408, 409, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529])
+
+/**
+ * Protocol v3's rule (D9): five re-sends of a pre-body error listed in `PROTOCOL_V3_RESEND_STATUSES`, waiting 10, 30,
+ * 60, 120 then 240 seconds when the response names no wait, each wait at most 300 seconds; a named wait over that
+ * ends the chain, and the chain's last request stays a known zero.
+ */
+export const PROTOCOL_V3_RESEND: RateLimitRetryPolicy = Object.freeze({
+  delaysMs: Object.freeze([10_000, 30_000, 60_000, 120_000, 240_000]),
+  capMs: 300_000,
+  statuses: PROTOCOL_V3_RESEND_STATUSES,
+  namedOverCapEndsChain: true,
+  terminalKnownZero: true,
+  anyErrorInBodyIsUnknown: true,
+})
+
+/**
+ * How a usage figure is read: `strict` (protocols v1 and v2) refuses a cached or reasoning count outside its total
+ * and any cache write; `additive` (protocol v3, D9) reads such a count in addition to the total, counts a cache
+ * write as `cacheWrite`, and keeps a stream's last readable figure. Neither reads fewer tokens than reported.
+ */
+export type UsageReading = "strict" | "additive"
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const IMF_FIXDATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/
@@ -212,6 +268,8 @@ export interface RequestMeterOptions {
   now?: () => number
   /** PROTOCOL-mad-debate-variants v2, D9; absent, a 429 settles unknown as under v1. Its journal must be opened to accept it. */
   rateLimitRetry?: RateLimitRetryPolicy
+  /** How usage figures are read (`UsageReading`). Absent, `strict`. */
+  usageReading?: UsageReading
 }
 
 /** One request the relay received, whether or not it went upstream. */
@@ -242,6 +300,8 @@ export interface RelayEvent {
   /** Protocol v2 (D9): how long that wait actually lasted, and whether it ran to its end or was cut short by the attempt ending. */
   waitedMs?: number
   waitOutcome?: "completed" | "cancelled"
+  /** Protocol v3 (D9): this request's pre-body error ended its chain as a known zero, and why it was not re-sent. */
+  chainEnd?: "re-sends exhausted" | "named wait over the cap" | "attempt ended"
 }
 
 export interface RequestMeter extends RequestMeterPort {
@@ -319,7 +379,7 @@ const CACHE_WRITE_FIELDS = ["cache_creation_input_tokens", "cache_write_tokens",
  * A usage object as an OpenAI-compatible provider returns it, mapped to MAD's
  * five integers, or why it cannot be.
  */
-export function usageFrom(value: unknown): TokenUsage | string {
+export function usageFrom(value: unknown, reading: UsageReading = "strict"): TokenUsage | string {
   if (value === null || typeof value !== "object") return "the usage figure was not an object"
   const usage = value as Record<string, unknown>
   const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0
@@ -328,6 +388,7 @@ export function usageFrom(value: unknown): TokenUsage | string {
   if (!whole(prompt) || !whole(completion)) return "the usage figure had no whole prompt_tokens and completion_tokens"
   const promptDetails = (usage.prompt_tokens_details ?? {}) as Record<string, unknown>
   const completionDetails = (usage.completion_tokens_details ?? {}) as Record<string, unknown>
+  if (reading === "additive") return additiveUsage(usage, promptDetails, completionDetails, prompt, completion, whole)
   const writes = CACHE_WRITE_FIELDS.filter((field) => (usage[field] ?? promptDetails[field] ?? 0) !== 0)
   if (writes.length > 0) return `the usage figure reports cache writes (${writes.join(", ")}), which the relay cannot place`
   const cached = promptDetails.cached_tokens ?? 0
@@ -338,6 +399,39 @@ export function usageFrom(value: unknown): TokenUsage | string {
   // `completion_tokens` includes reasoning and `prompt_tokens` includes cached
   // input, and the ledger sums all five fields, so each is counted once.
   return { input: prompt - cached, output: completion - reasoning, reasoning, cacheRead: cached, cacheWrite: 0 }
+}
+
+/**
+ * Protocol v3 (D9): a figure read so that it never counts fewer tokens than reported. A cached count larger than
+ * the prompt count is cache read in addition to it, a reasoning count larger than the completion count is reasoning
+ * in addition to it, and the largest cache-write count of `CACHE_WRITE_FIELDS`, top level or in
+ * `prompt_tokens_details`, is `cacheWrite`. A count that is not a whole number, any of them, leaves the figure
+ * unreadable.
+ */
+function additiveUsage(
+  usage: Record<string, unknown>,
+  promptDetails: Record<string, unknown>,
+  completionDetails: Record<string, unknown>,
+  prompt: number,
+  completion: number,
+  whole: (n: unknown) => n is number,
+): TokenUsage | string {
+  const cached = promptDetails.cached_tokens ?? 0
+  const reasoning = completionDetails.reasoning_tokens ?? 0
+  // Every cache-write count the figure gives, top level then `prompt_tokens_details`, must be whole; the largest is
+  // counted, so no reading counts fewer than any field reported.
+  const writes = [...CACHE_WRITE_FIELDS.map((field) => usage[field]), ...CACHE_WRITE_FIELDS.map((field) => promptDetails[field])].filter(
+    (count) => count !== undefined && count !== null,
+  )
+  if (!whole(cached) || !whole(reasoning) || !writes.every(whole)) return "the usage figure's cached, reasoning or cache-write count is not a whole number"
+  const write = Math.max(0, ...(writes as number[]))
+  return {
+    input: cached > prompt ? prompt : prompt - cached,
+    output: reasoning > completion ? completion : completion - reasoning,
+    reasoning,
+    cacheRead: cached,
+    cacheWrite: write,
+  }
 }
 
 /**
@@ -354,6 +448,7 @@ export function reportsRateLimit(parsed: unknown): boolean {
 
 /** Protocol v1: reads SSE text as it arrives and keeps the last `usage` a data line carried. */
 class UsageScanner {
+  constructor(private readonly reading: UsageReading = "strict") {}
   private buffer = ""
   usage: TokenUsage | null = null
   /** Why a line that carried usage could not be read, if one could not. */
@@ -383,14 +478,26 @@ class UsageScanner {
       parsed = JSON.parse(data)
     } catch {
       // A line that is not JSON carries no figure; only one that names usage can hide one.
-      if (data.includes("usage")) this.unusable ??= "a stream line that names usage was not JSON"
+      if (data.includes("usage")) this.unreadable("a stream line that names usage was not JSON")
       return
     }
     const usage = (parsed as { usage?: unknown } | null)?.usage
     if (usage === undefined || usage === null) return
-    const mapped = usageFrom(usage)
-    if (typeof mapped === "string") this.unusable ??= mapped
-    else this.usage = mapped
+    const mapped = usageFrom(usage, this.reading)
+    if (typeof mapped === "string") this.unreadable(mapped)
+    else this.readable(mapped)
+  }
+
+  /** Strict: the first unreadable figure stands. Additive (v3): it stands only while no readable one has come. */
+  private unreadable(why: string): void {
+    if (this.reading === "additive" && this.usage !== null) return
+    this.unusable ??= why
+  }
+
+  /** Additive (v3): the last readable figure is the request's, whatever unreadable one came before it. */
+  private readable(usage: TokenUsage): void {
+    this.usage = usage
+    if (this.reading === "additive") this.unusable = null
   }
 }
 
@@ -424,11 +531,18 @@ export class StreamEventReader {
   private size = 0
   private skipLineFeed = false
 
-  constructor(private readonly limit = RATE_LIMIT_EVENT_LIMIT) {}
+  /** Protocol v3: an event that reported any error (not only a rate limit), when the reader is told to look for one. */
+  errored = false
+
+  constructor(
+    private readonly limit = RATE_LIMIT_EVENT_LIMIT,
+    private readonly reading: UsageReading = "strict",
+    private readonly anyError = false,
+  ) {}
 
   /** Whether the stream's figure is already unknown, so nothing more is read. */
   get decided(): boolean {
-    return this.rateLimited || this.oversized
+    return this.rateLimited || this.errored || this.oversized
   }
 
   push(text: string): void {
@@ -496,15 +610,28 @@ export class StreamEventReader {
       parsed = JSON.parse(data)
     } catch {
       // An event that is not JSON carries no figure; only one that names usage can hide one.
-      if (data.includes("usage")) this.unusable ??= "a stream event that names usage was not JSON"
+      if (data.includes("usage")) this.unreadable("a stream event that names usage was not JSON")
       return
     }
     if (reportsRateLimit(parsed)) this.rateLimited = true
+    else if (this.anyError && reportsError(parsed)) this.errored = true
     const usage = (parsed as { usage?: unknown } | null)?.usage
     if (usage === undefined || usage === null) return
-    const mapped = usageFrom(usage)
-    if (typeof mapped === "string") this.unusable ??= mapped
-    else this.usage = mapped
+    const mapped = usageFrom(usage, this.reading)
+    if (typeof mapped === "string") this.unreadable(mapped)
+    else this.readable(mapped)
+  }
+
+  /** Strict: the first unreadable figure stands. Additive (v3): it stands only while no readable one has come. */
+  private unreadable(why: string): void {
+    if (this.reading === "additive" && this.usage !== null) return
+    this.unusable ??= why
+  }
+
+  /** Additive (v3): the last readable figure is the request's, whatever unreadable one came before it. */
+  private readable(usage: TokenUsage): void {
+    this.usage = usage
+    if (this.reading === "additive") this.unusable = null
   }
 }
 
@@ -540,6 +667,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
   const now = options.now ?? Date.now
   const closeWaitMs = options.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS
   const retryPolicy = options.rateLimitRetry
+  const reading = options.usageReading ?? "strict"
   const hostKey = `${RELAY_KEY_PREFIX}${randomUUID()}`
   const secrets = routes.flatMap((route) => secretForms(route.credential))
   const sessions = new Map<string, SessionState>()
@@ -644,13 +772,18 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     }
     event.status = response.status
 
-    if (response.status === 429 && retryPolicy !== undefined && resent < retryPolicy.delaysMs.length && !session.closed) {
+    // A pre-body status the policy re-sends (429 under v2, v3's list under v3), and the wait it names, if any.
+    const resendable = retryPolicy !== undefined && (retryPolicy.statuses ?? [429]).includes(response.status)
+    const named = resendable ? namedWaitMs(response.headers, now()) : null
+    // Protocol v3: a named wait longer than the cap is not shortened; the chain ends at this request.
+    const namedTooLong = resendable && retryPolicy!.namedOverCapEndsChain === true && named !== null && named > retryPolicy!.capMs
+    if (resendable && !namedTooLong && resent < retryPolicy!.delaysMs.length && !session.closed) {
+      const policy = retryPolicy!
       // Protocol v2 (D9): a 429 before any body produced nothing, so it is a known
       // zero, and the relay re-sends the same body itself once the wait is over.
       // The session stays busy from here until the re-send is forwarded or the
       // chain stops, so no other request of the attempt can slip in between.
-      const named = namedWaitMs(response.headers, now())
-      const waitMs = Math.min(named ?? retryPolicy.delaysMs[resent]!, retryPolicy.capMs)
+      const waitMs = Math.min(named ?? policy.delaysMs[resent]!, policy.capMs)
       event.waitPlannedMs = waitMs
       const waiting = new AbortController()
       session.abort = waiting
@@ -668,7 +801,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       }
       // The status has arrived, so the 429 is recorded as zero now, before its body is disposed
       // of; the disposal is not awaited, so a provider that holds the body open delays nothing.
-      const recorded = finish({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 429 } }, false, true)
+      const recorded = finish({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: response.status } }, false, true)
       void response.body?.cancel().catch(() => undefined)
       await recorded
       const before = ended()
@@ -704,6 +837,24 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       session.admitting = undefined
       if ("stopped" in outcome) return stop(outcome.stopped)
       return outcome.forwarded
+    }
+
+    if (!response.ok && resendable && retryPolicy!.terminalKnownZero === true) {
+      // Protocol v3 (D9): the chain's last pre-body error produced no output either, so it stays a known zero; the
+      // host is given the error, and the session is failed, so the attempt fails as a model error. It is settled
+      // as its status arrives, before the body is read; the session stays busy until the body is read.
+      const zero: AdmissionSettlement = { kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: response.status } }
+      event.chainEnd = namedTooLong ? "named wait over the cap" : session.closed ? "attempt ended" : "re-sends exhausted"
+      settledEarly = true
+      await finish(zero, true, true)
+      let text = ""
+      try {
+        text = await boundedText(response, ERROR_BODY_LIMIT)
+      } catch {
+        // The body is the provider's; its loss changes nothing about the settlement.
+      }
+      await finish(zero, true)
+      return new Response(redact(text), { status: response.status, headers: passHeaders(response) })
     }
 
     if (!response.ok) {
@@ -744,7 +895,12 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       try {
         const parsed = JSON.parse(text) as { usage?: unknown }
         // Protocol v2 (D9): a rate limit reported in a body that had begun is not a pre-body 429, so it is unknown.
-        usage = retryPolicy !== undefined && reportsRateLimit(parsed) ? IN_BODY_RATE_LIMIT : usageFrom(parsed.usage)
+        usage =
+          retryPolicy !== undefined && reportsRateLimit(parsed)
+            ? IN_BODY_RATE_LIMIT
+            : retryPolicy?.anyErrorInBodyIsUnknown === true && reportsError(parsed)
+              ? IN_BODY_ERROR
+              : usageFrom(parsed.usage, reading)
       } catch {
         usage = "the provider's response was not JSON"
       }
@@ -755,10 +911,11 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
 
     // Protocol v1 reads usage line by line, as it always has; protocol v2 (D9) reads usage and rate limits from
     // whole events, bounded, and stops reading once the figure is settled.
-    const scanner = retryPolicy === undefined ? new UsageScanner() : null
-    const events = retryPolicy === undefined ? null : new StreamEventReader()
+    const scanner = retryPolicy === undefined ? new UsageScanner(reading) : null
+    const events = retryPolicy === undefined ? null : new StreamEventReader(RATE_LIMIT_EVENT_LIMIT, reading, retryPolicy.anyErrorInBodyIsUnknown === true)
     /** Protocol v2 (D9): why the stream's figure is unknown whatever usage it carried, once its events establish it. */
-    const eventProblem = (): string | null => (events === null ? null : events.rateLimited ? IN_BODY_RATE_LIMIT : events.oversized ? OVERSIZED_STREAM_EVENT : null)
+    const eventProblem = (): string | null =>
+      events === null ? null : events.rateLimited ? IN_BODY_RATE_LIMIT : events.errored ? IN_BODY_ERROR : events.oversized ? OVERSIZED_STREAM_EVENT : null
     const decoder = new TextDecoder()
     const reader = response.body.getReader()
     const out = new ReadableStream<Uint8Array>({

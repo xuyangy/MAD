@@ -31,6 +31,30 @@ export function variantProtocolRetriesRateLimits(protocol: { version: number }):
   return protocol.version === VARIANT_RATE_LIMIT_RETRY_VERSION
 }
 
+/** Protocol v3 (D9): the debate-variants protocol version whose rules `variantProtocolRules` gives as `v3`. */
+export const VARIANT_V3_VERSION = 3
+
+/** Protocol v3 (D9): the sealed turn deadline, 600 s of the turn's own work plus five re-send waits at their 300 s cap. */
+export const VARIANT_V3_TURN_TIMEOUT_MS = 2_100_000
+
+/**
+ * What a debate-variants protocol version sets for the relay and the adapter: which pre-body errors are re-sent
+ * (`none`: an error status is unknown, version 1; `v2`: a 429, three times; `v3`: D9's list, five times, the last a
+ * known zero), how usage figures are read, and the turn deadline (absent: the adapter's own default). A version this
+ * table does not name gets version 1's rules, which re-send nothing.
+ */
+export interface VariantProtocolRules {
+  readonly resend: "none" | "v2" | "v3"
+  readonly usageReading: "strict" | "additive"
+  readonly turnTimeoutMs?: number
+}
+
+export function variantProtocolRules(protocol: { version: number }): VariantProtocolRules {
+  if (protocol.version === VARIANT_V3_VERSION) return { resend: "v3", usageReading: "additive", turnTimeoutMs: VARIANT_V3_TURN_TIMEOUT_MS }
+  if (variantProtocolRetriesRateLimits(protocol)) return { resend: "v2", usageReading: "strict" }
+  return { resend: "none", usageReading: "strict" }
+}
+
 export type VariantArm = "baseline" | "references" | "open-questions"
 
 /** The arms, in the order their options are listed. */
