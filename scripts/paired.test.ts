@@ -205,7 +205,7 @@ function scriptedHost(
         binary: "/opt/opencode",
         sha256: MEASURED_HOST.sha256,
         version: MEASURED_HOST.version,
-        config: hostConfig(apiKeyOptions(asked).block),
+        config: hostConfig(apiKeyOptions(asked).block!),
         reportedConfig: {},
         environmentKeys: [],
         pluginInstall: async () => ({ installed: true, version: "1.18.32" }),
@@ -1192,7 +1192,7 @@ describe("stage 1 refuses an api-key pin no --provider-model configures", () => 
     expect(result.text).not.toContain("has an empty `/`-separated segment")
     expect(result.text).not.toContain("holds no slot")
     expect(result.text).toContain("stage 3 of 4")
-    expect(host.started.map((asked) => ("block" in asked ? [asked.block.id, [...asked.block.models]] : null))).toEqual([["relay", models]])
+    expect(host.started.map((asked) => ("block" in asked ? [asked.block!.id, [...asked.block!.models]] : null))).toEqual([["relay", models]])
     // The pin is recorded and selected with its full model id, vendor path included.
     const reservation = JSON.parse(await readFile(join(dirname(env.scratchParent), "reservation-root", API_KEY_EVALUATION_RUN.reservation), "utf8")) as { pins: string[] }
     expect(reservation.pins).toEqual(["relay/nvidia/nemotron-3.5-super-vl:free"])
@@ -1651,7 +1651,7 @@ describe("the managed host (story 2-8c)", () => {
       startHost: (options) =>
         startManagedHost({
           ...apiKeyOptions(options),
-          block: { ...apiKeyOptions(options).block, npm: "@ai-sdk/anthropic" },
+          block: { ...apiKeyOptions(options).block!, npm: "@ai-sdk/anthropic" },
           spawn: () => {
             spawned = true
             throw new Error("no process may start in this test")

@@ -27,6 +27,8 @@ import {
   MEASURED_HOST,
   OPENAI_COMPATIBLE_NPM,
   providerBlockProblems,
+  providerBlocksProblems,
+  providerRegistryDrift,
   REDACTED,
   redactConfig,
   PROBE_PLACEHOLDER_DIR,
@@ -1215,5 +1217,133 @@ describe("the credential length rule", () => {
     expect(calls).toEqual([])
     expect(host.requests).toEqual([])
     expect(await readdir(scratchParent)).toEqual([])
+  })
+})
+
+describe("several provider blocks: one host, one provider per block", () => {
+  const ROUTER: ProviderBlock = { id: "router", npm: OPENAI_COMPATIBLE_NPM, baseURL: "http://127.0.0.1:9/relay/p/router", apiKeyEnv: "MAD_ROUTER_KEY", models: ["nvidia/m1:free", "m2"] }
+  const GOOGLE: ProviderBlock = { id: "google", npm: OPENAI_COMPATIBLE_NPM, baseURL: "http://127.0.0.1:9/relay/p/google", apiKeyEnv: "MAD_GOOGLE_KEY", models: ["g1"] }
+  const BOTH = [ROUTER, GOOGLE] as const
+
+  /** What a healthy host reports for `blocks`: the generated config, each credential resolved, and the host's own defaults. */
+  function reportedForBlocks(blocks: readonly ProviderBlock[], patch: (config: Record<string, unknown>) => void = () => {}): Record<string, unknown> {
+    const generated = structuredClone(hostConfig(blocks)) as Record<string, unknown>
+    for (const entry of Object.values(generated.provider as Record<string, Record<string, Record<string, unknown>>>)) entry.options!.apiKey = SECRET
+    const config: Record<string, unknown> = { ...generated, command: {}, mode: {}, agent: {}, username: "unknown" }
+    patch(config)
+    return config
+  }
+
+  function registryForBlocks(blocks: readonly ProviderBlock[]): { providers: unknown[] } {
+    return { providers: blocks.map((block) => (registryFor(block) as { providers: unknown[] }).providers[0]) }
+  }
+
+  async function startBoth(host: FakeHost, config: unknown = reportedForBlocks(BOTH), registry: unknown = registryForBlocks(BOTH), overrides: Partial<ApiKeyHostOptions> = {}) {
+    return start(host, {
+      block: undefined,
+      blocks: BOTH,
+      fetch: fetchFor({ healthy: true, version: MEASURED_HOST.version }, config, registry),
+      ...overrides,
+    })
+  }
+
+  test("the config enables every block's provider, each openai-compatible with its own URL and variable; the first block's first model is the default", () => {
+    const config = hostConfig(BOTH)
+    expect(config.enabled_providers).toEqual(["router", "google"])
+    expect(config.model).toBe("router/nvidia/m1:free")
+    expect(config.small_model).toBe("router/nvidia/m1:free")
+    expect(config.provider).toEqual({
+      router: { npm: OPENAI_COMPATIBLE_NPM, name: "router", options: { baseURL: ROUTER.baseURL, apiKey: "{env:MAD_ROUTER_KEY}" }, models: { "nvidia/m1:free": { name: "nvidia/m1:free" }, m2: { name: "m2" } } },
+      google: { npm: OPENAI_COMPATIBLE_NPM, name: "google", options: { baseURL: GOOGLE.baseURL, apiKey: "{env:MAD_GOOGLE_KEY}" }, models: { g1: { name: "g1" } } },
+    })
+    // One block given alone or as a list of one is the same config.
+    expect(hostConfig([BLOCK])).toEqual(hostConfig(BLOCK))
+  })
+
+  test("a healthy host: each block's variable carries the one credential, nothing else is added, and the written config holds none", async () => {
+    const host = fakeHost()
+    const started = await startBoth(host)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    const env = host.requests[0]!.env
+    expect(env.MAD_ROUTER_KEY).toBe(SECRET)
+    expect(env.MAD_GOOGLE_KEY).toBe(SECRET)
+    expect(Object.keys(env).sort()).toEqual(
+      ["HOME", "MAD_GOOGLE_KEY", "MAD_ROUTER_KEY", "OPENCODE_CONFIG", "OPENCODE_DISABLE_MODELS_FETCH", "OPENCODE_DISABLE_PROJECT_CONFIG", "PATH", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"].sort(),
+    )
+    const configText = await Bun.file(env.OPENCODE_CONFIG!).text()
+    expect(JSON.parse(configText)).toEqual(hostConfig(BOTH))
+    expect(configText).not.toContain(SECRET)
+    expect(JSON.stringify(started.host)).not.toContain(SECRET)
+    await started.host.stop()
+  })
+
+  test("blocks are checked together: none, an id twice in any case, and each block's own problem naming its provider; one block keeps its own reasons", () => {
+    expect(providerBlocksProblems([])).toEqual(["no provider block is given"])
+    expect(providerBlocksProblems([ROUTER, { ...GOOGLE, id: "Router" }])).toEqual(["the provider id `Router` is given twice"])
+    const bad = { ...GOOGLE, npm: "@ai-sdk/anthropic", models: [] }
+    expect(providerBlocksProblems([ROUTER, bad])).toEqual(providerBlockProblems(bad).map((problem) => `provider \`google\`: ${problem}`))
+    expect(providerBlocksProblems([bad])).toEqual(providerBlockProblems(bad))
+    expect(providerBlocksProblems(BOTH)).toEqual([])
+  })
+
+  test("refused before anything is spawned: both `block` and `blocks`, no block, or a repeated id", async () => {
+    for (const [name, overrides, why] of [
+      ["both forms", { block: BLOCK, blocks: BOTH }, "both `block` and `blocks` are given"],
+      ["no block", { block: undefined, blocks: [] }, "no provider block is given"],
+      ["a repeated id", { block: undefined, blocks: [ROUTER, { ...GOOGLE, id: "router" }] }, "the provider id `router` is given twice"],
+    ] as const) {
+      const host = fakeHost()
+      const started = await start(host, overrides as Partial<ApiKeyHostOptions>)
+      expect(started.ok, name).toBe(false)
+      if (!started.ok) expect(started.reason, name).toContain(why)
+      expect(host.requests, name).toEqual([])
+    }
+  })
+
+  test("config drift: a block's provider missing, one more provider, or one block's models changed is refused and named", async () => {
+    const missing = await startBoth(fakeHost(), reportedForBlocks([ROUTER]))
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) expect(missing.reason).toContain("`provider` holds `router`; exactly `router`, `google` are allowed")
+    const extra = await startBoth(
+      fakeHost(),
+      reportedForBlocks(BOTH, (config) => {
+        ;(config.provider as Record<string, unknown>).anthropic = { npm: "@ai-sdk/anthropic", options: { apiKey: SECRET } }
+      }),
+    )
+    expect(extra.ok).toBe(false)
+    if (!extra.ok) {
+      expect(extra.reason).toContain("`provider` holds `router`, `google`, `anthropic`; exactly `router`, `google` are allowed")
+      expect(extra.reason).not.toContain(SECRET)
+    }
+    const changed = await startBoth(
+      fakeHost(),
+      reportedForBlocks(BOTH, (config) => {
+        ;(config.provider as Record<string, Record<string, unknown>>).google!.models = { g2: { name: "g2" } }
+      }),
+    )
+    expect(changed.ok).toBe(false)
+    if (!changed.ok) expect(changed.reason).toContain("provider `google`'s models are")
+    // The drift check alone: a healthy report of both blocks shows none.
+    expect(configDrift(reportedForBlocks(BOTH), hostConfig(BOTH), BOTH, [SECRET])).toEqual([])
+  })
+
+  test("registry drift: a block's provider missing, one more provider, or one block's models changed is refused and named", async () => {
+    const missing = await startBoth(fakeHost(), reportedForBlocks(BOTH), registryForBlocks([GOOGLE]))
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) {
+      expect(missing.reason).toContain("is not the blocks'")
+      expect(missing.reason).toContain('the provider registry lists ["google"]; exactly the providers `router`, `google` are allowed')
+    }
+    const extra = registryForBlocks(BOTH)
+    extra.providers.push({ id: "opencode", models: {} })
+    expect(providerRegistryDrift(extra, BOTH)).toEqual(['the provider registry lists ["router","google","opencode"]; exactly the providers `router`, `google` are allowed'])
+    // As many providers as blocks, but one of them another provider's: refused by id, not by count.
+    const swapped = registryForBlocks([ROUTER, { ...GOOGLE, id: "opencode" }])
+    expect(providerRegistryDrift(swapped, BOTH)).toEqual(['the provider registry lists ["router","opencode"]; exactly the providers `router`, `google` are allowed'])
+    expect(providerRegistryDrift(registryForBlocks([{ ...BLOCK, id: "opencode" }]), BLOCK)).toEqual(['the provider registry lists ["opencode"]; exactly one provider, `stub`, is allowed'])
+    const changed = registryForBlocks([ROUTER, { ...GOOGLE, models: ["g2"] }])
+    expect(providerRegistryDrift(changed, BOTH)).toEqual(['the registry\'s `google` offers ["g2"]; the block names ["g1"]'])
+    expect(providerRegistryDrift(registryForBlocks(BOTH), BOTH)).toEqual([])
   })
 })

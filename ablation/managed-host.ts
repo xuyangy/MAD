@@ -13,11 +13,13 @@
  *
  * ## What is fixed and what may vary
  *
- * The effective config is `FIXED_HOST_SETTINGS` plus exactly one provider block.
- * The block always uses `@ai-sdk/openai-compatible`. Only its `baseURL`, the
- * NAME of the environment variable holding its credential, and its model ids
- * vary. The credential reaches the host as `{env:NAME}` in the config and as that
- * one variable in the host's environment, never on its command line.
+ * The effective config is `FIXED_HOST_SETTINGS` plus the caller's provider
+ * blocks: one (`block`), or several with distinct ids (`blocks`). Every block
+ * uses `@ai-sdk/openai-compatible`. Only each block's id, `baseURL`, the NAME of
+ * the environment variable holding its credential, and its model ids vary. The
+ * one credential the caller gives (with several blocks, the relay's host key)
+ * reaches the host as `{env:NAME}` in each block and as each block's variable in
+ * the host's environment, never on its command line.
  *
  * ## Isolation
  *
@@ -41,13 +43,13 @@
  *   reports on `/global/health` equals it too. `identifyBinary` is that hash check,
  *   exported so a caller can make it before anything of its own is committed.
  * - **The config.** `GET /config`, for the host's own directory and for every
- *   directory the caller names, has an empty `plugin` list, exactly one provider
- *   (the generated block), and every other key equal to the generated config,
+ *   directory the caller names, has an empty `plugin` list, exactly the generated
+ *   providers (one per block), and every other key equal to the generated config,
  *   allowing only the defaults the host adds itself (`HOST_DEFAULTS`).
  * - **The provider registry.** `GET /config/providers`, which the roster is read
  *   from, for the host's own directory and for every directory the caller names,
- *   lists exactly the one provider, with exactly the block's models, each
- *   implemented by `@ai-sdk/openai-compatible`. A block whose id is also a
+ *   lists exactly the blocks' providers, each with exactly its block's models,
+ *   each implemented by `@ai-sdk/openai-compatible`. A block whose id is also a
  *   built-in provider's is caught here, not by `GET /config`.
  *
  * Every request is bounded. A refusal names what differed and the host is
@@ -249,6 +251,33 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"])
 
 export const REDACTED = "[REDACTED]"
 
+/** One provider block, or several. */
+export type ProviderBlocks = ProviderBlock | readonly ProviderBlock[]
+
+/** The blocks as a list, in the caller's order. */
+function blockList(blocks: ProviderBlocks): readonly ProviderBlock[] {
+  return Array.isArray(blocks) ? (blocks as readonly ProviderBlock[]) : [blocks as ProviderBlock]
+}
+
+/**
+ * Why a host's provider blocks cannot be used together, one reason each; empty
+ * when they can. One block's reasons are `providerBlockProblems`' own; with
+ * several, each reason names its provider, and the ids must differ in any case.
+ */
+export function providerBlocksProblems(blocks: ProviderBlocks): string[] {
+  const list = blockList(blocks)
+  if (list.length === 0) return ["no provider block is given"]
+  if (list.length === 1) return providerBlockProblems(list[0]!)
+  const problems: string[] = []
+  const seen = new Set<string>()
+  for (const block of list) {
+    problems.push(...providerBlockProblems(block).map((problem) => `provider \`${block.id}\`: ${problem}`))
+    if (seen.has(block.id.toLowerCase())) problems.push(`the provider id \`${block.id}\` is given twice`)
+    seen.add(block.id.toLowerCase())
+  }
+  return problems
+}
+
 /** Why the block cannot be used, one reason each; empty when it can. */
 export function providerBlockProblems(block: ProviderBlock): string[] {
   const problems: string[] = []
@@ -301,28 +330,33 @@ export function providerBlockProblems(block: ProviderBlock): string[] {
 }
 
 /**
- * The whole effective config: the fixed settings plus the one provider block.
+ * The whole effective config: the fixed settings plus one provider entry per
+ * block, every block's provider enabled.
  *
- * `model` and `small_model` both name the block's first model. Neither chooses a
- * model for any MAD request: every session MAD creates carries a title (so no
- * title turn runs) and every prompt names its model. They are set so that the
- * config is fully determined rather than left to a host default.
+ * `model` and `small_model` both name the first block's first model. Neither
+ * chooses a model for any MAD request: every session MAD creates carries a title
+ * (so no title turn runs) and every prompt names its model. They are set so that
+ * the config is fully determined rather than left to a host default.
  */
-export function hostConfig(block: ProviderBlock): Record<string, unknown> {
-  const first = `${block.id}/${block.models[0]}`
+export function hostConfig(blocks: ProviderBlocks): Record<string, unknown> {
+  const list = blockList(blocks)
+  const first = `${list[0]!.id}/${list[0]!.models[0]}`
   return {
     ...FIXED_HOST_SETTINGS,
-    enabled_providers: [block.id],
+    enabled_providers: list.map((block) => block.id),
     model: first,
     small_model: first,
-    provider: {
-      [block.id]: {
-        npm: OPENAI_COMPATIBLE_NPM,
-        name: block.id,
-        options: { baseURL: block.baseURL, apiKey: `{env:${block.apiKeyEnv}}` },
-        models: Object.fromEntries(block.models.map((model) => [model, { name: model }])),
-      },
-    },
+    provider: Object.fromEntries(
+      list.map((block) => [
+        block.id,
+        {
+          npm: OPENAI_COMPATIBLE_NPM,
+          name: block.id,
+          options: { baseURL: block.baseURL, apiKey: `{env:${block.apiKeyEnv}}` },
+          models: Object.fromEntries(block.models.map((model) => [model, { name: model }])),
+        },
+      ]),
+    ),
   }
 }
 
@@ -386,7 +420,8 @@ export function redactConfig(config: unknown, secrets: readonly string[]): unkno
  * difference sentence would carry it. Every value is redacted with `secrets`
  * before it is written into a sentence.
  */
-export function configDrift(reported: unknown, generated: Record<string, unknown>, block: ProviderBlock, secrets: readonly string[] = []): string[] {
+export function configDrift(reported: unknown, generated: Record<string, unknown>, blocks: ProviderBlocks, secrets: readonly string[] = []): string[] {
+  const list = blockList(blocks)
   const describe = (value: unknown) => describeValue(value, secrets)
   if (reported === null || typeof reported !== "object" || Array.isArray(reported)) {
     return ["`GET /config` did not return an object"]
@@ -399,17 +434,19 @@ export function configDrift(reported: unknown, generated: Record<string, unknown
   }
   const providers = actual.provider
   if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
-    problems.push(`\`provider\` is ${describe(providers)}, not one provider block`)
+    problems.push(`\`provider\` is ${describe(providers)}, not ${list.length === 1 ? "one provider block" : "the provider blocks"}`)
   } else {
     const ids = Object.keys(providers)
-    if (ids.length !== 1 || ids[0] !== block.id) {
+    if (!sameJson([...ids].sort(), list.map((block) => block.id).sort())) {
       problems.push(
         `\`provider\` holds ${ids.length === 0 ? "no provider" : ids.map((id) => `\`${redactText(id, secrets)}\``).join(", ")}; ` +
-          `exactly one, \`${block.id}\`, is allowed`,
+          (list.length === 1 ? `exactly one, \`${list[0]!.id}\`, is allowed` : `exactly ${list.map((block) => `\`${block.id}\``).join(", ")} are allowed`),
       )
     }
-    const entry = (providers as Record<string, unknown>)[block.id]
-    if (entry !== undefined) problems.push(...providerDrift(entry, block, describe))
+    for (const block of list) {
+      const entry = (providers as Record<string, unknown>)[block.id]
+      if (entry !== undefined) problems.push(...providerDrift(entry, block, describe))
+    }
   }
   problems.push(...otherKeyDrift(actual, generated, describe, secrets))
   return problems
@@ -446,11 +483,12 @@ function providerDrift(entry: unknown, block: ProviderBlock, describe: (value: u
 }
 
 /**
- * Every way `GET /config/providers` differs from the one block: the registry the
- * roster is read from must list exactly that provider, exactly its models, and
- * each model implemented by `@ai-sdk/openai-compatible`.
+ * Every way `GET /config/providers` differs from the blocks: the registry the
+ * roster is read from must list exactly the blocks' providers, each with exactly
+ * its block's models, and each model implemented by `@ai-sdk/openai-compatible`.
  */
-export function providerRegistryDrift(reported: unknown, block: ProviderBlock, secrets: readonly string[] = []): string[] {
+export function providerRegistryDrift(reported: unknown, blocks: ProviderBlocks, secrets: readonly string[] = []): string[] {
+  const list = blockList(blocks)
   const describe = (value: unknown) => describeValue(value, secrets)
   const body = reported as { providers?: unknown } | null
   if (body === null || typeof body !== "object" || !Array.isArray(body.providers)) {
@@ -459,11 +497,17 @@ export function providerRegistryDrift(reported: unknown, block: ProviderBlock, s
   const providers = body.providers as { id?: unknown; models?: unknown }[]
   const problems: string[] = []
   const ids = providers.map((provider) => (provider !== null && typeof provider === "object" ? provider.id : undefined))
-  if (providers.length !== 1 || ids[0] !== block.id) {
-    problems.push(`the provider registry lists ${describe(ids)}; exactly one provider, \`${block.id}\`, is allowed`)
+  if (providers.length !== list.length || !sameJson([...ids].sort(), list.map((block) => block.id).sort())) {
+    problems.push(
+      `the provider registry lists ${describe(ids)}; ` +
+        (list.length === 1
+          ? `exactly one provider, \`${list[0]!.id}\`, is allowed`
+          : `exactly the providers ${list.map((block) => `\`${block.id}\``).join(", ")} are allowed`),
+    )
   }
-  const provider = providers.find((entry) => entry !== null && typeof entry === "object" && entry.id === block.id)
-  if (provider !== undefined) {
+  for (const block of list) {
+    const provider = providers.find((entry) => entry !== null && typeof entry === "object" && entry.id === block.id)
+    if (provider === undefined) continue
     const models = (provider.models ?? {}) as Record<string, { api?: { npm?: unknown } } | null>
     const listed = Object.keys(models).sort()
     if (!sameJson(listed, [...block.models].sort())) {
@@ -704,11 +748,14 @@ export interface SignalSource {
   off(signal: "SIGINT" | "SIGTERM", handler: () => void): unknown
 }
 
-/** The api-key mode: one `@ai-sdk/openai-compatible` block and its credential. */
+/** The api-key mode: `@ai-sdk/openai-compatible` blocks, exactly one of `block` or `blocks`, and the credential. */
 export interface ApiKeyHostOptions extends HostOptionsBase {
   mode?: "api-key"
-  block: ProviderBlock
-  /** The credential's value. It reaches the host only as the `block.apiKeyEnv` variable. */
+  /** The one provider block. */
+  block?: ProviderBlock
+  /** Several provider blocks, with distinct ids, in the order the config lists them. */
+  blocks?: readonly ProviderBlock[]
+  /** The credential's value. It reaches the host only as each block's `apiKeyEnv` variable. */
   credential: string
 }
 
@@ -957,11 +1004,16 @@ async function start(
   const variant =
     options.mode === "oauth"
       ? ({ kind: "oauth", route: options.oauth } as const)
-      : ({ kind: "api-key", block: options.block, credential: options.credential } as const)
+      : ({ kind: "api-key", blocks: [...(options.blocks ?? []), ...(options.block === undefined ? [] : [options.block])], credential: options.credential } as const)
   const route = variant.kind === "oauth" ? variant.route : undefined
   if (variant.kind === "api-key") {
-    const problems = providerBlockProblems(variant.block)
-    if (problems.length > 0) return { ok: false, reason: redact(`the provider block is refused: ${problems.join("; ")}`), stopped: null }
+    if (options.mode !== "oauth" && options.block !== undefined && options.blocks !== undefined) {
+      return { ok: false, reason: "the provider blocks are refused: both `block` and `blocks` are given; give one", stopped: null }
+    }
+    const problems = providerBlocksProblems(variant.blocks)
+    if (problems.length > 0) {
+      return { ok: false, reason: redact(`the provider ${variant.blocks.length > 1 ? "blocks are" : "block is"} refused: ${problems.join("; ")}`), stopped: null }
+    }
   } else {
     const problems = oauthRouteProblems(variant.route)
     if (problems.length > 0) return { ok: false, reason: `the OAuth route is refused: ${problems.join("; ")}`, stopped: null }
@@ -1070,7 +1122,7 @@ async function start(
       const seeded = await seedPayloads(route.prepared, pins, { plugin: payloadRoot, config: dirs.config, cache: dirs.cache })
       if (seeded !== null) return await refuse(seeded)
     }
-    const config = variant.kind === "api-key" ? hostConfig(variant.block) : oauthHostConfig(variant.route, payloadRoot)
+    const config = variant.kind === "api-key" ? hostConfig(variant.blocks) : oauthHostConfig(variant.route, payloadRoot)
     const configFile = join(root, "opencode.json")
     await writeFile(configFile, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })
     const env: Record<string, string> = {
@@ -1083,7 +1135,7 @@ async function start(
       OPENCODE_CONFIG: configFile,
       OPENCODE_DISABLE_MODELS_FETCH: "1",
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
-      ...(variant.kind === "api-key" ? { [variant.block.apiKeyEnv]: variant.credential } : {}),
+      ...(variant.kind === "api-key" ? Object.fromEntries(variant.blocks.map((block) => [block.apiKeyEnv, variant.credential])) : {}),
       ...(options.proxy === undefined
         ? {}
         : {
@@ -1143,7 +1195,7 @@ async function start(
     for (const directory of [dirs.cwd, ...(options.verifyDirectories ?? [])]) {
       const reported = await readJson(doFetch, `${url}/config?directory=${encodeURIComponent(directory)}`, requestMs)
       if (!reported.ok) return await refuse(`\`GET /config\` for \`${directory}\` could not be read: ${reported.why}`)
-      const drift = variant.kind === "api-key" ? configDrift(reported.value, config, variant.block, secrets) : oauthConfigDrift(reported.value, config)
+      const drift = variant.kind === "api-key" ? configDrift(reported.value, config, variant.blocks, secrets) : oauthConfigDrift(reported.value, config)
       if (drift.length > 0) return await refuse(`the host's effective config for \`${directory}\` is not the generated one: ${drift.join("; ")}`)
       reportedConfig ??= reported.value
     }
@@ -1151,11 +1203,11 @@ async function start(
     for (const directory of [dirs.cwd, ...(options.verifyDirectories ?? [])]) {
       const registry = await readJson(doFetch, `${url}/config/providers?directory=${encodeURIComponent(directory)}`, requestMs)
       if (!registry.ok) return await refuse(`\`GET /config/providers\` for \`${directory}\` could not be read: ${registry.why}`)
-      const registryDrift = variant.kind === "api-key" ? providerRegistryDrift(registry.value, variant.block, secrets) : oauthRegistryDrift(registry.value, variant.route)
+      const registryDrift = variant.kind === "api-key" ? providerRegistryDrift(registry.value, variant.blocks, secrets) : oauthRegistryDrift(registry.value, variant.route)
       if (registryDrift.length > 0) {
         return await refuse(
           variant.kind === "api-key"
-            ? `the host's provider registry for \`${directory}\` is not the one block: ${registryDrift.join("; ")}`
+            ? `the host's provider registry for \`${directory}\` is not ${variant.blocks.length > 1 ? "the blocks'" : "the one block"}: ${registryDrift.join("; ")}`
             : `the host's provider registry for \`${directory}\` is not the OAuth route's: ${registryDrift.join("; ")}`,
         )
       }
