@@ -437,11 +437,11 @@ describe("the variant manifest binding", () => {
 
 describe("runVariantBlocks — rate limits follow the sealed protocol (protocol v2, D9)", () => {
   /**
-   * The first physical request of block 1's first prefix attempt is answered HTTP 429 before any body,
-   * as the relay settles it; the backend then asks for its re-send, as the relay does, and that re-send
-   * carries the attempt's whole figure.
+   * The first physical request of block 1's first prefix attempt is answered `status` (429 when absent)
+   * before any body, as the relay settles it; the backend then asks for its re-send, as the relay does,
+   * and that re-send carries the attempt's whole figure.
    */
-  function rateLimitedOnce(input: RunVariantBlocksInput) {
+  function rateLimitedOnce(input: RunVariantBlocksInput, status = 429) {
     const asked: { ok: boolean; reason?: string }[] = []
     // Discovery slots run concurrently: the first call claims the 429 before any await.
     let claimed = false
@@ -453,7 +453,7 @@ describe("runVariantBlocks — rate limits follow the sealed protocol (protocol 
         async runTurn<T>(slot: string, instructions: string, prompt: string, schema: ZodType<T>, signal?: AbortSignal, admitted?: AdmittedTurn): Promise<Envelope<T>> {
           if (!claimed && context.block === 1 && context.phase === "prefix" && admitted !== undefined) {
             claimed = true
-            await admitted.settleFirst({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 429 } })
+            await admitted.settleFirst({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status } })
             const step = await admitted.admitStep({ retryOf: 1 })
             asked.push(step.ok ? { ok: true } : { ok: false, reason: step.reason })
             if (!step.ok) throw new Error(`the re-send was refused: ${step.reason}`)
@@ -494,6 +494,23 @@ describe("runVariantBlocks — rate limits follow the sealed protocol (protocol 
     const lines = await journalLines(root)
     expect(lines.some((line) => line.type === "issued" && line.retryOf !== undefined)).toBe(false)
     expect(lines.find((line) => line.type === "settled" && line.settlement.kind === "unknown")?.settlement.why).toBe(RATE_LIMITED_UNKNOWN)
+  })
+
+  test("under version 3 the journal accepts a pre-body 503 as a known zero and its re-send, and the run completes; under version 2 the same 503 halts it", async () => {
+    const v3 = await sealed({ version: 3 })
+    const under3 = rateLimitedOnce(v3.input, 503)
+    const outcome = await runVariantBlocks(under3.input)
+    if (!outcome.ok) throw new Error(outcome.reason)
+    expect(under3.asked).toEqual([{ ok: true }])
+    expect(outcome.complete).toBe(true)
+    const lines = await journalLines(v3.root)
+    expect(lines.filter((line) => line.type === "settled" && line.settlement.rateLimited !== undefined).map((line) => line.settlement.rateLimited)).toEqual([{ status: 503 }])
+    const v2 = await sealed({ version: 2 })
+    const under2 = rateLimitedOnce(v2.input, 503)
+    const halted = await runVariantBlocks(under2.input)
+    if (!halted.ok) throw new Error(halted.reason)
+    expect(under2.asked).toEqual([{ ok: false, reason: expect.any(String) }])
+    expect(halted.complete).toBe(false)
   })
 })
 

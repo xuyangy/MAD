@@ -23,14 +23,14 @@ import type { DefectMatcher } from "../fixtures/recall.ts"
 import { SEEDED_DEFECTS } from "../fixtures/seeded-defects/labels.ts"
 import { SEEDED_CHANGE } from "../fixtures/seeded-defects/material.ts"
 import { LABELLED_CHANGE_SEAL } from "../fixtures/seeded-defects/seal.ts"
-import { JOURNAL_FILE } from "./journal.ts"
+import { JOURNAL_FILE, variantJournalPolicy } from "./journal.ts"
 import { known, MANIFEST_FILE } from "./manifest.ts"
 import type { PairedPhaseContext } from "./paired.ts"
 import { createSchedule, SCHEDULE_FILE, sha256, SLOT_STATUS_FILE } from "./schedule.ts"
 import { runVariantBlocks } from "./variant-runner.ts"
 import { readVariantBundle, referencesOf, type ContinuationRead } from "./variant-read.ts"
 import { createVariantSchedule } from "./variant-schedule.ts"
-import { VARIANT_PROTOCOL_ID, variantProtocolRetriesRateLimits } from "./variants.ts"
+import { VARIANT_PROTOCOL_ID } from "./variants.ts"
 
 const WORKTREE = new URL("..", import.meta.url).pathname
 const ROUTING_PROTOCOL = new URL("../_bmad-output/specs/spec-mad-orchestrator/evaluation-protocol.md", import.meta.url).pathname
@@ -506,9 +506,9 @@ describe("rate limits (protocol v2, D9)", () => {
   const append = (root: string, rows: unknown[]) => appendFile(join(root, JOURNAL_FILE), rows.map((row) => `${JSON.stringify(row)}\n`).join(""))
   const zero = { kind: "measured" as const, value: { rateLimited: 0, resent: 0, resendsNotIssued: 0 } }
 
-  test("only version 2 defines them: under version 1 or 3 the measure is not applicable everywhere, and a journal holding rate-limit lines does not replay", async () => {
-    expect([1, 2, 3].map((version) => variantProtocolRetriesRateLimits({ version }))).toEqual([false, true, false])
-    for (const version of [1, 3]) {
+  test("versions 2 and 3 define them: under version 1 or 4 the measure is not applicable everywhere, and a journal holding rate-limit lines does not replay", async () => {
+    expect([1, 2, 3, 4].map((version) => variantJournalPolicy({ version }))).toEqual([{}, { rateLimitRetry: true }, { rateLimitRetry: true, protocolV3: true }, {}])
+    for (const version of [1, 4]) {
       const { root } = await bundle({ version })
       const clean = await read(root)
       expect(clean.rateLimitRetries).toBe(false)
@@ -571,6 +571,26 @@ describe("rate limits (protocol v2, D9)", () => {
     const result = await read(root)
     expect(result.journalProblem).toBeNull()
     expect(cont(result, 3, "open-questions").rateLimits).toEqual({ kind: "measured", value: { rateLimited: 3, resent: 3, resendsNotIssued: 0 } })
+  })
+
+  test("under version 3 a known zero of any listed status counts, a five-deep chain ending in a known zero replays, and a status v3 does not list refuses the replay", async () => {
+    const { root } = await bundle({ version: 3 })
+    const clean = await read(root)
+    expect(clean.rateLimitRetries).toBe(true)
+    expect(clean.journalProblem).toBeNull()
+    const runId = cont(clean, 3, "open-questions").runId!
+    const statuses = [503, 529, 429, 502, 408, 524]
+    const chain = statuses.flatMap((status, index) => [
+      issued(`v${index + 1}`, 3, "open-questions", runId, 95, index === 0 ? {} : { step: index + 1, retryOf: `v${index}` }),
+      settled(`v${index + 1}`, { kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status } }),
+    ])
+    await append(root, chain)
+    const result = await read(root)
+    expect(result.journalProblem).toBeNull()
+    expect(cont(result, 3, "open-questions").rateLimits).toEqual({ kind: "measured", value: { rateLimited: 6, resent: 5, resendsNotIssued: 0 } })
+    await append(root, [issued("w1", 2, "baseline", cont(clean, 2, "baseline").runId!, 94), settled("w1", { kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status: 401 } })])
+    const refused = await read(root)
+    expect(refused.journalProblem).toContain("HTTP 401, which protocol v3 does not")
   })
 
   test("unbound slots and unbound prefixes: not applicable under version 1, missing with the reason under version 2", async () => {

@@ -48,12 +48,12 @@
  *   measure missing rather than filtering it away. A journal that does not
  *   replay in the debate-variants scope, or holds an integrity failure or an
  *   uncertain request, makes it missing for every slot.
- * - **Rate limits** (protocol v2, D9), from the same rows by the same rules:
+ * - **Rate limits** (protocol v2 and v3, D9), from the same rows by the same rules:
  *   the requests settled as a `rateLimited` known zero, the re-sends
  *   (`retryOf`) forwarded, and the re-sends admitted but settled `not-issued`.
  *   A re-send is a step, so it is never a newly issued attempt. The journal is
  *   read accepting rate-limit lines only when the sealed schedule's protocol
- *   version defines them (`variantProtocolRetriesRateLimits`). Under any other
+ *   version defines them (`variantJournalPolicy`). Under any other
  *   version the measure is not applicable for every prefix and slot, bound or
  *   not, and a journal holding such lines does not replay. Under that version
  *   it is reported for every slot: missing, with the reason, for a slot whose
@@ -91,14 +91,14 @@ import { LABELLED_CHANGE_SEAL } from "../fixtures/seeded-defects/seal.ts"
 import { lexicalDefectMatcher, type DefectMatcher } from "../fixtures/recall.ts"
 import { verdictState, type VerdictState } from "./compare.ts"
 import { sealedVariantAllowances } from "./governor.ts"
-import { JOURNAL_FILE, replayPersistedJournal, type BilledRequest } from "./journal.ts"
+import { JOURNAL_FILE, replayPersistedJournal, variantJournalPolicy, type BilledRequest } from "./journal.ts"
 import { changeIdFor } from "./manifest.ts"
 import { loadPrefixRecord, scoreUpheld } from "./labelled-read.ts"
 import { readPrefixEvidence, type PrefixReport } from "./paired-read.ts"
 import { readBundle, type ArmRow, type BundleReadOutcome } from "./read-bundle.ts"
 import { canonicalJson, readStatusLines, SLOT_STATUS_FILE, type SlotStatus } from "./schedule.ts"
 import { readVariantSchedule, type VariantSchedule, type VariantScheduleRead, type VariantSlot } from "./variant-schedule.ts"
-import { variantProtocolRetriesRateLimits, type VariantArm } from "./variants.ts"
+import type { VariantArm } from "./variants.ts"
 
 export type Measure<T> =
   | { kind: "measured"; value: T }
@@ -355,11 +355,11 @@ type JournalRows = ({ ok: true; requests: BilledRequest[] } | { ok: false; reaso
  * defines them, or why its rows cannot be counted.
  */
 async function journalRows(root: string, schedule: VariantSchedule): Promise<JournalRows> {
-  const rateLimitRetries = variantProtocolRetriesRateLimits(schedule.protocol)
+  const policy = variantJournalPolicy(schedule.protocol)
+  const rateLimitRetries = policy.rateLimitRetry === true
   const refuse = (reason: string): JournalRows => ({ ok: false, reason, rateLimitRetries })
   const limits = sealedVariantAllowances(schedule.config.allowances)
   if (!limits.ok) return refuse(`the schedule's allowances cannot be read: ${limits.reason}`)
-  const policy = rateLimitRetries ? { rateLimitRetry: true as const } : {}
   const replayed = await replayPersistedJournal(join(root, JOURNAL_FILE), "tokens", "debate-variants", limits.allowances, policy)
   if (!replayed.ok) return refuse(`the journal does not replay: ${replayed.reason}`)
   if (!replayed.existed) return refuse("the journal does not exist")
@@ -402,7 +402,7 @@ function rateLimitsOf(journal: JournalRows, block: number, phase: string, runId:
   if (!Array.isArray(rows)) return rows
   const resends = rows.filter((request) => request.retryOf !== undefined)
   return measured({
-    rateLimited: rows.filter((request) => request.rateLimited === true).length,
+    rateLimited: rows.filter((request) => request.rateLimited !== undefined).length,
     resent: resends.filter((request) => request.state !== "not-issued").length,
     resendsNotIssued: resends.filter((request) => request.state === "not-issued").length,
   })

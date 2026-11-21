@@ -11,7 +11,7 @@
  *    the sealed allowances;
  * 3. open the journal in the debate-variants scope with those allowances,
  *    accepting rate-limit re-sends exactly when the sealed protocol defines
- *    them (`variantProtocolRetriesRateLimits`, protocol v2's D9), and refuse
+ *    them (`variantJournalPolicy`: protocol v2 and v3, D9), and refuse
  *    when it is already halted or stopped;
  * 4. write the start marker without overwrite, before anything can bill;
  * 5. for each block in order: `prepareReview` (the shared prefix), then one
@@ -37,7 +37,7 @@ import { join, resolve } from "node:path"
 import type { RunRecord } from "../core/domain/run-record.ts"
 import { writeBundleIndex } from "./bundle.ts"
 import { sealedVariantAllowances, type VariantAllowances } from "./governor.ts"
-import { acquireLock, openJournal, type PairedJournal } from "./journal.ts"
+import { acquireLock, openJournal, variantJournalPolicy, type PairedJournal } from "./journal.ts"
 import type { VariantBinding } from "./manifest.ts"
 import {
   executeBlocks,
@@ -48,7 +48,7 @@ import {
 } from "./paired.ts"
 import { START_MARKER_FILE, writeStartMarker } from "./schedule.ts"
 import { variantConfigProblem, verifyVariantSchedule, type VariantSchedule, type VariantSlot } from "./variant-schedule.ts"
-import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, variantProtocolRetriesRateLimits, type VariantArm, type VariantArmOptions } from "./variants.ts"
+import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, type VariantArm, type VariantArmOptions } from "./variants.ts"
 
 /**
  * The same inputs as `runPairedBlocks`; the schedule at the bundle root is a
@@ -160,8 +160,9 @@ export async function runVariantBlocks(given: RunVariantBlocksInput): Promise<Va
     })
     if (!index.ok) return await refuse(`the bundle index could not be written: ${index.reason}`)
 
-    // The sealed protocol, not the caller, decides whether a pre-body 429 is a known zero that may be re-sent.
-    const policy = variantProtocolRetriesRateLimits(schedule.protocol) ? { rateLimitRetry: true as const } : {}
+    // The sealed protocol, not the caller, decides which pre-body statuses are known zeros that may be
+    // re-sent, and how many unknowns latch the halt.
+    const policy = variantJournalPolicy(schedule.protocol)
     const opened = await openJournal(root, lock, () => input.clock.now(), undefined, "tokens", "debate-variants", limits.allowances, policy)
     if (!opened.ok) return await refuse(opened.reason)
     journal = opened.journal

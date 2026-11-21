@@ -603,9 +603,9 @@ describe("the relay holds the attempt through a re-send chain (deferred fakes)",
     await until(() => journal.bill().halt !== null, "the halt")
     expect(upstream.signals.length).toBe(4)
     expect(journal.bill().requests.map((request) => [request.state, request.rateLimited, request.why])).toEqual([
-      ["usage", true, undefined],
-      ["usage", true, undefined],
-      ["usage", true, undefined],
+      ["usage", { status: 429 }, undefined],
+      ["usage", { status: 429 }, undefined],
+      ["usage", { status: 429 }, undefined],
       ["unknown", undefined, "the provider answered HTTP 429, which carries no usage figure"],
     ])
     // The fourth body is still open; the attempt's close still reaches it.
@@ -855,7 +855,7 @@ describe("the journal under protocol v2's rate-limit rule", () => {
     expect(bill.stop).toBeNull()
     expect(bill.integrity).toEqual([])
     expect(bill.requests.map((request) => [request.physicalId, request.state, request.rateLimited, request.retryOf])).toEqual([
-      ["request-1", "usage", true, undefined],
+      ["request-1", "usage", { status: 429 }, undefined],
       ["request-2", "usage", undefined, "request-1"],
     ])
     expect(bill.known).toMatchObject({ input: 50, output: 5 })
@@ -869,7 +869,7 @@ describe("the journal under protocol v2's rate-limit rule", () => {
     ])
     // Reopened with the same policy, the file replays; without it, it refuses.
     const reopened = await journalIn({ rateLimitRetry: true }, root)
-    expect(reopened.journal.bill().requests.filter((request) => request.rateLimited === true).length).toBe(1)
+    expect(reopened.journal.bill().requests.filter((request) => request.rateLimited !== undefined).length).toBe(1)
     await reopened.journal.close()
     const lock = await acquireLock(root, now())
     if (!lock.ok) throw new Error(lock.reason)
@@ -1056,7 +1056,7 @@ describe("the journal under protocol v2's rate-limit rule", () => {
     expect(bill.halt).toBeNull()
     expect(bill.integrity).toEqual([])
     expect(bill.requests.map((request) => [request.state, request.rateLimited, request.retryOf])).toEqual([
-      ["usage", true, undefined],
+      ["usage", { status: 429 }, undefined],
       ["usage", undefined, "request-1"],
     ])
     expect(bill.known).toMatchObject({ input: 100, output: 7 })
