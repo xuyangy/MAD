@@ -94,7 +94,12 @@ const zeroFor = (status: number): AdmissionSettlement => ({ kind: "usage", token
 
 describe("the version rules", () => {
   test("version 3 re-sends D9's list, reads usage additively and seals a 2,100 s turn deadline; versions 1 and 2 are unchanged", () => {
-    expect(variantProtocolRules({ version: 3 })).toEqual({ resend: "v3", usageReading: "additive", turnTimeoutMs: 2_100_000 })
+    expect(variantProtocolRules({ version: 3 })).toEqual({
+      resend: "v3",
+      usageReading: "additive",
+      turnTimeoutMs: 2_100_000,
+      caps: { findingsCarried: 5, toolSteps: 12 },
+    })
     expect(VARIANT_V3_TURN_TIMEOUT_MS).toBe(600_000 + 5 * 300_000)
     expect(variantProtocolRules({ version: 2 })).toEqual({ resend: "v2", usageReading: "strict" })
     expect(variantProtocolRules({ version: 1 })).toEqual({ resend: "none", usageReading: "strict" })

@@ -164,8 +164,9 @@ export function plannedVariantSlots(order: readonly (readonly VariantArm[])[]): 
  * non-intervention settings, with the design, each arm's options and the
  * allowances the protocol version sets (`variantAllowancesFor`) in place of the
  * routing ones. Under version 3 the run cap the allowances set is also each
- * run's `tokenCap`, and the turn deadline its D9 seals (`turnTimeoutMs`) is
- * recorded; earlier versions seal exactly what they always have. Only a config
+ * run's `tokenCap`, and the turn deadline its D9 seals (`turnTimeoutMs`) and
+ * the work caps its D5b sets (`caps`) are recorded; earlier versions seal
+ * exactly what they always have. Only a config
  * `variantConfigProblem` accepts is sealed.
  */
 export function variantRunConfig(config: PairedConfig, change: ChangeSet, roster: Roster, protocol: { version: number }): Record<string, unknown> {
@@ -178,6 +179,7 @@ export function variantRunConfig(config: PairedConfig, change: ChangeSet, roster
     allowances: { ...allowances },
     ...(protocol.version === 3 ? { tokenCap: allowances.runCap } : {}),
     ...(rules.turnTimeoutMs === undefined ? {} : { turnTimeoutMs: rules.turnTimeoutMs }),
+    ...(rules.caps === undefined ? {} : { caps: { ...rules.caps } }),
   }
 }
 
@@ -396,6 +398,10 @@ function selfProblem(raw: unknown): string | null {
   const turnTimeoutMs = variantProtocolRules({ version: protocol.version as number }).turnTimeoutMs
   if (config.turnTimeoutMs !== turnTimeoutMs) {
     return `seals the turn deadline ${JSON.stringify(config.turnTimeoutMs)}, not the one its protocol version sets, ${JSON.stringify(turnTimeoutMs)}`
+  }
+  const caps = variantProtocolRules({ version: protocol.version as number }).caps
+  if (canonicalJson(config.caps) !== canonicalJson(caps)) {
+    return `seals the work caps ${canonicalJson(config.caps)}, not the ones its protocol version sets, ${canonicalJson(caps)}`
   }
   if (protocol.version === 3 && config.tokenCap !== allowances.runCap) {
     return `seals the run cap ${JSON.stringify(config.tokenCap)} as tokenCap, not version 3's ${allowances.runCap}`

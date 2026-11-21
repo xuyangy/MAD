@@ -363,6 +363,15 @@ export interface RunRecord {
    * row (`LedgerEntry.origin`), not here.
    */
   forkedFrom?: string
+  /**
+   * PROTOCOL-mad-debate-variants v3 (draft), D5b — set on a continuation into
+   * which its runner carried at most `cap` of the prefix's canonical findings
+   * (`ablation/carry.ts`). `carried` and `notCarried` are canonical ids in the
+   * order chosen. Every id in `notCarried` was removed from `findings` before
+   * routing, so it was never routed, debated or judged, and stays in `pool`;
+   * `reason` is what each is recorded with. Absent on every other run.
+   */
+  findingsCarried?: { cap: number; carried: string[]; notCarried: string[]; reason: string }
   startedAt: string
   finishedAt?: string
   roster: Roster

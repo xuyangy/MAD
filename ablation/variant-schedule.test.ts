@@ -479,12 +479,13 @@ describe("protocol v3 (draft): its allowances, run cap and turn deadline are sea
 
   test("a v3 config seals v3's allowances, its run cap as tokenCap and the 2,100 s deadline; v1 and v2 seal what they always have", () => {
     const v3 = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster(), { version: 3 })
-    expect(v3).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 720_000, turnTimeoutMs: 2_100_000 })
+    expect(v3).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 720_000, turnTimeoutMs: 2_100_000, caps: { findingsCarried: 5, toolSteps: 12 } })
     for (const version of [1, 2]) {
       const earlier = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster(), { version })
       expect(earlier.allowances, String(version)).toEqual(VARIANT_ALLOWANCES)
       expect(earlier.tokenCap, String(version)).toBe(PAIRED_ALLOWANCES.runCap)
       expect("turnTimeoutMs" in earlier, String(version)).toBe(false)
+      expect("caps" in earlier, String(version)).toBe(false)
     }
   })
 
@@ -500,6 +501,8 @@ describe("protocol v3 (draft): its allowances, run cap and turn deadline are sea
       [(schedule) => void (schedule.config.allowances = { ...VARIANT_ALLOWANCES }), "not the ones its protocol version sets"],
       [(schedule) => void delete schedule.config.turnTimeoutMs, "seals the turn deadline undefined"],
       [(schedule) => void (schedule.config.tokenCap = PAIRED_ALLOWANCES.runCap), "not version 3's 720000"],
+      [(schedule) => void (schedule.config.caps = { findingsCarried: 6, toolSteps: 12 }), 'seals the work caps {"findingsCarried":6,"toolSteps":12}'],
+      [(schedule) => void delete schedule.config.caps, "seals the work caps undefined"],
     ]
     for (const [edit, reason] of edits) {
       const copy = await tempDir()
@@ -521,6 +524,7 @@ describe("protocol v3 (draft): its allowances, run cap and turn deadline are sea
     for (const [edit, reason] of [
       [(schedule: VariantSchedule) => void (schedule.config.allowances = { ...VARIANT_ALLOWANCES_V3 }), "not the ones its protocol version sets"],
       [(schedule: VariantSchedule) => void (schedule.config.turnTimeoutMs = 2_100_000), "seals the turn deadline 2100000"],
+      [(schedule: VariantSchedule) => void (schedule.config.caps = { findingsCarried: 5, toolSteps: 12 }), "seals the work caps"],
     ] as const) {
       const copy = await tempDir()
       await writeFile(join(copy, SCHEDULE_FILE), JSON.stringify(created.schedule))

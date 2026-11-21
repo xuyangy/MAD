@@ -37,6 +37,18 @@ export const VARIANT_V3_VERSION = 3
 /** Protocol v3 (D9): the sealed turn deadline, 600 s of the turn's own work plus five re-send waits at their 300 s cap. */
 export const VARIANT_V3_TURN_TIMEOUT_MS = 2_100_000
 
+/** Protocol v3 (D5b): the most canonical findings carried into a continuation. */
+export const VARIANT_V3_FINDINGS_CARRIED = 5
+
+/** Protocol v3 (D5b): the most tool steps one attempt forwards after its first request; re-sends are not counted. */
+export const VARIANT_V3_TOOL_STEPS = 12
+
+/** Protocol v3 (D5b): the work caps a version 3 schedule seals as `caps`. */
+export interface VariantWorkCaps {
+  readonly findingsCarried: number
+  readonly toolSteps: number
+}
+
 /**
  * What a debate-variants protocol version sets for the relay and the adapter: which pre-body errors are re-sent
  * (`none`: an error status is unknown, version 1; `v2`: a 429, three times; `v3`: D9's list, five times, the last a
@@ -47,10 +59,19 @@ export interface VariantProtocolRules {
   readonly resend: "none" | "v2" | "v3"
   readonly usageReading: "strict" | "additive"
   readonly turnTimeoutMs?: number
+  /** Protocol v3 (D5b): the work caps; absent before version 3. */
+  readonly caps?: VariantWorkCaps
 }
 
 export function variantProtocolRules(protocol: { version: number }): VariantProtocolRules {
-  if (protocol.version === VARIANT_V3_VERSION) return { resend: "v3", usageReading: "additive", turnTimeoutMs: VARIANT_V3_TURN_TIMEOUT_MS }
+  if (protocol.version === VARIANT_V3_VERSION) {
+    return {
+      resend: "v3",
+      usageReading: "additive",
+      turnTimeoutMs: VARIANT_V3_TURN_TIMEOUT_MS,
+      caps: { findingsCarried: VARIANT_V3_FINDINGS_CARRIED, toolSteps: VARIANT_V3_TOOL_STEPS },
+    }
+  }
   if (variantProtocolRetriesRateLimits(protocol)) return { resend: "v2", usageReading: "strict" }
   return { resend: "none", usageReading: "strict" }
 }

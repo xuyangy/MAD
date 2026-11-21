@@ -80,6 +80,13 @@
  * named, even when nothing was refused. Neither ends admission; the journal's
  * halt, once latched, does.
  *
+ * ## Findings carried (`BlockDesign.findingsCarried`)
+ *
+ * A design with a findings cap (debate-variants protocol v3, D5b) carries at
+ * most that many of the prefix's canonical findings into every branch of the
+ * block, the same ones in each, before it is routed (`ablation/carry.ts`). The
+ * rest are recorded on each branch's record as not carried.
+ *
  * Verified with fakes only; see `ablation/LIVE-RUN.md` for what that does not
  * establish about a real host.
  */
@@ -109,6 +116,7 @@ import type { LabelledChangeSeal } from "../fixtures/seeded-defects/seal.ts"
 import type { RoutingPolicy } from "../core/domain/run-record.ts"
 import type { ArmRun, ArmSpec } from "./arms.ts"
 import { writeArmDump, writeBundleIndex, writePrefixEvidence, type WriteArmDumpInput } from "./bundle.ts"
+import { carryFindings } from "./carry.ts"
 import {
   governorStateFromBill,
   PAIRED_ALLOWANCES,
@@ -408,6 +416,8 @@ export interface BlockDesign<S extends DesignSlot> {
   runCap: number
   /** Protocol v3 (D9): an unknown amount fails its continuation, or leaves its prefix's block unforked, without ending admission. */
   containUnknowns?: boolean
+  /** Protocol v3 (D5b): the most canonical findings carried into each continuation (`carryFindings`); absent, all are. */
+  findingsCarried?: number
 }
 
 /** What `executeBlocks` reads of a runner's input: everything but the schedule binding. */
@@ -621,6 +631,8 @@ export async function executeBlocks<S extends DesignSlot>(
         for (const slot of planned) await mark(slot, "not-attempted", withEnded(reason))
         continue
       }
+      // Protocol v3 (D5b): each branch carries the same findings, chosen from the same pool, before it is routed.
+      if (design.findingsCarried !== undefined) for (const branch of branches) carryFindings(branch.record, design.findingsCarried)
       const prefixId = prepared!.record.runId
       await recordPrefix(block, {
         record: prepared!.record,

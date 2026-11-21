@@ -29,6 +29,8 @@ import { buildManifest, known, MANIFEST_FILE, type RunManifest } from "./manifes
 import { identityOf, runPairedBlocks, unknownUsageOf, type PairedPhaseContext } from "./paired.ts"
 import { parseManifest } from "./read-bundle.ts"
 import { configDigestOf, readSlotStatuses, SCHEDULE_FILE, sha256, START_MARKER_FILE } from "./schedule.ts"
+import { forkPreparedReview } from "../core/run/review.ts"
+import { NOT_CARRIED_REASON } from "./carry.ts"
 import { variantBindingProblem, runVariantBlocks, type RunVariantBlocksInput, type VariantBlocksOutcome } from "./variant-runner.ts"
 import { createVariantSchedule, variantScheduleHashOf, type VariantSchedule } from "./variant-schedule.ts"
 import { VARIANT_ARM_OPTIONS, VARIANT_PROTOCOL_ID } from "./variants.ts"
@@ -625,5 +627,55 @@ describe("protocol v3 (draft): an unknown amount is contained (D9)", () => {
     expect([...statusOf(outcome, 2), ...statusOf(outcome, 3)].every((slot) => slot.status === "not-attempted")).toBe(true)
     // Version 2 does not contain unknowns, so no slot is failed for one.
     expect(outcome.slots.some((slot) => slot.reason.includes("its usage is incomplete"))).toBe(false)
+  })
+})
+
+describe("protocol v3 (draft): at most five findings are carried into each continuation (D5b)", () => {
+  /** The prefix's pool gains six more canonical findings before the fork: two low, four high, so seven in all. */
+  const widened: RunVariantBlocksInput["fork"] = (prepared, clock, branches) => {
+    const base = prepared.record.findings[0]!
+    const extra = Array.from({ length: 6 }, (_, index) => ({
+      ...structuredClone(base),
+      id: `extra-${index}`,
+      clusterId: `cluster-extra-${index}`,
+      severity: index < 2 ? ("low" as const) : ("high" as const),
+      history: [],
+    }))
+    prepared.record.findings.push(...extra)
+    prepared.record.pool.push(...extra)
+    return forkPreparedReview(prepared, clock, branches)
+  }
+
+  test("under v3 every continuation of a block carries the same five, records the two not carried, and routes only the five", async () => {
+    const { input } = await sealed({ version: 3 })
+    const outcome = await runVariantBlocks({ ...input, fork: widened })
+    if (!outcome.ok) throw new Error(outcome.reason)
+    expect(outcome.complete).toBe(true)
+    expect(outcome.runs).toHaveLength(9)
+    for (const { run } of outcome.runs) {
+      const record = run.record
+      expect(record.findings).toHaveLength(5)
+      expect(record.findingsCarried).toMatchObject({ cap: 5, notCarried: ["extra-0", "extra-1"], reason: NOT_CARRIED_REASON })
+      expect([...record.findingsCarried!.carried].sort()).toEqual(record.findings.map((finding) => finding.id).sort())
+      expect(record.pool.map((finding) => finding.id)).toEqual(expect.arrayContaining(["extra-0", "extra-1"]))
+      const routed = record.routeCounts!
+      expect(routed.toDebate + routed.toJudge).toBe(5)
+    }
+    // The choice is in the record dump beside each manifest, and the manifest's canonical ids are the five carried.
+    const written = outcome.slots[0]!.manifest
+    if (written?.kind !== "written") throw new Error("no manifest")
+    const dumped = JSON.parse(await readFile(join(written.directory, "record.json"), "utf8")) as RunRecord
+    expect(dumped.findingsCarried).toMatchObject({ cap: 5, notCarried: ["extra-0", "extra-1"] })
+    expect((await manifestOf(written.directory)).findings.canonicalIds).toHaveLength(5)
+  })
+
+  test("under v2 nothing is capped: all seven findings are routed and no choice is recorded", async () => {
+    const { input } = await sealed({ version: 2 })
+    const outcome = await runVariantBlocks({ ...input, fork: widened })
+    if (!outcome.ok) throw new Error(outcome.reason)
+    for (const { run } of outcome.runs) {
+      expect(run.record.findings).toHaveLength(7)
+      expect(run.record.findingsCarried).toBeUndefined()
+    }
   })
 })

@@ -27,7 +27,9 @@
  * continuations per block where it has two. Under a version 3 protocol the
  * design also contains unknowns (`BlockDesign.containUnknowns`, D9): an unknown
  * amount fails its continuation or leaves its prefix's block unforked, and only
- * the journal's halt at the third unknown ends admission. The design runs in
+ * the journal's halt at the third unknown ends admission, and at most five of
+ * a block's findings are carried into its continuations (D5b,
+ * `BlockDesign.findingsCarried`). The design runs in
  * tokens on the api-key route only. Verified with fakes only.
  *
  * AD-1: this tree may import from `core/` and `fixtures/`. Nothing under `core/`
@@ -257,6 +259,7 @@ function variantDesign(
   options: Record<VariantArm, VariantArmOptions>,
   limits: VariantAllowances,
 ): BlockDesign<VariantSlot> {
+  const rules = variantProtocolRules(schedule.protocol)
   return {
     slots: schedule.slots,
     scheduleHash: schedule.scheduleHash,
@@ -292,7 +295,8 @@ function variantDesign(
       return problem === null ? { ok: true, binding: { variant } } : { ok: false, reason: problem }
     },
     runCap: limits.runCap,
-    ...(variantProtocolRules(schedule.protocol).resend === "v3" ? { containUnknowns: true } : {}),
+    ...(rules.resend === "v3" ? { containUnknowns: true } : {}),
+    ...(rules.caps === undefined ? {} : { findingsCarried: rules.caps.findingsCarried }),
   }
 }
 
