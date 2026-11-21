@@ -24,8 +24,11 @@
  *
  * Everything `runPairedBlocks` says about evidence, slot statuses, what is
  * never done and when a later block runs holds here as written, with three
- * continuations per block where it has two. The design runs in tokens on the
- * api-key route only. Verified with fakes only.
+ * continuations per block where it has two. Under a version 3 protocol the
+ * design also contains unknowns (`BlockDesign.containUnknowns`, D9): an unknown
+ * amount fails its continuation or leaves its prefix's block unforked, and only
+ * the journal's halt at the third unknown ends admission. The design runs in
+ * tokens on the api-key route only. Verified with fakes only.
  *
  * AD-1: this tree may import from `core/` and `fixtures/`. Nothing under `core/`
  * imports it.
@@ -48,7 +51,7 @@ import {
 } from "./paired.ts"
 import { START_MARKER_FILE, writeStartMarker } from "./schedule.ts"
 import { variantConfigProblem, verifyVariantSchedule, type VariantSchedule, type VariantSlot } from "./variant-schedule.ts"
-import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, type VariantArm, type VariantArmOptions } from "./variants.ts"
+import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, variantProtocolRules, type VariantArm, type VariantArmOptions } from "./variants.ts"
 
 /**
  * The same inputs as `runPairedBlocks`; the schedule at the bundle root is a
@@ -289,6 +292,7 @@ function variantDesign(
       return problem === null ? { ok: true, binding: { variant } } : { ok: false, reason: problem }
     },
     runCap: limits.runCap,
+    ...(variantProtocolRules(schedule.protocol).resend === "v3" ? { containUnknowns: true } : {}),
   }
 }
 

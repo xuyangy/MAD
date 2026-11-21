@@ -20,15 +20,16 @@ import type { BackendCapabilities, Envelope, ModelBackend } from "../core/ports/
 import { selectRoster } from "../core/roster/select.ts"
 import { candidate, DEFAULT_JUDGE_ANSWERS, fakeChange, fakeClock, judgeRoleOf } from "../core/test-support/fakes.ts"
 import { LABELLED_CHANGE_SEAL } from "../fixtures/seeded-defects/seal.ts"
-import { JOURNAL_FILE, RATE_LIMITED_UNKNOWN } from "./journal.ts"
+import type { RunRecord } from "../core/domain/run-record.ts"
+import { JOURNAL_FILE, RATE_LIMITED_UNKNOWN, type BilledRequest } from "./journal.ts"
 import { readVariantBundle } from "./variant-read.ts"
 import type { AdmittedTurn } from "../core/ports/admission.ts"
 import { writeArmDump } from "./bundle.ts"
 import { buildManifest, known, MANIFEST_FILE, type RunManifest } from "./manifest.ts"
-import { identityOf, runPairedBlocks, type PairedPhaseContext } from "./paired.ts"
+import { identityOf, runPairedBlocks, unknownUsageOf, type PairedPhaseContext } from "./paired.ts"
 import { parseManifest } from "./read-bundle.ts"
 import { configDigestOf, readSlotStatuses, SCHEDULE_FILE, sha256, START_MARKER_FILE } from "./schedule.ts"
-import { variantBindingProblem, runVariantBlocks, type RunVariantBlocksInput } from "./variant-runner.ts"
+import { variantBindingProblem, runVariantBlocks, type RunVariantBlocksInput, type VariantBlocksOutcome } from "./variant-runner.ts"
 import { createVariantSchedule, variantScheduleHashOf, type VariantSchedule } from "./variant-schedule.ts"
 import { VARIANT_ARM_OPTIONS, VARIANT_PROTOCOL_ID } from "./variants.ts"
 
@@ -541,5 +542,88 @@ describe("protocol v3 (draft): the sealed v3 allowances govern the run", () => {
     if (!under2.ok) throw new Error(under2.reason)
     expect(under2.complete).toBe(false)
     expect(under2.slots.some((slot) => slot.status === "failed")).toBe(true)
+  })
+})
+
+describe("protocol v3 (draft): an unknown amount is contained (D9)", () => {
+  /** The first turn of each listed (block, phase) reports no usage figure, so its request is settled unknown. */
+  const unknownOnce = (input: RunVariantBlocksInput, at: readonly string[]): RunVariantBlocksInput => {
+    const done = new Set<string>()
+    return {
+      ...input,
+      backendFor: (context, reporter) => {
+        const inner = input.backendFor!(context, reporter)
+        return {
+          ...inner,
+          async runTurn<T>(slot: string, instructions: string, prompt: string, schema: ZodType<T>, signal?: AbortSignal, admitted?: AdmittedTurn): Promise<Envelope<T>> {
+            const envelope = await inner.runTurn(slot, instructions, prompt, schema, signal, admitted)
+            const key = `${context.block}:${context.phase}`
+            if (!at.includes(key) || done.has(key)) return envelope
+            done.add(key)
+            const { tokens: _tokens, ...rest } = envelope as Envelope<T> & { tokens?: unknown }
+            return { ...rest, usageUnknown: { executionId: `exec-unknown-${key}`, why: "the stream broke" } } as Envelope<T>
+          },
+        }
+      },
+    }
+  }
+  const statusOf = (outcome: Extract<VariantBlocksOutcome, { ok: true }>, block: number, arm?: string) =>
+    outcome.slots.filter((slot) => slot.block === block && (arm === undefined || slot.arm === arm))
+
+  test("a continuation with a request settled unknown is failed, naming it; every other slot completes and no halt latches", async () => {
+    const { input } = await sealed({ version: 3 })
+    const outcome = await runVariantBlocks(unknownOnce(input, ["1:baseline"]))
+    if (!outcome.ok) throw new Error(outcome.reason)
+    const [failed] = statusOf(outcome, 1, "baseline")
+    expect(failed!.status).toBe("failed")
+    expect(failed!.reason).toMatch(/its usage is incomplete: 1 request\(s\) were settled unknown, beginning with `request-\d+` \(\w+\/[\w-]+ attempt \d+\): the stream broke$/)
+    expect(outcome.slots.filter((slot) => slot !== failed).every((slot) => slot.status === "completed")).toBe(true)
+    expect(outcome.bill.halt).toBeNull()
+    expect(outcome.complete).toBe(false)
+  })
+
+  test("a prefix with a request settled unknown leaves its block unforked and not attempted, and the next blocks run", async () => {
+    const { input } = await sealed({ version: 3 })
+    const outcome = await runVariantBlocks(unknownOnce(input, ["1:prefix"]))
+    if (!outcome.ok) throw new Error(outcome.reason)
+    expect(outcome.prefixes[0]).toMatchObject({ block: 1, forked: false, reason: expect.stringContaining("block 1's shared prefix is not forked, because its usage is incomplete: 1 request(s) were settled unknown") })
+    for (const slot of statusOf(outcome, 1)) expect(slot).toMatchObject({ status: "not-attempted", reason: expect.stringContaining("the next block runs") })
+    expect([...statusOf(outcome, 2), ...statusOf(outcome, 3)].every((slot) => slot.status === "completed")).toBe(true)
+    expect(outcome.bill.halt).toBeNull()
+    expect(outcome.complete).toBe(false)
+  })
+
+  test("the third unknown latches the halt: the three continuations of block 1 fail, and blocks 2 and 3 are not attempted", async () => {
+    const { input } = await sealed({ version: 3 })
+    const outcome = await runVariantBlocks(unknownOnce(input, ["1:baseline", "1:references", "1:open-questions"]))
+    if (!outcome.ok) throw new Error(outcome.reason)
+    for (const slot of statusOf(outcome, 1)) expect(slot).toMatchObject({ status: "failed", reason: expect.stringContaining("its usage is incomplete") })
+    for (const slot of [...statusOf(outcome, 2), ...statusOf(outcome, 3)]) {
+      expect(slot).toMatchObject({ status: "not-attempted", reason: expect.stringContaining("protocol v3 halts at 3") })
+    }
+    expect(outcome.bill.halt).toContain("request number 3")
+  })
+
+  test("unknownUsageOf names the phase's own unknown request first, else an incomplete or unaudited ledger, else nothing", () => {
+    const record = (unknownUsage: unknown) => ({ ledger: { unknownUsage } }) as unknown as RunRecord
+    const request = (block: number, phase: string, physicalId: string) =>
+      ({ physicalId, block, phase, stage: "judge", slot: "judge", attempt: 1, state: "unknown", why: "lost" }) as unknown as BilledRequest
+    const others = [request(2, "baseline", "request-1"), request(1, "references", "request-2")]
+    expect(unknownUsageOf(record([]), others, 1, "baseline")).toBeNull()
+    expect(unknownUsageOf(record([]), [...others, request(1, "baseline", "request-3")], 1, "baseline")).toBe(
+      "1 request(s) were settled unknown, beginning with `request-3` (judge/judge attempt 1): lost",
+    )
+    expect(unknownUsageOf(record([{ executionId: "exec-1" }]), others, 1, "baseline")).toBe("the run's own ledger does not account for all of its usage")
+    expect(unknownUsageOf(record(undefined), others, 1, "baseline")).toBe("the run's own ledger does not account for all of its usage")
+  })
+
+  test("under version 2 the same unknown in a continuation halts the run: every later slot is not attempted", async () => {
+    const { input } = await sealed({ version: 2 })
+    const outcome = await runVariantBlocks(unknownOnce(input, ["1:baseline"]))
+    if (!outcome.ok) throw new Error(outcome.reason)
+    expect(outcome.bill.halt).toContain("the stream broke")
+    expect([...statusOf(outcome, 2), ...statusOf(outcome, 3)].every((slot) => slot.status === "not-attempted")).toBe(true)
+    // Version 2 does not contain unknowns, so no slot is failed for one.
+    expect(outcome.slots.some((slot) => slot.reason.includes("its usage is incomplete"))).toBe(false)
   })
 })

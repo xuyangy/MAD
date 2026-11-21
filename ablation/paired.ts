@@ -69,6 +69,17 @@
  * unforked and the next block runs. Cancellation, a halt or a runner stop ends
  * admission, and every remaining slot is `not-attempted` with the reason.
  *
+ * ## Contained unknowns (`BlockDesign.containUnknowns`)
+ *
+ * A design that contains unknowns (debate-variants protocol v3, D9) runs under
+ * a journal that latches no halt for its first unknown amounts. A block whose
+ * prefix settled a request unknown, or whose prefix record's usage is
+ * incomplete, is not forked: its slots are `not-attempted` with the request
+ * named, and the next block runs. A continuation that settled a request
+ * unknown, or whose record's usage is incomplete, is `failed` with the request
+ * named, even when nothing was refused. Neither ends admission; the journal's
+ * halt, once latched, does.
+ *
  * Verified with fakes only; see `ablation/LIVE-RUN.md` for what that does not
  * establish about a real host.
  */
@@ -76,6 +87,7 @@
 import { readFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 
+import { usageIsComplete } from "../core/budget/ledger.ts"
 import type { Preset } from "../core/budget/presets.ts"
 import type { Roster } from "../core/domain/roster.ts"
 import type { RunRecord } from "../core/domain/run-record.ts"
@@ -109,6 +121,7 @@ import {
 import {
   acquireLock,
   openJournal,
+  type BilledRequest,
   type OvershootReport,
   type PairedJournal,
   type ReconciliationHandle,
@@ -393,6 +406,8 @@ export interface BlockDesign<S extends DesignSlot> {
   ): { ok: true; binding: { experiment: ExperimentBinding } | { variant: VariantBinding } } | { ok: false; reason: string }
   /** Every prefix's `tokenCap` in token mode. */
   runCap: number
+  /** Protocol v3 (D9): an unknown amount fails its continuation, or leaves its prefix's block unforked, without ending admission. */
+  containUnknowns?: boolean
 }
 
 /** What `executeBlocks` reads of a runner's input: everything but the schedule binding. */
@@ -581,7 +596,8 @@ export async function executeBlocks<S extends DesignSlot>(
           ? `the shared prefix failed before it could be forked: ${threw}`
           : stopped
             ? `the run was cancelled during block ${block}'s shared prefix`
-            : blocked
+            : (blocked ??
+              (design.containUnknowns === true ? contained(unknownUsageOf(prepared!.record, journal.bill().unknown, block, "prefix"), block) : null))
       if (noFork !== null) {
         if (stopped) endWith(`the run was cancelled during block ${block}'s shared prefix`)
         if (blocked !== null) endWith(blocked)
@@ -680,13 +696,19 @@ export async function executeBlocks<S extends DesignSlot>(
           const cancelled = result.record.cancelled !== undefined
           if (cancelled || input.signal?.aborted) endWith(`the run was cancelled during block ${block}`)
           const denied = cancelled ? null : deniedWork(result.record, journal.bill().refused, block, slot.arm as JournalPhase)
+          const incomplete =
+            cancelled || design.containUnknowns !== true ? null : unknownUsageOf(result.record, journal.bill().unknown, block, slot.arm as JournalPhase)
+          const failedBecause = [
+            ...(denied === null ? [] : [`a gate denied it planned work: ${denied}`]),
+            ...(incomplete === null ? [] : [`its usage is incomplete: ${incomplete}`]),
+          ]
           await mark(
             slot,
-            cancelled ? "cancelled" : denied !== null ? "failed" : "completed",
+            cancelled ? "cancelled" : failedBecause.length > 0 ? "failed" : "completed",
             cancelled
               ? `the run was cancelled during the ${result.record.cancelled!.stage} stage of block ${block}'s ${arm} continuation`
-              : denied !== null
-                ? `the ${arm} continuation of block ${block} returned, but a gate denied it planned work: ${denied}`
+              : failedBecause.length > 0
+                ? `the ${arm} continuation of block ${block} returned, but ${failedBecause.join("; and ")}`
                 : `the ${arm} continuation of block ${block} finished`,
             { manifest },
           )
@@ -736,6 +758,30 @@ export async function executeBlocks<S extends DesignSlot>(
     reconciliation: handle,
     warnings,
   }
+}
+
+/**
+ * Protocol v3 (D9): why a phase's usage is incomplete, or `null`. It is
+ * incomplete when the journal settled one of the phase's requests unknown (the
+ * first is named), or when the run's own record does not account for all its
+ * usage (an unaudited ledger, or a turn of unknown usage).
+ */
+export function unknownUsageOf(record: RunRecord, unknown: readonly BilledRequest[], block: number, phase: JournalPhase): string | null {
+  const own = unknown.filter((request) => request.block === block && request.phase === phase)
+  if (own.length > 0) {
+    const first = own[0]!
+    return (
+      `${own.length} request(s) were settled unknown, beginning with \`${first.physicalId}\` ` +
+      `(${first.stage}/${first.slot} attempt ${first.attempt}): ${first.why ?? "no figure"}`
+    )
+  }
+  if (!usageIsComplete(record.ledger)) return "the run's own ledger does not account for all of its usage"
+  return null
+}
+
+/** The no-fork reason for a prefix whose usage is incomplete (protocol v3, D9), or `null`. */
+function contained(incomplete: string | null, block: number): string | null {
+  return incomplete === null ? null : `block ${block}'s shared prefix is not forked, because its usage is incomplete: ${incomplete}; the next block runs`
 }
 
 /**
