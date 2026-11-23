@@ -60,6 +60,12 @@
  *   evidence is not bound.
  * - **The shared prefix** is reported once per block, with its own tokens and
  *   attempts by the same rules, and is never part of a continuation's figures.
+ * - **Work caps** (protocol v3, D5b), not applicable under any earlier version:
+ *   each continuation's findings not carried, from its record's
+ *   `findingsCarried` held to the sealed cap and the manifest's canonical
+ *   findings; and each run's own step-cap stops and those left unanswered, from
+ *   its ledger's `stepCapStops`, a stop inherited from the prefix (its
+ *   `origin`) counted only for the prefix.
  * - **references arm**: position changes, those citing at least one valid
  *   entry, those flagged `shiftWithoutValidReference`, and the cited share,
  *   not applicable when no position changed.
@@ -98,7 +104,7 @@ import { readPrefixEvidence, type PrefixReport } from "./paired-read.ts"
 import { readBundle, type ArmRow, type BundleReadOutcome } from "./read-bundle.ts"
 import { canonicalJson, readStatusLines, SLOT_STATUS_FILE, type SlotStatus } from "./schedule.ts"
 import { readVariantSchedule, type VariantSchedule, type VariantScheduleRead, type VariantSlot } from "./variant-schedule.ts"
-import type { VariantArm } from "./variants.ts"
+import { variantProtocolRules, type VariantArm, type VariantWorkCaps } from "./variants.ts"
 
 export type Measure<T> =
   | { kind: "measured"; value: T }
@@ -116,6 +122,16 @@ export interface ContinuationMeasures {
   references: Measure<{ changes: number; withValidCitation: number; flagged: number; citedShare: Measure<number> }>
   openQuestions: Measure<number>
   questionsDelivered: Measure<number>
+  /** Protocol v3 (D5b): the prefix's findings this continuation did not carry; not applicable before version 3. */
+  notCarried: Measure<number>
+  /** Protocol v3 (D5b): the tool steps the step cap stopped in this run's own turns; not applicable before version 3. */
+  stepCapStops: Measure<StepCapCounts>
+}
+
+/** Protocol v3 (D5b): one run's own step-cap stops, and those whose turn was left without an answer. */
+export interface StepCapCounts {
+  stopped: number
+  unanswered: number
 }
 
 /** One phase's rate-limit figures under protocol v2 (D9). */
@@ -154,6 +170,8 @@ export interface PrefixRead {
   unknownTurns: Measure<number>
   attempts: Measure<number>
   rateLimits: Measure<RateLimitCounts>
+  /** Protocol v3 (D5b): the prefix's own step-cap stops; not applicable before version 3. */
+  stepCapStops: Measure<StepCapCounts>
 }
 
 export type Contrast =
@@ -425,7 +443,7 @@ function inside(parent: string, child: string): boolean {
  * hold as inherited: the block's prefix for a continuation, none for a prefix.
  */
 type RecordRead =
-  | { ok: true; runId: string; ledger: { ok: true; ledger: TokenLedger } | { ok: false; reason: string } }
+  | { ok: true; runId: string; ledger: { ok: true; ledger: TokenLedger } | { ok: false; reason: string }; raw: Record<string, unknown> }
   | { ok: false; reason: string }
 
 async function readRecord(root: string, directory: string, inheritFrom: string | null): Promise<RecordRead> {
@@ -462,6 +480,7 @@ async function parseRecordFile(file: string, inheritFrom: string | null): Promis
     ok: true,
     runId: record.runId,
     ledger: problem === null ? { ok: true, ledger: record.ledger as TokenLedger } : { ok: false, reason: `\`${file}\`'s ledger ${problem}` },
+    raw: record,
   }
 }
 
@@ -559,7 +578,7 @@ async function readPrefix(
   const base = { block, evidence, ...(runId === undefined ? {} : { runId }) }
   if (!own) {
     const why = missing(`its prefix evidence is not this schedule's block ${block}: ${evidence.problem ?? "unreadable"}`)
-    return { ...base, attempts: why, rateLimits: rateLimitsOr(journal, why), tokens: why, unknownTurns: why }
+    return { ...base, attempts: why, rateLimits: rateLimitsOr(journal, why), tokens: why, unknownTurns: why, stepCapStops: capsOr(schedule, why) }
   }
   const attempts = attemptsOf(journal, block, "prefix", runId)
   const rateLimits = rateLimitsOf(journal, block, "prefix", runId)
@@ -567,7 +586,7 @@ async function readPrefix(
   const loaded = await loadPrefixRecord(root, schedule, { block, prefix: { problem: null, evidence: evidence.evidence } })
   if (loaded.kind !== "loaded") {
     const why = missing(`the prefix record is ${loaded.kind}: ${loaded.reasons.join("; ")}`)
-    return { ...base, attempts, rateLimits, tokens: why, unknownTurns: why }
+    return { ...base, attempts, rateLimits, tokens: why, unknownTurns: why, stepCapStops: capsOr(schedule, why) }
   }
   // The very file `loadPrefixRecord` resolved, contained and bound, read once
   // more for its ledger, and held to the same run id.
@@ -577,8 +596,10 @@ async function readPrefix(
     : record.runId !== runId
       ? { ok: false as const, reason: `\`${loaded.file}\` names run \`${record.runId}\`, not the prefix \`${runId}\`` }
       : record.ledger
-  if (!ledger.ok) return { ...base, attempts, rateLimits, tokens: missing(ledger.reason), unknownTurns: missing(ledger.reason) }
-  return { ...base, attempts, rateLimits, ...usageMeasures(ledger.ledger) }
+  if (!ledger.ok) {
+    return { ...base, attempts, rateLimits, tokens: missing(ledger.reason), unknownTurns: missing(ledger.reason), stepCapStops: capsOr(schedule, missing(ledger.reason)) }
+  }
+  return { ...base, attempts, rateLimits, ...usageMeasures(ledger.ledger), stepCapStops: stepCapStopsOf(record.ok ? record.raw : {}, schedule, null) }
 }
 
 // ---------------------------------------------------------------------------
@@ -659,9 +680,92 @@ async function readContinuation(
     problems,
     completed,
     rateLimits: rateLimitsOf(journal, slot.block, slot.arm, runId),
-    measures: measuresOf(slot.arm, row.findings, record.ledger, journal, slot.block, runId, sealProblem, matcher),
+    measures: {
+      ...measuresOf(slot.arm, row.findings, record.ledger, journal, slot.block, runId, sealProblem, matcher),
+      notCarried: notCarriedOf(record.raw, schedule, row.manifest.findings.canonicalIds),
+      stepCapStops: stepCapStopsOf(record.raw, schedule, prefixRunId ?? null),
+    },
     findings: row.findings,
   }
+}
+
+/** A protocol v3 measure's value when the caps apply, or not applicable when the sealed protocol sets none. */
+function capsOr<T>(schedule: VariantSchedule, measure: Measure<T>): Measure<T> {
+  return capsOf(schedule) === undefined ? notApplicable("the sealed protocol sets no work caps (D5b is version 3's)") : measure
+}
+
+function capsOf(schedule: VariantSchedule): VariantWorkCaps | undefined {
+  return variantProtocolRules(schedule.protocol).caps
+}
+
+const isIdList = (value: unknown): value is string[] => Array.isArray(value) && value.every((id) => typeof id === "string" && id.length > 0)
+
+/**
+ * Protocol v3 (D5b): how many of the prefix's canonical findings a continuation
+ * did not carry, from its record's `findingsCarried`. The record must name the
+ * sealed cap, carry no more than it, hold no id in both lists, and carry exactly
+ * the manifest's canonical findings; otherwise the count is missing.
+ */
+export function notCarriedOf(record: Record<string, unknown>, schedule: VariantSchedule, canonicalIds: readonly string[]): Measure<number> {
+  const caps = capsOf(schedule)
+  if (caps === undefined) return notApplicable("the sealed protocol sets no work caps (D5b is version 3's)")
+  const carried = record.findingsCarried as Record<string, unknown> | null | undefined
+  if (carried === undefined) return missing("the record carries no `findingsCarried`, though the sealed protocol caps the findings carried")
+  if (carried === null || typeof carried !== "object" || !isIdList(carried.carried) || !isIdList(carried.notCarried) || typeof carried.reason !== "string") {
+    return missing("the record's `findingsCarried` is malformed")
+  }
+  if (carried.cap !== caps.findingsCarried) {
+    return missing(`the record's \`findingsCarried\` names the cap ${JSON.stringify(carried.cap)}, not the sealed ${caps.findingsCarried}`)
+  }
+  if (carried.carried.length > caps.findingsCarried) return missing(`the record carried ${carried.carried.length} findings, more than the cap`)
+  const kept = new Set(carried.carried)
+  if (kept.size !== carried.carried.length || carried.notCarried.some((id) => kept.has(id)) || new Set(carried.notCarried).size !== carried.notCarried.length) {
+    return missing("the record's `findingsCarried` repeats an id")
+  }
+  if (canonicalJson([...carried.carried].sort()) !== canonicalJson([...canonicalIds].sort())) {
+    return missing("the record's carried findings are not the manifest's canonical findings")
+  }
+  return measured(carried.notCarried.length)
+}
+
+/**
+ * Protocol v3 (D5b): a run's own step-cap stops, from its record's ledger. A
+ * stop a branch inherited carries the prefix's run as its `origin` and is not
+ * counted; any other origin, or a malformed stop, makes the count missing. A
+ * ledger with no stops recorded none.
+ */
+export function stepCapStopsOf(record: Record<string, unknown>, schedule: VariantSchedule, inheritFrom: string | null): Measure<StepCapCounts> {
+  if (capsOf(schedule) === undefined) return notApplicable("the sealed protocol sets no work caps (D5b is version 3's)")
+  const ledger = record.ledger as Record<string, unknown> | null | undefined
+  const stops = ledger === null || typeof ledger !== "object" ? undefined : ledger.stepCapStops
+  if (stops === undefined) return measured({ stopped: 0, unanswered: 0 })
+  if (!Array.isArray(stops)) return missing("the ledger's `stepCapStops` is not a list")
+  let stopped = 0
+  let unanswered = 0
+  for (const [index, entry] of stops.entries()) {
+    const stop = entry as Record<string, unknown> | null
+    if (
+      stop === null ||
+      typeof stop !== "object" ||
+      !["discover", "debate", "judge"].includes(stop.stage as string) ||
+      typeof stop.slot !== "string" ||
+      !Number.isSafeInteger(stop.attempt) ||
+      (stop.attempt as number) < 1 ||
+      typeof stop.answered !== "boolean"
+    ) {
+      return missing(`step-cap stop ${index} is malformed`)
+    }
+    if (stop.origin !== undefined) {
+      const origin = stop.origin as Record<string, unknown> | null
+      if (inheritFrom === null || origin === null || typeof origin !== "object" || origin.runId !== inheritFrom || Object.keys(origin).length !== 1) {
+        return missing(`step-cap stop ${index} carries origin ${JSON.stringify(stop.origin)}, which does not name the block's prefix`)
+      }
+      continue
+    }
+    stopped += 1
+    if (!stop.answered) unanswered += 1
+  }
+  return measured({ stopped, unanswered })
 }
 
 function measuresOf(
@@ -673,7 +777,7 @@ function measuresOf(
   runId: string,
   sealProblem: string | null,
   matcher: DefectMatcher,
-): ContinuationMeasures {
+): Omit<ContinuationMeasures, "notCarried" | "stepCapStops"> {
   const verdicts = Object.fromEntries(
     (["upheld", "withdrawn-by-author", "judge-ruled-invalid", "not-adjudicated", "unresolved", "unjudged"] as VerdictState[]).map((state) => [state, 0]),
   ) as Record<VerdictState, number>

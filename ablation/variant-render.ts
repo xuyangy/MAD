@@ -13,7 +13,7 @@
  */
 
 import type { BlockPrecision, GateResult, PrecisionInterval, PrecisionRead, VariantPromotion } from "./variant-promotion.ts"
-import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, RateLimitCounts, VariantReadOutcome } from "./variant-read.ts"
+import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, RateLimitCounts, StepCapCounts, VariantReadOutcome } from "./variant-read.ts"
 
 type VariantRead = Extract<VariantReadOutcome, { kind: "read" }>
 
@@ -74,6 +74,14 @@ const count = (value: number) => String(value)
 const rateLimitText = (value: RateLimitCounts) =>
   `rate-limited ${value.rateLimited}, re-sent ${value.resent}, re-sends not issued ${value.resendsNotIssued}`
 
+const stepCapText = (value: StepCapCounts) => `${value.stopped} stopped, ${value.unanswered} left without an answer`
+
+/** The work-cap rows (protocol v3, D5b), printed only when the sealed protocol sets the caps. */
+const capLines = (indent: string, stops: Measure<StepCapCounts>, notCarried?: Measure<number>): string[] => [
+  ...(notCarried === undefined || notCarried.kind === "not-applicable" ? [] : [`${indent}findings not carried ${measureText(notCarried, count)}`]),
+  ...(stops.kind === "not-applicable" ? [] : [`${indent}step-cap stops ${measureText(stops, stepCapText)}`]),
+]
+
 /** The rate-limit row, printed only when the sealed protocol defines rate-limit re-sends. */
 const rateLimitLines = (indent: string, measure: Measure<RateLimitCounts>): string[] =>
   measure.kind === "not-applicable" ? [] : [`${indent}rate limits ${measureText(measure, rateLimitText)}`]
@@ -83,6 +91,7 @@ function prefixLines(prefix: PrefixRead): string[] {
     `  shared prefix${prefix.runId === undefined ? "" : ` ${prefix.runId}`}: ${prefix.evidence.problem === null ? "forked" : `does not bind its arms (${prefix.evidence.problem})`}`,
     `    attempts ${measureText(prefix.attempts, count)}; executed-here tokens ${measureText(prefix.tokens, tokensText)}; unknown-usage turns ${measureText(prefix.unknownTurns, count)}`,
     ...rateLimitLines("    ", prefix.rateLimits),
+    ...capLines("    ", prefix.stepCapStops),
   ]
 }
 
@@ -106,6 +115,7 @@ function continuationLines(entry: ContinuationRead, precision: BlockPrecision | 
     `    unresolved ${measureText(m.unresolved, count)}; verdicts ${measureText(m.verdicts, (value) => Object.entries(value).map(([state, n]) => `${state} ${n}`).join(", "))}`,
     `    executed-here tokens ${measureText(m.tokens, tokensText)}; unknown-usage turns ${measureText(m.unknownTurns, count)}; newly issued attempts ${measureText(m.attempts, count)}`,
     `    precision ${measureText(precision?.arms[slot.arm], intervalText)}`,
+    ...capLines("    ", m.stepCapStops, m.notCarried),
     ...armLines(slot.arm, m),
   )
   return lines

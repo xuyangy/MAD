@@ -1095,6 +1095,11 @@ export function forkPreparedReview(
     record.ledger.unknownUsage = record.ledger.unknownUsage.map((entry) =>
       entry.origin === undefined ? { ...entry, origin: { runId: source.runId } } : entry,
     )
+    if (record.ledger.stepCapStops !== undefined) {
+      record.ledger.stepCapStops = record.ledger.stepCapStops.map((stop) =>
+        stop.origin === undefined ? { ...stop, origin: { runId: source.runId } } : stop,
+      )
+    }
     record.warnings = record.warnings.map((warning, position) =>
       warning.origin === undefined ? { ...warning, origin: { runId: source.runId, warning: position } } : warning,
     )

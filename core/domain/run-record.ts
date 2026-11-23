@@ -250,6 +250,8 @@ export interface StepCapStop {
   slot: string
   attempt: number
   answered: boolean
+  /** The run that executed the stopped turn, set by `forkPreparedReview` on a stop a branch inherits. Absent means executed here. */
+  origin?: { runId: string }
 }
 
 export interface TokenLedger {

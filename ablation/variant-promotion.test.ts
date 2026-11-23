@@ -202,6 +202,8 @@ function arm(name: string, block: number, spec: ArmSpec): ContinuationRead {
     references: gone,
     openQuestions: gone,
     questionsDelivered: gone,
+    notCarried: { kind: "not-applicable", reason: "test: no caps" },
+    stepCapStops: { kind: "not-applicable", reason: "test: no caps" },
   }
   return {
     slot: { block, arm: name as "baseline", position: "first" },

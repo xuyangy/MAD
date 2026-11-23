@@ -28,7 +28,7 @@ import { known, MANIFEST_FILE } from "./manifest.ts"
 import type { PairedPhaseContext } from "./paired.ts"
 import { createSchedule, SCHEDULE_FILE, sha256, SLOT_STATUS_FILE } from "./schedule.ts"
 import { runVariantBlocks } from "./variant-runner.ts"
-import { readVariantBundle, referencesOf, type ContinuationRead } from "./variant-read.ts"
+import { notCarriedOf, readVariantBundle, referencesOf, stepCapStopsOf, type ContinuationRead } from "./variant-read.ts"
 import { createVariantSchedule } from "./variant-schedule.ts"
 import { VARIANT_PROTOCOL_ID } from "./variants.ts"
 
@@ -626,5 +626,96 @@ describe("rate limits (protocol v2, D9)", () => {
     expect(broken.journalProblem).toContain("which no earlier line issued")
     expect(cont(broken, 1, "baseline").rateLimits).toEqual({ kind: "missing", reason: expect.stringContaining("which no earlier line issued") })
     expect(broken.blocks[0]!.prefix.rateLimits.kind).toBe("missing")
+  })
+})
+
+describe("work caps (protocol v3, D5b)", () => {
+  /** The prefix's pool gains six more canonical findings before the fork: two low, four high. */
+  const widened: NonNullable<NonNullable<Parameters<typeof bundle>[0]>["fork"]> = (prepared, clock, branches) => {
+    const base = prepared.record.findings[0]!
+    const extra = Array.from({ length: 6 }, (_, index) => ({
+      ...structuredClone(base),
+      id: `extra-${index}`,
+      clusterId: `cluster-extra-${index}`,
+      severity: index < 2 ? ("low" as const) : ("high" as const),
+      history: [],
+    }))
+    prepared.record.findings.push(...extra)
+    prepared.record.pool.push(...extra)
+    return forkPreparedReview(prepared, clock, branches)
+  }
+
+  test("under version 3 each continuation counts the findings it did not carry, and every run its own step-cap stops", async () => {
+    const { root } = await bundle({ version: 3, fork: widened })
+    const result = await read(root)
+    for (const block of result.blocks) {
+      expect(block.prefix.stepCapStops).toEqual({ kind: "measured", value: { stopped: 0, unanswered: 0 } })
+      for (const entry of block.continuations) {
+        expect(entry.measures!.notCarried).toEqual({ kind: "measured", value: 2 })
+        expect(entry.measures!.stepCapStops).toEqual({ kind: "measured", value: { stopped: 0, unanswered: 0 } })
+      }
+    }
+  })
+
+  test("before version 3 both are not applicable, for every prefix and continuation", async () => {
+    for (const version of [1, 2]) {
+      const { root } = await bundle({ version })
+      const result = await read(root)
+      for (const block of result.blocks) {
+        expect(block.prefix.stepCapStops.kind, String(version)).toBe("not-applicable")
+        for (const entry of block.continuations) {
+          expect(entry.measures!.notCarried.kind, String(version)).toBe("not-applicable")
+          expect(entry.measures!.stepCapStops.kind, String(version)).toBe("not-applicable")
+        }
+      }
+    }
+  })
+
+  const v3 = { protocol: { version: 3 } } as unknown as Parameters<typeof notCarriedOf>[1]
+  const v2 = { protocol: { version: 2 } } as unknown as Parameters<typeof notCarriedOf>[1]
+  const choice = (extra: Record<string, unknown> = {}) => ({ findingsCarried: { cap: 5, carried: ["a", "b"], notCarried: ["c"], reason: "not carried", ...extra } })
+
+  test("notCarriedOf: the count when the record agrees with the sealed cap and the manifest; missing otherwise", () => {
+    expect(notCarriedOf(choice(), v3, ["b", "a"])).toEqual({ kind: "measured", value: 1 })
+    expect(notCarriedOf(choice(), v2, ["a", "b"]).kind).toBe("not-applicable")
+    const reasons: [Record<string, unknown>, readonly string[], string][] = [
+      [{}, ["a", "b"], "carries no `findingsCarried`"],
+      [{ findingsCarried: { cap: 5, carried: "a", notCarried: [], reason: "" } }, ["a"], "is malformed"],
+      [choice({ cap: 6 }), ["a", "b"], "names the cap 6, not the sealed 5"],
+      [choice({ carried: ["a", "b", "c", "d", "e", "f"], notCarried: [] }), ["a", "b", "c", "d", "e", "f"], "more than the cap"],
+      [choice({ notCarried: ["a"] }), ["a", "b"], "repeats an id"],
+      [choice({ notCarried: ["c", "c"] }), ["a", "b"], "repeats an id"],
+      [choice(), ["a", "c"], "are not the manifest's canonical findings"],
+    ]
+    for (const [record, ids, reason] of reasons) {
+      const result = notCarriedOf(record, v3, ids)
+      expect(result.kind, reason).toBe("missing")
+      if (result.kind === "missing") expect(result.reason, reason).toContain(reason)
+    }
+  })
+
+  test("stepCapStopsOf: a run's own stops and its unanswered ones; an inherited stop is the prefix's; anything malformed is missing", () => {
+    const stop = (extra: Record<string, unknown> = {}) => ({ stage: "judge", slot: "discovery-1", attempt: 1, answered: true, ...extra })
+    const withStops = (stepCapStops: unknown) => ({ ledger: { entries: [], stepCapStops } })
+    expect(stepCapStopsOf({ ledger: { entries: [] } }, v3, null)).toEqual({ kind: "measured", value: { stopped: 0, unanswered: 0 } })
+    expect(stepCapStopsOf(withStops([stop(), stop({ answered: false }), stop({ origin: { runId: "run-1" } })]), v3, "run-1")).toEqual({
+      kind: "measured",
+      value: { stopped: 2, unanswered: 1 },
+    })
+    expect(stepCapStopsOf(withStops([stop()]), v2, null).kind).toBe("not-applicable")
+    const reasons: [unknown, string | null, string][] = [
+      ["no", null, "is not a list"],
+      [[stop({ stage: "route" })], null, "step-cap stop 0 is malformed"],
+      [[stop({ attempt: 0 })], null, "step-cap stop 0 is malformed"],
+      [[stop({ answered: "yes" })], null, "step-cap stop 0 is malformed"],
+      [[stop({ origin: { runId: "run-1" } })], null, "does not name the block's prefix"],
+      [[stop({ origin: { runId: "run-9" } })], "run-1", "does not name the block's prefix"],
+      [[stop({ origin: { runId: "run-1", entry: 0 } })], "run-1", "does not name the block's prefix"],
+    ]
+    for (const [stops, inheritFrom, reason] of reasons) {
+      const result = stepCapStopsOf(withStops(stops), v3, inheritFrom)
+      expect(result.kind, reason).toBe("missing")
+      if (result.kind === "missing") expect(result.reason, reason).toContain(reason)
+    }
   })
 })

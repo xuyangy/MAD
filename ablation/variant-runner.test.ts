@@ -767,14 +767,16 @@ describe("protocol v3 (draft): a stop by the tool-step cap is denied work only w
       const answered = await runVariantBlocks(capped(once.input, at, 1, 0, stage))
       if (!answered.ok) throw new Error(answered.reason)
       const stops = answered.runs.find((run) => run.slot.block === 1 && run.slot.arm === "baseline")!.run.record.ledger.stepCapStops
-      expect(stops).toEqual([{ stage, slot: expect.any(String), attempt: 1, answered: true }])
+      // A prefix's stop reaches each branch marked with the prefix as its origin.
+      const origin = stage === "discover" ? { origin: { runId: expect.any(String) } } : {}
+      expect(stops).toEqual([{ stage, slot: expect.any(String), attempt: 1, answered: true, ...origin }])
       expect(answered.complete).toBe(true)
 
       const twice = await sealed({ version: 3 })
       const unanswered = await runVariantBlocks(capped(twice.input, at, 1, 1, stage))
       if (!unanswered.ok) throw new Error(unanswered.reason)
       const record = unanswered.runs.find((run) => run.slot.block === 1 && run.slot.arm === "baseline")!.run.record
-      expect(record.ledger.stepCapStops).toEqual([{ stage, slot: expect.any(String), attempt: 1, answered: false }])
+      expect(record.ledger.stepCapStops).toEqual([{ stage, slot: expect.any(String), attempt: 1, answered: false, ...origin }])
       // A prefix stop is inherited by all three branches; a continuation's only by its own.
       const failed = unanswered.slots.filter((slot) => slot.status === "failed")
       expect(failed.map((slot) => `${slot.block}:${slot.arm}`).sort()).toEqual(

@@ -102,6 +102,21 @@ async function captured(root: string): Promise<{ code: number; text: string }> {
 }
 
 describe("renderVariantReport", () => {
+  test("the work-cap rows (protocol v3, D5b) are printed for a v3 bundle and omitted before it", async () => {
+    for (const version of [3, 1]) {
+      const { root } = await bundle(version)
+      const read = await readVariantBundle(root)
+      if (read.kind !== "read") throw new Error(read.reason)
+      const precision = await readVariantPrecision(read)
+      const text = renderVariantReport(read, precision, evaluatePromotion(read, precision))
+      const shown = version === 3
+      expect(text.includes("    findings not carried 0"), String(version)).toBe(shown)
+      expect(text.includes("    step-cap stops 0 stopped, 0 left without an answer"), String(version)).toBe(shown)
+      // Once per prefix and per continuation: three blocks of one prefix and three arms.
+      expect(text.split("step-cap stops ").length - 1, String(version)).toBe(shown ? 12 : 0)
+    }
+  })
+
   test("blocks and arms in scheduled order, status and binding apart, exact fractions, arm-specific rows only on their arm, every gate", async () => {
     const { root } = await bundle()
     const read = await readVariantBundle(root)
