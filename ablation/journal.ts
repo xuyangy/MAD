@@ -2327,17 +2327,19 @@ export async function openJournal(
         }
         const step = nextStep
         nextStep += 1
+        let admittedId: string | undefined
         const decision = await admitWith(
           { stage: request.stage, slot: request.slot, attempt: request.attempt, step },
           spec,
           (physicalId) => {
+            admittedId = physicalId
             steps.push(physicalId)
             if (retryOf !== undefined) depth.set(physicalId, (depth.get(retryOf) ?? 0) + 1)
           },
           retryOf,
         )
         if (!decision.ok) return decision
-        return { ok: true, step, settle: decision.settle }
+        return { ok: true, step, settle: decision.settle, ...(admittedId === undefined ? {} : { physicalId: admittedId }) }
       },
       async settleFirst(settlement): Promise<void> {
         metered = true

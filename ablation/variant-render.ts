@@ -13,7 +13,7 @@
  */
 
 import type { BlockPrecision, GateResult, PrecisionInterval, PrecisionRead, VariantPromotion } from "./variant-promotion.ts"
-import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, RateLimitCounts, StepCapCounts, VariantReadOutcome } from "./variant-read.ts"
+import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, PhaseTimings, RateLimitCounts, StepCapCounts, VariantReadOutcome } from "./variant-read.ts"
 
 type VariantRead = Extract<VariantReadOutcome, { kind: "read" }>
 
@@ -78,6 +78,15 @@ const recallText = (value: { found: number; of: number; defectIds: string[] }) =
   `${value.found}/${value.of}${value.defectIds.length === 0 ? "" : ` (${value.defectIds.join(", ")})`}`
 const stepCapText = (value: StepCapCounts) => `${value.stopped} stopped, ${value.unanswered} left without an answer`
 
+const secondsText = (ms: number) => `${(ms / 1000).toFixed(1)} s`
+const timingsText = (value: PhaseTimings) => `longest attempt ${secondsText(value.longestAttemptMs)}, longest request ${secondsText(value.longestRequestMs)}`
+
+/** The recorded-work row (protocol v3, D6), printed only when it applies. */
+const workLines = (indent: string, toolSteps: Measure<number>, timings: Measure<PhaseTimings>): string[] =>
+  toolSteps.kind === "not-applicable" && timings.kind === "not-applicable"
+    ? []
+    : [`${indent}work: most tool steps in one attempt ${measureText(toolSteps, count)}; ${measureText(timings, timingsText)}`]
+
 /** The work-cap rows (protocol v3, D5b), printed only when the sealed protocol sets the caps. */
 const capLines = (indent: string, stops: Measure<StepCapCounts>, notCarried?: Measure<number>): string[] => [
   ...(notCarried === undefined || notCarried.kind === "not-applicable" ? [] : [`${indent}findings not carried ${measureText(notCarried, count)}`]),
@@ -94,6 +103,7 @@ function prefixLines(prefix: PrefixRead): string[] {
     `    attempts ${measureText(prefix.attempts, count)}; executed-here tokens ${measureText(prefix.tokens, tokensText)}; unknown-usage turns ${measureText(prefix.unknownTurns, count)}`,
     ...rateLimitLines("    ", prefix.rateLimits),
     ...capLines("    ", prefix.stepCapStops),
+    ...workLines("    ", prefix.toolSteps, prefix.timings),
     ...(prefix.carriedRecall.kind === "not-applicable"
       ? []
       : [`    labels matched ${measureText(prefix.carriedRecall, (value) => `by the pool ${recallText(value.pool)}; by the carried findings ${recallText(value.carried)}`)}`]),
@@ -121,6 +131,7 @@ function continuationLines(entry: ContinuationRead, precision: BlockPrecision | 
     `    executed-here tokens ${measureText(m.tokens, tokensText)}; unknown-usage turns ${measureText(m.unknownTurns, count)}; newly issued attempts ${measureText(m.attempts, count)}`,
     `    precision ${measureText(precision?.arms[slot.arm], intervalText)}`,
     ...capLines("    ", m.stepCapStops, m.notCarried),
+    ...workLines("    ", m.toolSteps, m.timings),
     ...armLines(slot.arm, m),
   )
   return lines

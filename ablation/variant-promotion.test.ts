@@ -275,6 +275,8 @@ function arm(name: string, block: number, spec: ArmSpec): ContinuationRead {
     questionsDelivered: gone,
     notCarried: { kind: "not-applicable", reason: "test: no caps" },
     stepCapStops: { kind: "not-applicable", reason: "test: no caps" },
+    toolSteps: { kind: "not-applicable", reason: "test: no caps" },
+    timings: { kind: "not-applicable", reason: "test: no caps" },
   }
   return {
     slot: { block, arm: name as "baseline", position: "first" },

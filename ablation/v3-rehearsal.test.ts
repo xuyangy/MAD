@@ -48,7 +48,7 @@ import { LABELLED_CHANGE_SEAL } from "../fixtures/seeded-defects/seal.ts"
 import { JOURNAL_FILE } from "./journal.ts"
 import { known } from "./manifest.ts"
 import type { PairedPhaseContext } from "./paired.ts"
-import { PROTOCOL_V3_RESEND, startRequestMeter, type RequestMeter } from "./request-meter.ts"
+import { PROTOCOL_V3_RESEND, RELAY_EVENTS_FILE, startRequestMeter, type RequestMeter } from "./request-meter.ts"
 import { sha256 } from "./schedule.ts"
 import { readVariantBundle } from "./variant-read.ts"
 import { runVariantBlocks } from "./variant-runner.ts"
@@ -310,5 +310,67 @@ describe("the protocol v3 fault-injection rehearsal", () => {
     // The journal on disk replays to the same three unknowns.
     const lines = (await readFile(join(root, JOURNAL_FILE), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { type: string; settlement?: { kind: string } })
     expect(lines.filter((line) => line.type === "settled" && line.settlement!.kind === "unknown")).toHaveLength(3)
+
+    // ---- recorded work (D6), joined from the journal to the relay's events ----
+    // Without the relay's events nothing about them is guessed: both are missing.
+    expect(cont(one!, 0).measures!.timings.kind).toBe("missing")
+    expect(cont(one!, 0).measures!.toolSteps.kind).toBe("missing")
+    // Written as the launcher writes them when the relay stops, every phase's timings read.
+    const eventsFile = join(root, RELAY_EVENTS_FILE)
+    // Fixed times, so an attempt's span and a request's are told apart: the nth event is sent at 10n ms and settles 5 ms later.
+    const written = meter.events().map((event, index) => `${JSON.stringify({ ...event, at: index * 10, respondedAt: index * 10 + 1, settledAt: index * 10 + 5 })}\n`)
+    await writeFile(eventsFile, written.join(""))
+    const timed = await readVariantBundle(root)
+    if (timed.kind !== "read") throw new Error(timed.reason)
+    const timedOne = timed.blocks[0]!
+    const timedCont = (position: number) => timedOne.continuations.find((entry) => entry.slot.arm === arm(1, position))!
+    expect(timedCont(2).measures!.toolSteps).toEqual({ kind: "measured", value: 12 })
+    // Its stopped attempt forwarded 13 requests in a row: 12 × 10 ms apart plus the last one's 5 ms.
+    expect(timedCont(2).measures!.timings).toEqual({ kind: "measured", value: { longestAttemptMs: 125, longestRequestMs: 5 } })
+    for (const position of [0, 1]) expect(timedCont(position).measures!.toolSteps).toEqual({ kind: "measured", value: 0 })
+    // Re-sends are not tool steps: block 1's prefix re-sent twice and forwarded none.
+    expect(timedOne.prefix.toolSteps).toEqual({ kind: "measured", value: 0 })
+    for (const measure of [timedOne.prefix.timings, ...timedOne.continuations.map((entry) => entry.measures!.timings), timed.blocks[2]!.prefix.timings]) {
+      if (measure.kind !== "measured") throw new Error(JSON.stringify(measure))
+      expect(measure.value.longestAttemptMs).toBeGreaterThanOrEqual(measure.value.longestRequestMs)
+      expect(measure.value.longestRequestMs).toBeGreaterThanOrEqual(0)
+    }
+    // A forwarded request missing from the file, a repeated one, or a malformed line makes the timings missing.
+    const firstForwarded = written.findIndex((line) => (JSON.parse(line) as { outcome: string }).outcome === "forwarded")
+    /**
+     * The written events with the first re-send (block 1's prefix, a step of its attempt) naming as its attempt
+     * another attempt's first request in the same prefix: a real first request, of another turn.
+     */
+    const stepNamingOtherAttempt = () => {
+      const parsed = written.map((line) => JSON.parse(line) as { outcome: string; step?: number; attempt?: string; request?: string })
+      const resend = parsed.findIndex((event) => event.outcome === "forwarded" && (event.step ?? 1) > 1)
+      const other = parsed.find((event, index) => index < resend + 5 && event.outcome === "forwarded" && event.step === 1 && event.attempt !== parsed[resend]!.attempt)
+      if (other === undefined) throw new Error("no other attempt in the prefix")
+      return written.map((line, index) => (index === resend ? `${JSON.stringify({ ...parsed[resend], attempt: other.request })}\n` : line))
+    }
+    /** The written events with block 1's prefix's first forwarded event changed by `change`. */
+    const rewrite = (change: (event: { at: number; step: number; [key: string]: unknown }) => Record<string, unknown>) =>
+      written.map((line, index) => (index === firstForwarded ? `${JSON.stringify(change(JSON.parse(line)))}\n` : line))
+    const cases: [string[], string][] = [
+      [written.filter((_, index) => index !== firstForwarded), "has no relay event"],
+      [[...written, written[firstForwarded]!], "repeats journal request"],
+      [[...written, "{not json\n"], "is not JSON"],
+      [rewrite((event) => ({ ...event, settledAt: event.at - 1 })), "records times out of order"],
+      [rewrite((event) => ({ ...event, respondedAt: event.at - 1 })), "records times out of order"],
+      [rewrite((event) => ({ ...event, respondedAt: "late" })), "without its journal id, attempt, step or times"],
+      [rewrite((event) => ({ ...event, step: event.step + 1 })), "disagrees with it on its step, its re-send or its attempt"],
+      [rewrite((event) => ({ ...event, retryOf: 1 })), "disagrees with it on its step, its re-send or its attempt"],
+      [rewrite((event) => ({ ...event, attempt: "request-9999" })), "disagrees with it on its step, its re-send or its attempt"],
+      [rewrite((event) => ({ ...event, respondedAt: event.at + 3, settledAt: event.at + 1 })), "records times out of order"],
+      [stepNamingOtherAttempt(), "disagrees with it on its step, its re-send or its attempt"],
+    ]
+    for (const [lines, reason] of cases) {
+      await writeFile(eventsFile, lines.join(""))
+      const broken = await readVariantBundle(root)
+      if (broken.kind !== "read") throw new Error(broken.reason)
+      const all = [broken.blocks[0]!.prefix.timings, ...broken.blocks[0]!.continuations.map((entry) => entry.measures!.timings)]
+      expect(all.some((measure) => measure.kind === "missing" && measure.reason.includes(reason)), reason).toBe(true)
+      expect(all.every((measure) => measure.kind !== "measured" || reason === "has no relay event" || reason.startsWith("disagrees")), reason).toBe(true)
+    }
   })
 })

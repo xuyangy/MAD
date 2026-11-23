@@ -307,6 +307,8 @@ export interface RelayEvent {
    * gave one: with `step`, it names this request's journal row.
    */
   attempt?: string
+  /** This request's own id in the admitting journal (the attempt's `physicalId` for its first, the step's for a step), when it gave one. */
+  request?: string
   /** When the upstream's response headers arrived (`at` is when the request was sent), when it answered. */
   respondedAt?: number
   /** When the request was settled, whatever it settled as. */
@@ -714,6 +716,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     settle: (settlement: AdmissionSettlement) => Promise<void>,
     resent = 0,
     retryOf?: number,
+    physicalId?: string,
   ): Promise<Response> => {
     const event: RelayEvent = {
       at: now(),
@@ -724,6 +727,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       step,
       ...(retryOf === undefined ? {} : { retryOf }),
       ...(session.admitted.physicalId === undefined ? {} : { attempt: session.admitted.physicalId }),
+      ...(physicalId === undefined ? {} : { request: physicalId }),
     }
     log.push(event)
     let resolveSettled!: (settlement: AdmissionSettlement) => void
@@ -845,7 +849,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
           return { stopped: `${gone} while its re-send was being admitted` }
         }
         request.signal.removeEventListener("abort", hostGone)
-        return { forwarded: forward(request, body, rest, route, session, decision.step, decision.settle, resent + 1, step) }
+        return { forwarded: forward(request, body, rest, route, session, decision.step, decision.settle, resent + 1, step, decision.physicalId) }
       })()
       session.admitting = admitting
       const outcome = await admitting
@@ -1047,7 +1051,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
     const step = session.records.length + 1
     if (step === 1) {
       if (route.id !== null) session.provider = route.id
-      return forward(request, body, rest, route, session, 1, (settlement) => session.admitted.settleFirst(settlement))
+      return forward(request, body, rest, route, session, 1, (settlement) => session.admitted.settleFirst(settlement), 0, undefined, session.admitted.physicalId)
     }
     // The admission, and the not-issued settlement of a step whose attempt ended
     // meanwhile, are one promise, so `close` waits for both before it returns.
@@ -1075,7 +1079,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       session.busy = false
       return refuse(at, `its admission was refused: ${decision.reason}`)
     }
-    return forward(request, body, rest, route, session, decision.step, decision.settle)
+    return forward(request, body, rest, route, session, decision.step, decision.settle, 0, undefined, decision.physicalId)
   }
 
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 0, fetch: handle })

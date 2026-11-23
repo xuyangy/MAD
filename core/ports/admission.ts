@@ -116,7 +116,8 @@ export type AdmissionDecision =
 
 /** Story 2-8c2 — the answer for one physical request after an attempt's first. */
 export type StepDecision =
-  | { ok: true; step: number; settle: SettleRequest }
+  /** `physicalId`: the step's request as the admitting journal names it, when it names one; it identifies only. */
+  | { ok: true; step: number; settle: SettleRequest; physicalId?: string }
   | { ok: false; cause: AdmissionRefusalCause; reason: string }
 
 /**

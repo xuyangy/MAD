@@ -97,7 +97,16 @@ describe("each forwarded request records its attempt and its times", () => {
     const upstream = fakeUpstream([{ status: 503 }, { status: 200 }])
     const meter = relay(upstream, PROTOCOL_V3_RESEND, [])
     const { turn } = fakeTurn()
-    const session = meter.open("s-times", { ...turn, physicalId: "request-41" })
+    // The journal names each step it admits; the fake names the re-send request-42.
+    const named41: AdmittedTurn = {
+      physicalId: "request-41",
+      settleFirst: turn.settleFirst,
+      admitStep: async (retry) => {
+        const decision = await turn.admitStep(retry)
+        return decision.ok ? { ...decision, physicalId: "request-42" } : decision
+      },
+    }
+    const session = meter.open("s-times", named41)
     expect((await hostRequest(meter, "s-times")).status).toBe(200)
     await session.close()
     const named = fakeTurn()
@@ -105,10 +114,10 @@ describe("each forwarded request records its attempt and its times", () => {
     await (await hostRequest(meter, "s-none")).text()
     await other.close()
     const forwarded = meter.events().filter((event) => event.outcome === "forwarded")
-    expect(forwarded.map((event) => [event.session, event.step, event.attempt])).toEqual([
-      ["s-times", 1, "request-41"],
-      ["s-times", 2, "request-41"],
-      ["s-none", 1, undefined],
+    expect(forwarded.map((event) => [event.session, event.step, event.attempt, event.request])).toEqual([
+      ["s-times", 1, "request-41", "request-41"],
+      ["s-times", 2, "request-41", "request-42"],
+      ["s-none", 1, undefined, undefined],
     ])
     for (const event of forwarded) {
       expect(event.respondedAt).toBeGreaterThanOrEqual(event.at)

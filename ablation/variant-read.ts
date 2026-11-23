@@ -69,6 +69,14 @@
  *   labels its whole canonical pool matches and those the carried findings
  *   match (D6), whatever their verdict; a manifest's `variant.caps` must be the
  *   sealed caps for the arm to be bound.
+ * - **Recorded work** (protocol v3, D6), not applicable before version 3: per
+ *   prefix and continuation, each issued journal row joined to its own relay event
+ *   in `relay-events.jsonl` by its journal id; from them, the most tool steps any
+ *   one attempt forwarded (re-sends not counted), the longest attempt and the
+ *   longest physical request. A row with no event, or an event that disagrees with
+ *   its row on step, re-send or attempt, makes both missing; times out of order
+ *   make the file unreadable; a request the relay never settled makes the
+ *   timings missing.
  * - **references arm**: position changes, those citing at least one valid
  *   entry, those flagged `shiftWithoutValidReference`, and the cited share,
  *   not applicable when no position changed.
@@ -89,6 +97,7 @@
  */
 
 import { readFile, realpath } from "node:fs/promises"
+import { RELAY_EVENTS_FILE } from "./request-meter.ts"
 import { join, sep } from "node:path"
 
 import { spentTokens, usageByOrigin, usageIsAudited } from "../core/budget/ledger.ts"
@@ -130,6 +139,18 @@ export interface ContinuationMeasures {
   notCarried: Measure<number>
   /** Protocol v3 (D5b): the tool steps the step cap stopped in this run's own turns; not applicable before version 3. */
   stepCapStops: Measure<StepCapCounts>
+  /** Protocol v3 (D6, recorded): the most tool steps any one attempt of this phase forwarded; not applicable before version 3. */
+  toolSteps: Measure<number>
+  /** Protocol v3 (D6, recorded): this phase's longest attempt and longest physical request; not applicable before version 3. */
+  timings: Measure<PhaseTimings>
+}
+
+/** Protocol v3 (D6): from the relay's events, in milliseconds. */
+export interface PhaseTimings {
+  /** First request sent to last request settled, over the phase's attempts. */
+  longestAttemptMs: number
+  /** Sent to settled, over the phase's physical requests. */
+  longestRequestMs: number
 }
 
 /** Protocol v3 (D5b): one run's own step-cap stops, and those whose turn was left without an answer. */
@@ -176,6 +197,10 @@ export interface PrefixRead {
   rateLimits: Measure<RateLimitCounts>
   /** Protocol v3 (D5b): the prefix's own step-cap stops; not applicable before version 3. */
   stepCapStops: Measure<StepCapCounts>
+  /** Protocol v3 (D6, recorded): as `ContinuationMeasures.toolSteps`, for the prefix. */
+  toolSteps: Measure<number>
+  /** Protocol v3 (D6, recorded): as `ContinuationMeasures.timings`, for the prefix. */
+  timings: Measure<PhaseTimings>
   /**
    * Protocol v3 (D6): the planted labels matched by the prefix's whole canonical
    * pool and by the findings D5b carries from it, whatever their verdict; not
@@ -381,7 +406,131 @@ async function slotStatuses(root: string, schedule: VariantSchedule): Promise<Ma
   return result
 }
 
-type JournalRows = ({ ok: true; requests: BilledRequest[] } | { ok: false; reason: string }) & { rateLimitRetries: boolean }
+type JournalRows = ({ ok: true; requests: BilledRequest[] } | { ok: false; reason: string }) & { rateLimitRetries: boolean; relay: RelayEvents }
+
+/**
+ * The relay's forwarded requests from the bundle's `relay-events.jsonl`, each
+ * keyed by its own journal id (`request`), with the attempt it belongs to, or
+ * why they cannot be read.
+ */
+type RelayEvents =
+  | { ok: true; byRequest: Map<string, { attempt: string; step: number; retry: boolean; at: number; settledAt?: number }> }
+  | { ok: false; reason: string }
+
+/**
+ * The bundle root's `relay-events.jsonl`, held to the root: every line an object
+ * with an `outcome`, and every forwarded one naming its own journal id, its
+ * attempt, its step and its sending time, each journal id at most once.
+ */
+async function relayEventsOf(root: string): Promise<RelayEvents> {
+  const file = join(root, RELAY_EVENTS_FILE)
+  let text: string
+  try {
+    const realRoot = await realpath(root)
+    const realFile = await realpath(file)
+    if (!inside(realRoot, realFile)) return { ok: false, reason: `\`${file}\` resolves outside the bundle root` }
+    text = await readFile(realFile, "utf8")
+  } catch (error) {
+    return { ok: false, reason: `\`${file}\` could not be read (${messageOf(error)})` }
+  }
+  const byRequest = new Map<string, { attempt: string; step: number; retry: boolean; at: number; settledAt?: number }>()
+  for (const [index, row] of text.split("\n").filter((line) => line.length > 0).entries()) {
+    let event: Record<string, unknown> | null
+    try {
+      event = JSON.parse(row) as Record<string, unknown> | null
+    } catch {
+      return { ok: false, reason: `line ${index + 1} of \`${file}\` is not JSON` }
+    }
+    if (event === null || typeof event !== "object" || (event.outcome !== "forwarded" && event.outcome !== "refused")) {
+      return { ok: false, reason: `line ${index + 1} of \`${file}\` is not a relay event` }
+    }
+    if (event.outcome !== "forwarded") continue
+    const finite = (value: unknown) => typeof value === "number" && Number.isFinite(value)
+    if (
+      typeof event.request !== "string" ||
+      typeof event.attempt !== "string" ||
+      !Number.isSafeInteger(event.step) ||
+      (event.step as number) < 1 ||
+      !finite(event.at) ||
+      (event.respondedAt !== undefined && !finite(event.respondedAt)) ||
+      (event.settledAt !== undefined && !finite(event.settledAt))
+    ) {
+      return { ok: false, reason: `line ${index + 1} of \`${file}\` is a forwarded request without its journal id, attempt, step or times` }
+    }
+    // Sent, then answered, then settled: times out of that order are not a record of one request.
+    const answered = (event.respondedAt ?? event.at) as number
+    if (answered < (event.at as number) || (event.settledAt !== undefined && (event.settledAt as number) < answered)) {
+      return { ok: false, reason: `line ${index + 1} of \`${file}\` records times out of order (sent, answered, settled)` }
+    }
+    if (byRequest.has(event.request)) return { ok: false, reason: `line ${index + 1} of \`${file}\` repeats journal request \`${event.request}\`` }
+    byRequest.set(event.request, {
+      attempt: event.attempt,
+      step: event.step as number,
+      retry: event.retryOf !== undefined,
+      at: event.at as number,
+      ...(event.settledAt === undefined ? {} : { settledAt: event.settledAt as number }),
+    })
+  }
+  return { ok: true, byRequest }
+}
+
+/**
+ * A phase's issued journal rows, each joined to its own relay event, or why
+ * they cannot be: the events unreadable, or a row with no event.
+ */
+function phaseEvents(journal: JournalRows, block: number, phase: string, runId: string | undefined) {
+  const rows = phaseRows(journal, block, phase, runId)
+  if (!Array.isArray(rows)) return rows
+  if (!journal.relay.ok) return missing(`the relay's events cannot be read: ${journal.relay.reason}`)
+  const joined: { row: BilledRequest; event: { attempt: string; step: number; retry: boolean; at: number; settledAt?: number } }[] = []
+  const firstRows = new Map(rows.filter((entry) => entry.step === undefined).map((entry) => [entry.physicalId, entry]))
+  for (const row of rows.filter((entry) => entry.state !== "not-issued")) {
+    const event = journal.relay.byRequest.get(row.physicalId)
+    if (event === undefined) return missing(`journal row \`${row.physicalId}\` has no relay event`)
+    // The event must say what its row says: its step, whether it re-sends, and its attempt's first request.
+    const first = firstRows.get(event.attempt)
+    const sameAttempt =
+      row.step === undefined
+        ? event.attempt === row.physicalId
+        : first !== undefined && first.stage === row.stage && first.slot === row.slot && first.attempt === row.attempt
+    if (event.step !== (row.step ?? 1) || event.retry !== (row.retryOf !== undefined) || !sameAttempt) {
+      return missing(`the relay event of journal row \`${row.physicalId}\` disagrees with it on its step, its re-send or its attempt`)
+    }
+    joined.push({ row, event })
+  }
+  return joined
+}
+
+/** Protocol v3 (D6): the most tool steps (forwarded steps that re-send nothing) any one attempt of a phase forwarded. */
+function toolStepsOf(journal: JournalRows, block: number, phase: string, runId: string | undefined): Measure<number> {
+  const joined = phaseEvents(journal, block, phase, runId)
+  if (!Array.isArray(joined)) return joined
+  const perAttempt = new Map<string, number>()
+  for (const { event } of joined) {
+    perAttempt.set(event.attempt, (perAttempt.get(event.attempt) ?? 0) + (event.step > 1 && !event.retry ? 1 : 0))
+  }
+  return measured(Math.max(0, ...perAttempt.values()))
+}
+
+/**
+ * Protocol v3 (D6): a phase's longest attempt (its first request sent to its
+ * last settled) and longest request (sent to settled). A request the relay
+ * never settled makes them missing.
+ */
+function timingsOf(journal: JournalRows, block: number, phase: string, runId: string | undefined): Measure<PhaseTimings> {
+  const joined = phaseEvents(journal, block, phase, runId)
+  if (!Array.isArray(joined)) return joined
+  if (joined.length === 0) return notApplicable("this phase forwarded no request")
+  let longestRequestMs = 0
+  const spans = new Map<string, { start: number; end: number }>()
+  for (const { row, event } of joined) {
+    if (event.settledAt === undefined) return missing(`the relay never settled journal row \`${row.physicalId}\``)
+    longestRequestMs = Math.max(longestRequestMs, event.settledAt - event.at)
+    const span = spans.get(event.attempt)
+    spans.set(event.attempt, span === undefined ? { start: event.at, end: event.settledAt } : { start: Math.min(span.start, event.at), end: Math.max(span.end, event.settledAt) })
+  }
+  return measured({ longestAttemptMs: Math.max(...[...spans.values()].map((span) => span.end - span.start)), longestRequestMs })
+}
 
 /**
  * The journal replayed in the debate-variants scope against the sealed
@@ -391,7 +540,9 @@ type JournalRows = ({ ok: true; requests: BilledRequest[] } | { ok: false; reaso
 async function journalRows(root: string, schedule: VariantSchedule): Promise<JournalRows> {
   const policy = variantJournalPolicy(schedule.protocol)
   const rateLimitRetries = policy.rateLimitRetry === true
-  const refuse = (reason: string): JournalRows => ({ ok: false, reason, rateLimitRetries })
+  // Read for every bundle; only a version 3 schedule's measures use them (D6).
+  const relay = await relayEventsOf(root)
+  const refuse = (reason: string): JournalRows => ({ ok: false, reason, rateLimitRetries, relay })
   const limits = sealedVariantAllowances(schedule.config.allowances)
   if (!limits.ok) return refuse(`the schedule's allowances cannot be read: ${limits.reason}`)
   const replayed = await replayPersistedJournal(join(root, JOURNAL_FILE), "tokens", "debate-variants", limits.allowances, policy)
@@ -400,7 +551,7 @@ async function journalRows(root: string, schedule: VariantSchedule): Promise<Jou
   const bill = replayed.bill
   if (bill.integrity.length > 0) return refuse(`the journal records ${bill.integrity.length} integrity failure(s): ${bill.integrity[0]!.reason}`)
   if (bill.uncertain.length > 0) return refuse(`the journal holds ${bill.uncertain.length} request(s) issued and never settled, so no count is final`)
-  return { ok: true, requests: bill.requests, rateLimitRetries }
+  return { ok: true, requests: bill.requests, rateLimitRetries, relay }
 }
 
 /** One phase's Blocks rows, every row naming `runId`, or why they cannot be counted. */
@@ -604,16 +755,19 @@ async function readPrefix(
       unknownTurns: why,
       stepCapStops: capsOr(schedule, why),
       carriedRecall: capsOr(schedule, why),
+      toolSteps: capsOr(schedule, why),
+      timings: capsOr(schedule, why),
     }
     return [read, { kind: "unavailable", reason: why.reason }]
   }
   const attempts = attemptsOf(journal, block, "prefix", runId)
   const rateLimits = rateLimitsOf(journal, block, "prefix", runId)
+  const work = { toolSteps: capsOr(schedule, toolStepsOf(journal, block, "prefix", runId)), timings: capsOr(schedule, timingsOf(journal, block, "prefix", runId)) }
   // The fork question is answered above; the record is loaded on identity alone.
   const loaded = await loadPrefixRecord(root, schedule, { block, prefix: { problem: null, evidence: evidence.evidence } })
   if (loaded.kind !== "loaded") {
     const why = missing(`the prefix record is ${loaded.kind}: ${loaded.reasons.join("; ")}`)
-    const read: PrefixRead = { ...base, attempts, rateLimits, tokens: why, unknownTurns: why, stepCapStops: capsOr(schedule, why), carriedRecall: capsOr(schedule, why) }
+    const read: PrefixRead = { ...base, attempts, rateLimits, tokens: why, unknownTurns: why, stepCapStops: capsOr(schedule, why), carriedRecall: capsOr(schedule, why), ...work }
     return [read, { kind: "unavailable", reason: why.reason }]
   }
   const choice = carriedChoiceOf(loaded.record.canonical, schedule)
@@ -635,10 +789,11 @@ async function readPrefix(
       unknownTurns: missing(ledger.reason),
       stepCapStops: capsOr(schedule, missing(ledger.reason)),
       carriedRecall,
+      ...work,
     }
     return [read, choice]
   }
-  const read: PrefixRead = { ...base, attempts, rateLimits, ...usageMeasures(ledger.ledger), stepCapStops: stepCapStopsOf(record.ok ? record.raw : {}, schedule, null), carriedRecall }
+  const read: PrefixRead = { ...base, attempts, rateLimits, ...usageMeasures(ledger.ledger), stepCapStops: stepCapStopsOf(record.ok ? record.raw : {}, schedule, null), carriedRecall, ...work }
   return [read, choice]
 }
 
@@ -725,6 +880,8 @@ async function readContinuation(
     measures: {
       ...measuresOf(slot.arm, row.findings, record.ledger, journal, slot.block, runId, sealProblem, matcher),
       notCarried: notCarriedOf(record.raw, schedule, row.manifest.findings.canonicalIds, choice),
+      toolSteps: capsOr(schedule, toolStepsOf(journal, slot.block, slot.arm, runId)),
+      timings: capsOr(schedule, timingsOf(journal, slot.block, slot.arm, runId)),
       stepCapStops: stepCapStopsOf(record.raw, schedule, prefixRunId ?? null),
     },
     findings: row.findings,
@@ -876,7 +1033,7 @@ function measuresOf(
   runId: string,
   sealProblem: string | null,
   matcher: DefectMatcher,
-): Omit<ContinuationMeasures, "notCarried" | "stepCapStops"> {
+): Omit<ContinuationMeasures, "notCarried" | "stepCapStops" | "toolSteps" | "timings"> {
   const verdicts = Object.fromEntries(
     (["upheld", "withdrawn-by-author", "judge-ruled-invalid", "not-adjudicated", "unresolved", "unjudged"] as VerdictState[]).map((state) => [state, 0]),
   ) as Record<VerdictState, number>

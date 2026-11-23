@@ -70,6 +70,14 @@ describe("a metered attempt names its first physical request", () => {
     const second = await admitted(journal, 2)
     const ids = journal.bill().requests.map((request) => request.physicalId)
     expect([first.turn.physicalId, second.turn.physicalId]).toEqual(ids)
+    // A step's decision names the step's own row.
+    await first.turn.settleFirst(marked(503))
+    const resend = await first.turn.admitStep({ retryOf: 1 })
+    const tool = await second.turn.admitStep()
+    if (!resend.ok || !tool.ok) throw new Error("not admitted")
+    const rows = journal.bill().requests
+    expect([resend.physicalId, tool.physicalId]).toEqual([rows[2]!.physicalId, rows[3]!.physicalId])
+    expect(rows[2]!.retryOf).toBe(first.turn.physicalId)
     await journal.close()
   })
 })
