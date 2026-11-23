@@ -1,0 +1,314 @@
+/**
+ * PROTOCOL-mad-debate-variants v3 (draft): the fault-injection rehearsal.
+ *
+ * A whole nine-slot debate-variants schedule, sealed under version 3, run end to
+ * end through the real relay (`startRequestMeter`), the real journal and runner
+ * (`runVariantBlocks`) and read back by the real reader (`readVariantBundle`).
+ * Only the two ends are stand-ins: a host that sends each attempt's physical
+ * requests to the relay as OpenCode does, and an upstream that answers them,
+ * injecting one audited failure per scripted turn:
+ *
+ * - block 1's prefix: a pre-body 503 twice, then success (two re-sends); and a
+ *   429 naming a 900 s wait (the chain ends a known zero, the host gets the
+ *   error, MAD's retry answers);
+ * - block 1's first arm: a stream that ends without a usage figure (an unknown,
+ *   contained: that continuation fails, the run goes on);
+ * - block 1's second arm: a figure whose cached and reasoning counts exceed
+ *   their totals, with a cache write (read additively, counted);
+ * - block 1's third arm: an attempt asking for thirteen tool steps (the step cap
+ *   stops it, its retry answers);
+ * - block 2's prefix: a stream that breaks (the second unknown: the block is not
+ *   forked, the next block runs);
+ * - block 3's prefix: six 529s (five re-sends, the chain's last a known zero,
+ *   the retry answers);
+ * - block 3's first arm: an unreadable figure, then a readable one (the last
+ *   readable figure is kept);
+ * - block 3's second arm: an HTTP 400 (the third unknown: the halt latches, the
+ *   third arm is not attempted).
+ *
+ * Every discovery answer raises seven findings, two of them low, so D5b carries
+ * five into each continuation. Waits are recorded, not slept. Nothing here
+ * reaches a real provider or host.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import type { ZodType } from "zod"
+
+import { CODING_DISCOVERY_GENERALIST } from "../core/instructions/coding/discovery.ts"
+import type { AdmittedTurn } from "../core/ports/admission.ts"
+import type { BackendCapabilities, Envelope, ModelBackend } from "../core/ports/model-backend.ts"
+import { selectRoster } from "../core/roster/select.ts"
+import { candidate, DEFAULT_JUDGE_ANSWERS, fakeClock, judgeRoleOf } from "../core/test-support/fakes.ts"
+import { SEEDED_CHANGE } from "../fixtures/seeded-defects/material.ts"
+import { LABELLED_CHANGE_SEAL } from "../fixtures/seeded-defects/seal.ts"
+import { JOURNAL_FILE } from "./journal.ts"
+import { known } from "./manifest.ts"
+import type { PairedPhaseContext } from "./paired.ts"
+import { PROTOCOL_V3_RESEND, startRequestMeter, type RequestMeter } from "./request-meter.ts"
+import { sha256 } from "./schedule.ts"
+import { readVariantBundle } from "./variant-read.ts"
+import { runVariantBlocks } from "./variant-runner.ts"
+import { createVariantSchedule } from "./variant-schedule.ts"
+import { VARIANT_PROTOCOL_ID, variantProtocolRules } from "./variants.ts"
+
+const WORKTREE = new URL("..", import.meta.url).pathname
+const CREDENTIAL = "sk-test-relay-credential-0123456789"
+
+const scratch: string[] = []
+const cleanups: (() => unknown)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+  while (scratch.length > 0) await rm(scratch.pop()!, { recursive: true, force: true })
+})
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "mad-v3-rehearsal-"))
+  scratch.push(dir)
+  return dir
+}
+
+/** Seven findings far apart in one file, worded apart so clustering keeps them distinct; two are low. */
+const DISCOVERY = {
+  findings: [
+    ["The fee is applied before the rate is validated.", "critical", 10],
+    ["Retry loop never terminates under persistent failure.", "high", 40],
+    ["Currency rounding truncates instead of rounding half even.", "high", 70],
+    ["Negative amounts bypass the refund guard entirely.", "high", 100],
+    ["Timestamps compare local clocks across zones.", "high", 130],
+    ["Variable naming obscures intent in helper.", "low", 160],
+    ["Comment typo in module header.", "low", 190],
+  ].map(([claim, severity, line]) => ({ claim, reasoning: `${claim} Seen at line ${line}.`, severity, file: "src/pay.ts", startLine: line, endLine: line })),
+}
+
+type Fault =
+  | { kind: "ok" }
+  | { kind: "status"; status: number; times: number; headers?: Record<string, string> }
+  | { kind: "no-usage" }
+  | { kind: "break" }
+  | { kind: "additive" }
+  | { kind: "bad-then-good" }
+
+/** A stand-in upstream: each request names its attempt and its fault, and the upstream counts the attempt's requests. */
+function faultyUpstream() {
+  const hits = new Map<string, number>()
+  const sse = (events: unknown[]) =>
+    new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } })
+  const content = { choices: [{ delta: { content: "ok" } }] }
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    idleTimeout: 0,
+    async fetch(request) {
+      const body = (await request.json()) as { mad_attempt: string; mad_fault: Fault }
+      const hit = (hits.get(body.mad_attempt) ?? 0) + 1
+      hits.set(body.mad_attempt, hit)
+      const fault = body.mad_fault
+      if (fault.kind === "status" && hit <= fault.times) {
+        return Response.json({ error: { message: `upstream ${fault.status}` } }, { status: fault.status, headers: fault.headers ?? {} })
+      }
+      if (fault.kind === "no-usage") return sse([content])
+      if (fault.kind === "break") {
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(content)}\n\n`))
+            controller.error(new Error("connection reset"))
+          },
+        })
+        return new Response(stream, { headers: { "content-type": "text/event-stream" } })
+      }
+      if (fault.kind === "additive") {
+        const usage = {
+          prompt_tokens: 100,
+          completion_tokens: 10,
+          total_tokens: 110,
+          prompt_tokens_details: { cached_tokens: 150 },
+          completion_tokens_details: { reasoning_tokens: 20 },
+          cache_creation_input_tokens: 5,
+        }
+        return sse([content, { choices: [], usage }])
+      }
+      if (fault.kind === "bad-then-good") {
+        return sse([content, { choices: [], usage: { prompt_tokens: "many" } }, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } }])
+      }
+      return sse([content, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } }])
+    },
+  })
+  cleanups.push(() => server.stop(true))
+  return { url: `http://127.0.0.1:${server.port}/v1` }
+}
+
+type Stage = "discover" | "debate" | "judge"
+const stageOf = (instructions: string): Stage =>
+  judgeRoleOf(instructions) !== undefined ? "judge" : instructions === CODING_DISCOVERY_GENERALIST.text ? "discover" : "debate"
+
+/** One scripted attempt: its fault, and how many tool steps it asks for after its first request. */
+interface Script {
+  fault: Fault
+  toolSteps?: number
+}
+
+/**
+ * A stand-in host: each attempt opens a metered session and sends its first
+ * request and tool steps to the relay, as OpenCode does; a refused or failed
+ * request ends the attempt without an answer. The answer's figure is the
+ * meter's, as the real backend's is.
+ */
+function hostBackend(meter: RequestMeter, script: (call: { block: number; phase: string; stage: Stage; slot: string; call: number }) => Script) {
+  const calls = new Map<string, number>()
+  let attempts = 0
+  return (context: PairedPhaseContext): ModelBackend => ({
+    capabilities: (): BackendCapabilities => ({ tools: true }),
+    async runTurn<T>(slot: string, instructions: string, _prompt: string, schema: ZodType<T>, _signal?: AbortSignal, admitted?: AdmittedTurn): Promise<Envelope<T>> {
+      if (admitted === undefined) throw new Error("the rehearsal runs metered turns only")
+      const stage = stageOf(instructions)
+      const key = `${context.block}:${context.phase}:${stage}:${slot}`
+      const call = calls.get(key) ?? 0
+      calls.set(key, call + 1)
+      const { fault, toolSteps = 0 } = script({ block: context.block, phase: context.phase, stage, slot, call })
+      attempts += 1
+      const session = `session-${attempts}`
+      const metered = meter.open(session, admitted)
+      let failure: string | undefined
+      for (let request = 0; request <= toolSteps && failure === undefined; request += 1) {
+        try {
+          const response = await fetch(`${meter.baseURL}/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${meter.hostKey}`, "x-session-affinity": session, "X-Session-Id": session },
+            body: JSON.stringify({ model: "m", stream: true, stream_options: { include_usage: true }, mad_attempt: session, mad_fault: fault }),
+          })
+          const text = await response.text()
+          if (!response.ok) failure = `HTTP ${response.status}: ${text.slice(0, 200)}`
+        } catch (error) {
+          failure = error instanceof Error ? error.message : String(error)
+        }
+      }
+      const usage = await metered.close()
+      const billing =
+        usage.kind === "usage" ? { tokens: usage.tokens } : { usageUnknown: { executionId: `exec-${session}`, why: usage.why } }
+      if (failure !== undefined) return { ok: false, slot, failure: "model-error", message: failure, ...billing } as Envelope<T>
+      const role = judgeRoleOf(instructions)
+      const payload = role !== undefined ? DEFAULT_JUDGE_ANSWERS[role] : stage === "discover" ? DISCOVERY : { turns: [] }
+      return { ok: true, slot, value: schema.parse(payload), ...billing } as Envelope<T>
+    },
+  })
+}
+
+async function v3Schedule(root: string) {
+  const dir = await tempDir()
+  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: 3\nfrozen_hash: PENDING\n---\n\n# test\n`
+  const protocolFile = join(dir, "protocol.md")
+  await writeFile(protocolFile, pending.replace("frozen_hash: PENDING", `frozen_hash: ${sha256(pending)}`))
+  const resolved = selectRoster([candidate("anthropic", "claude-sonnet-4-5"), candidate("openai", "gpt-5")], { slots: 2, providerConfigKey: "provider" })
+  const base = {
+    bundleRoot: root,
+    protocolFile,
+    fixture: LABELLED_CHANGE_SEAL,
+    codeRevision: known({ commit: "abc123", dirty: false }),
+    roster: resolved.roster,
+    change: SEEDED_CHANGE,
+    config: { provenance: "scripted" as const },
+  }
+  const created = await createVariantSchedule({ ...base, createdAt: "2026-11-23T00:00:00.000Z", draw: () => 0 })
+  if (!created.ok) throw new Error(created.reason)
+  return { base, warnings: resolved.warnings, schedule: created.schedule }
+}
+
+describe("the protocol v3 fault-injection rehearsal", () => {
+  test("every audited failure, injected into one nine-slot run, ends as v3 says it must, and the reader reads it back", async () => {
+    const root = await tempDir()
+    const { base, warnings, schedule } = await v3Schedule(root)
+    const waits: number[] = []
+    const upstream = faultyUpstream()
+    const meter = startRequestMeter({
+      upstream: upstream.url,
+      credential: CREDENTIAL,
+      rateLimitRetry: { ...PROTOCOL_V3_RESEND, sleep: async (ms) => void waits.push(ms) },
+      usageReading: variantProtocolRules(schedule.protocol).usageReading,
+    })
+    cleanups.push(() => meter.stop())
+    // Each block's arms in their scheduled order.
+    const arm = (block: number, position: number) => schedule.order[block - 1]![position]!
+    const script = (call: { block: number; phase: string; stage: Stage; slot: string; call: number }): Script => {
+      const first = call.call === 0
+      const at = (block: number, phase: string, stage: Stage) => call.block === block && call.phase === phase && call.stage === stage && first
+      if (at(1, "prefix", "discover") && call.slot === "discovery-1") return { fault: { kind: "status", status: 503, times: 2 } }
+      if (at(1, "prefix", "discover") && call.slot === "discovery-2") return { fault: { kind: "status", status: 429, times: 1, headers: { "retry-after": "900" } } }
+      if (at(1, arm(1, 0), "judge")) return { fault: { kind: "no-usage" } }
+      if (at(1, arm(1, 1), "judge")) return { fault: { kind: "additive" } }
+      if (at(1, arm(1, 2), "judge")) return { fault: { kind: "ok" }, toolSteps: 13 }
+      if (at(2, "prefix", "discover") && call.slot === "discovery-1") return { fault: { kind: "break" } }
+      if (at(3, "prefix", "discover") && call.slot === "discovery-1") return { fault: { kind: "status", status: 529, times: 6 } }
+      if (at(3, arm(3, 0), "judge")) return { fault: { kind: "bad-then-good" } }
+      if (at(3, arm(3, 1), "judge")) return { fault: { kind: "status", status: 400, times: 1 } }
+      return { fault: { kind: "ok" } }
+    }
+    const outcome = await runVariantBlocks({
+      ...base,
+      worktree: WORKTREE,
+      priorWarnings: warnings,
+      clock: fakeClock(),
+      backendFor: hostBackend(meter, script),
+    })
+    if (!outcome.ok) throw new Error(outcome.reason)
+
+    // ---- the run ----
+    const status = (block: number, position: number) => outcome.slots.find((slot) => slot.block === block && slot.arm === arm(block, position))!
+    expect(status(1, 0).status).toBe("failed")
+    expect(status(1, 0).reason).toContain("its usage is incomplete")
+    expect(status(1, 1).status).toBe("completed")
+    expect(status(1, 2).status).toBe("completed")
+    for (const position of [0, 1, 2]) {
+      expect(status(2, position).status).toBe("not-attempted")
+      expect(status(2, position).reason).toContain("block 2's shared prefix is not forked, because its usage is incomplete")
+    }
+    expect(status(3, 0).status).toBe("completed")
+    expect(status(3, 1).status).toBe("failed")
+    expect(status(3, 2).status).toBe("not-attempted")
+    expect(status(3, 2).reason).toContain("protocol v3 halts at 3")
+    expect(outcome.complete).toBe(false)
+    expect(outcome.bill.halt).toContain("request number 3")
+    expect(outcome.bill.unknown).toHaveLength(3)
+    expect(outcome.bill.refused.map((refusal) => [refusal.block, refusal.cause])).toEqual([[1, "step-cap"]])
+    // Five capped findings in every continuation that ran.
+    for (const { run } of outcome.runs) {
+      expect(run.record.findings.length).toBeLessThanOrEqual(5)
+      expect(run.record.findingsCarried!.cap).toBe(5)
+      expect(run.record.findingsCarried!.notCarried).toHaveLength(2)
+    }
+
+    // ---- the relay ----
+    const events = meter.events()
+    const chainEnds = events.filter((event) => event.chainEnd !== undefined).map((event) => [event.status, event.chainEnd])
+    expect(chainEnds).toEqual([
+      [429, "named wait over the cap"],
+      [529, "re-sends exhausted"],
+    ])
+    // Two 503 re-sends at 10 and 30 s; five 529 re-sends at 10, 30, 60, 120 and 240 s. The 900 s wait is not waited.
+    expect(waits).toEqual([10_000, 30_000, 10_000, 30_000, 60_000, 120_000, 240_000])
+    // The additive figure: cache read 150 and reasoning 20 beside the totals, and the cache write counted.
+    const additive = events.find((event) => event.settlement?.kind === "usage" && event.settlement.tokens.cacheRead === 150)
+    expect(additive?.settlement).toMatchObject({ kind: "usage", tokens: { cacheRead: 150, reasoning: 20, cacheWrite: 5 } })
+
+    // ---- the reader ----
+    const read = await readVariantBundle(root)
+    if (read.kind !== "read") throw new Error(read.reason)
+    expect(read.journalProblem).toBeNull()
+    const [one, , three] = read.blocks
+    expect(one!.prefix.rateLimits).toEqual({ kind: "measured", value: { rateLimited: 3, resent: 2, resendsNotIssued: 0 } })
+    expect(three!.prefix.rateLimits).toEqual({ kind: "measured", value: { rateLimited: 6, resent: 5, resendsNotIssued: 0 } })
+    const cont = (block: (typeof read.blocks)[number], position: number) => block.continuations.find((entry) => entry.slot.arm === arm(block.block, position))!
+    expect(cont(one!, 2).measures!.stepCapStops).toEqual({ kind: "measured", value: { stopped: 1, unanswered: 0 } })
+    for (const entry of [cont(one!, 0), cont(one!, 1), cont(one!, 2), cont(three!, 0), cont(three!, 1)]) {
+      expect(entry.measures!.notCarried).toEqual({ kind: "measured", value: 2 })
+    }
+    expect(cont(one!, 0).measures!.unknownTurns).toEqual({ kind: "measured", value: 1 })
+    expect(read.blocks[1]!.prefix.evidence.problem).not.toBeNull()
+    expect(one!.prefix.carriedRecall.kind).toBe("measured")
+    // The journal on disk replays to the same three unknowns.
+    const lines = (await readFile(join(root, JOURNAL_FILE), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { type: string; settlement?: { kind: string } })
+    expect(lines.filter((line) => line.type === "settled" && line.settlement!.kind === "unknown")).toHaveLength(3)
+  })
+})
