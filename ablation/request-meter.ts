@@ -307,6 +307,8 @@ export interface RelayEvent {
    * gave one: with `step`, it names this request's journal row.
    */
   attempt?: string
+  /** The backend the response named as having served it (`servedByOf`), when it named one. */
+  servedBy?: string
   /** This request's own id in the admitting journal (the attempt's `physicalId` for its first, the step's for a step), when it gave one. */
   request?: string
   /** When the upstream's response headers arrived (`at` is when the request was sent), when it answered. */
@@ -461,10 +463,32 @@ export function reportsRateLimit(parsed: unknown): boolean {
 }
 
 /** Protocol v1: reads SSE text as it arrives and keeps the last `usage` a data line carried. */
+/** The most characters of a backend name the relay records. */
+const SERVED_BY_LIMIT = 200
+
+/** The name a reader gives requests whose response named no backend; never recorded as a backend's own name. */
+export const UNNAMED_BACKEND = "(unnamed)"
+
+/**
+ * The backend a response names as having served it: the top-level `provider`
+ * an aggregator such as OpenRouter puts in each response or stream event, when
+ * it is a non-empty string of at most `SERVED_BY_LIMIT` characters, trimmed, and
+ * not `UNNAMED_BACKEND`; otherwise `null`. It is a label the response gives,
+ * recorded as given.
+ */
+export function servedByOf(parsed: unknown): string | null {
+  const provider = (parsed as { provider?: unknown } | null)?.provider
+  if (typeof provider !== "string") return null
+  const name = provider.trim()
+  return name.length > 0 && name.length <= SERVED_BY_LIMIT && name !== UNNAMED_BACKEND ? name : null
+}
+
 class UsageScanner {
   constructor(private readonly reading: UsageReading = "strict") {}
   private buffer = ""
   usage: TokenUsage | null = null
+  /** The first backend an event of the stream named (`servedByOf`). */
+  servedBy: string | null = null
   /** Why a line that carried usage could not be read, if one could not. */
   unusable: string | null = null
 
@@ -495,6 +519,7 @@ class UsageScanner {
       if (data.includes("usage")) this.unreadable("a stream line that names usage was not JSON")
       return
     }
+    this.servedBy ??= servedByOf(parsed)
     const usage = (parsed as { usage?: unknown } | null)?.usage
     if (usage === undefined || usage === null) return
     const mapped = usageFrom(usage, this.reading)
@@ -536,6 +561,8 @@ export const OVERSIZED_STREAM_EVENT = `a stream event exceeded the ${RATE_LIMIT_
  */
 export class StreamEventReader {
   rateLimited = false
+  /** The first backend an event of the stream named (`servedByOf`). */
+  servedBy: string | null = null
   oversized = false
   usage: TokenUsage | null = null
   /** Why an event that carried usage could not be read, if one could not. */
@@ -627,6 +654,7 @@ export class StreamEventReader {
       if (data.includes("usage")) this.unreadable("a stream event that names usage was not JSON")
       return
     }
+    this.servedBy ??= servedByOf(parsed)
     if (reportsRateLimit(parsed)) this.rateLimited = true
     else if (this.anyError && reportsError(parsed)) this.errored = true
     const usage = (parsed as { usage?: unknown } | null)?.usage
@@ -913,6 +941,8 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       let usage: TokenUsage | string
       try {
         const parsed = JSON.parse(text) as { usage?: unknown }
+        const served = servedByOf(parsed)
+        if (served !== null) event.servedBy = redact(served)
         // Protocol v2 (D9): a rate limit reported in a body that had begun is not a pre-body 429, so it is unknown.
         usage =
           retryPolicy !== undefined && reportsRateLimit(parsed)
@@ -944,6 +974,8 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
           if (done) {
             scanner?.end()
             if (event.settlement === undefined) events?.end()
+            const served = (scanner ?? events!).servedBy
+            if (served !== null && event.servedBy === undefined) event.servedBy = redact(served)
             // Protocol v2 (D9): a rate limit reported inside a stream that had begun is unknown, whatever usage came with it, and is never re-sent.
             const problem = eventProblem()
             if (problem !== null) {
@@ -970,6 +1002,8 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
               await finish(unknown(problem), true, true)
             }
           }
+          const named = (scanner ?? events!).servedBy
+          if (named !== null && event.servedBy === undefined) event.servedBy = redact(named)
           stream.enqueue(value)
         } catch (error) {
           await finish(unknown(`the provider's stream ended early: ${messageOf(error)}`), true)

@@ -13,7 +13,7 @@
  */
 
 import type { BlockPrecision, GateResult, PrecisionInterval, PrecisionRead, VariantPromotion } from "./variant-promotion.ts"
-import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, PhaseTimings, RateLimitCounts, StepCapCounts, VariantReadOutcome } from "./variant-read.ts"
+import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, PhaseTimings, RateLimitCounts, ServedByCounts, StepCapCounts, VariantReadOutcome } from "./variant-read.ts"
 
 type VariantRead = Extract<VariantReadOutcome, { kind: "read" }>
 
@@ -87,6 +87,13 @@ const workLines = (indent: string, toolSteps: Measure<number>, timings: Measure<
     ? []
     : [`${indent}work: most tool steps in one attempt ${measureText(toolSteps, count)}; ${measureText(timings, timingsText)}`]
 
+const servedByText = (value: ServedByCounts) =>
+  Object.keys(value).length === 0 ? "no request" : Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, n]) => `${name} ${n}`).join(", ")
+
+/** The served-by row (protocol v3, D6), printed only when it applies. */
+const servedByLines = (indent: string, servedBy: Measure<ServedByCounts>): string[] =>
+  servedBy.kind === "not-applicable" ? [] : [`${indent}served by ${measureText(servedBy, servedByText)}`]
+
 /** The work-cap rows (protocol v3, D5b), printed only when the sealed protocol sets the caps. */
 const capLines = (indent: string, stops: Measure<StepCapCounts>, notCarried?: Measure<number>): string[] => [
   ...(notCarried === undefined || notCarried.kind === "not-applicable" ? [] : [`${indent}findings not carried ${measureText(notCarried, count)}`]),
@@ -104,6 +111,7 @@ function prefixLines(prefix: PrefixRead): string[] {
     ...rateLimitLines("    ", prefix.rateLimits),
     ...capLines("    ", prefix.stepCapStops),
     ...workLines("    ", prefix.toolSteps, prefix.timings),
+    ...servedByLines("    ", prefix.servedBy),
     ...(prefix.carriedRecall.kind === "not-applicable"
       ? []
       : [`    labels matched ${measureText(prefix.carriedRecall, (value) => `by the pool ${recallText(value.pool)}; by the carried findings ${recallText(value.carried)}`)}`]),
@@ -132,6 +140,7 @@ function continuationLines(entry: ContinuationRead, precision: BlockPrecision | 
     `    precision ${measureText(precision?.arms[slot.arm], intervalText)}`,
     ...capLines("    ", m.stepCapStops, m.notCarried),
     ...workLines("    ", m.toolSteps, m.timings),
+    ...servedByLines("    ", m.servedBy),
     ...armLines(slot.arm, m),
   )
   return lines

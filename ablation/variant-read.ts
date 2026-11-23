@@ -76,7 +76,10 @@
  *   longest physical request. A row with no event, or an event that disagrees with
  *   its row on step, re-send or attempt, makes both missing; times out of order
  *   make the file unreadable; a request the relay never settled makes the
- *   timings missing.
+ *   timings missing. From the same join, how many
+ *   requests each backend served, by the name each response gave (`servedBy`,
+ *   the provider an aggregator such as OpenRouter reports), counting those that
+ *   named none apart, so a reader can see whether the arms met the same backends.
  * - **references arm**: position changes, those citing at least one valid
  *   entry, those flagged `shiftWithoutValidReference`, and the cited share,
  *   not applicable when no position changed.
@@ -97,7 +100,7 @@
  */
 
 import { readFile, realpath } from "node:fs/promises"
-import { RELAY_EVENTS_FILE } from "./request-meter.ts"
+import { RELAY_EVENTS_FILE, servedByOf, UNNAMED_BACKEND } from "./request-meter.ts"
 import { join, sep } from "node:path"
 
 import { spentTokens, usageByOrigin, usageIsAudited } from "../core/budget/ledger.ts"
@@ -143,7 +146,15 @@ export interface ContinuationMeasures {
   toolSteps: Measure<number>
   /** Protocol v3 (D6, recorded): this phase's longest attempt and longest physical request; not applicable before version 3. */
   timings: Measure<PhaseTimings>
+  /** Protocol v3 (D6, recorded): how many of this phase's requests each backend served (`servedBy`), unnamed ones under `null`'s key; not applicable before version 3. */
+  servedBy: Measure<ServedByCounts>
 }
+
+/** Requests per backend a response named; `UNNAMED_BACKEND` counts those that named none. */
+export type ServedByCounts = Record<string, number>
+
+/** The key `ServedByCounts` gives the requests whose response named no backend. */
+export { UNNAMED_BACKEND }
 
 /** Protocol v3 (D6): from the relay's events, in milliseconds. */
 export interface PhaseTimings {
@@ -201,6 +212,8 @@ export interface PrefixRead {
   toolSteps: Measure<number>
   /** Protocol v3 (D6, recorded): as `ContinuationMeasures.timings`, for the prefix. */
   timings: Measure<PhaseTimings>
+  /** Protocol v3 (D6, recorded): as `ContinuationMeasures.servedBy`, for the prefix. */
+  servedBy: Measure<ServedByCounts>
   /**
    * Protocol v3 (D6): the planted labels matched by the prefix's whole canonical
    * pool and by the findings D5b carries from it, whatever their verdict; not
@@ -413,8 +426,17 @@ type JournalRows = ({ ok: true; requests: BilledRequest[] } | { ok: false; reaso
  * keyed by its own journal id (`request`), with the attempt it belongs to, or
  * why they cannot be read.
  */
+interface RelayRequest {
+  attempt: string
+  step: number
+  retry: boolean
+  at: number
+  settledAt?: number
+  servedBy?: string
+}
+
 type RelayEvents =
-  | { ok: true; byRequest: Map<string, { attempt: string; step: number; retry: boolean; at: number; settledAt?: number }> }
+  | { ok: true; byRequest: Map<string, RelayRequest> }
   | { ok: false; reason: string }
 
 /**
@@ -433,7 +455,7 @@ async function relayEventsOf(root: string): Promise<RelayEvents> {
   } catch (error) {
     return { ok: false, reason: `\`${file}\` could not be read (${messageOf(error)})` }
   }
-  const byRequest = new Map<string, { attempt: string; step: number; retry: boolean; at: number; settledAt?: number }>()
+  const byRequest = new Map<string, RelayRequest>()
   for (const [index, row] of text.split("\n").filter((line) => line.length > 0).entries()) {
     let event: Record<string, unknown> | null
     try {
@@ -453,6 +475,8 @@ async function relayEventsOf(root: string): Promise<RelayEvents> {
       (event.step as number) < 1 ||
       !finite(event.at) ||
       (event.respondedAt !== undefined && !finite(event.respondedAt)) ||
+      // A recorded name must be one the relay could have recorded: `servedByOf`'s rule, applied to it again.
+      (event.servedBy !== undefined && servedByOf({ provider: event.servedBy }) !== event.servedBy) ||
       (event.settledAt !== undefined && !finite(event.settledAt))
     ) {
       return { ok: false, reason: `line ${index + 1} of \`${file}\` is a forwarded request without its journal id, attempt, step or times` }
@@ -469,6 +493,7 @@ async function relayEventsOf(root: string): Promise<RelayEvents> {
       retry: event.retryOf !== undefined,
       at: event.at as number,
       ...(event.settledAt === undefined ? {} : { settledAt: event.settledAt as number }),
+      ...(event.servedBy === undefined ? {} : { servedBy: event.servedBy as string }),
     })
   }
   return { ok: true, byRequest }
@@ -482,7 +507,7 @@ function phaseEvents(journal: JournalRows, block: number, phase: string, runId: 
   const rows = phaseRows(journal, block, phase, runId)
   if (!Array.isArray(rows)) return rows
   if (!journal.relay.ok) return missing(`the relay's events cannot be read: ${journal.relay.reason}`)
-  const joined: { row: BilledRequest; event: { attempt: string; step: number; retry: boolean; at: number; settledAt?: number } }[] = []
+  const joined: { row: BilledRequest; event: RelayRequest }[] = []
   const firstRows = new Map(rows.filter((entry) => entry.step === undefined).map((entry) => [entry.physicalId, entry]))
   for (const row of rows.filter((entry) => entry.state !== "not-issued")) {
     const event = journal.relay.byRequest.get(row.physicalId)
@@ -499,6 +524,19 @@ function phaseEvents(journal: JournalRows, block: number, phase: string, runId: 
     joined.push({ row, event })
   }
   return joined
+}
+
+/** Protocol v3 (D6): how many of a phase's forwarded requests each backend served, by the name each response gave. */
+function servedByOfPhase(journal: JournalRows, block: number, phase: string, runId: string | undefined): Measure<ServedByCounts> {
+  const joined = phaseEvents(journal, block, phase, runId)
+  if (!Array.isArray(joined)) return joined
+  // A Map, so a name such as `constructor` or `__proto__` is counted as any other.
+  const counts = new Map<string, number>()
+  for (const { event } of joined) {
+    const name = event.servedBy ?? UNNAMED_BACKEND
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  return measured(Object.fromEntries(counts))
 }
 
 /** Protocol v3 (D6): the most tool steps (forwarded steps that re-send nothing) any one attempt of a phase forwarded. */
@@ -757,12 +795,17 @@ async function readPrefix(
       carriedRecall: capsOr(schedule, why),
       toolSteps: capsOr(schedule, why),
       timings: capsOr(schedule, why),
+      servedBy: capsOr(schedule, why),
     }
     return [read, { kind: "unavailable", reason: why.reason }]
   }
   const attempts = attemptsOf(journal, block, "prefix", runId)
   const rateLimits = rateLimitsOf(journal, block, "prefix", runId)
-  const work = { toolSteps: capsOr(schedule, toolStepsOf(journal, block, "prefix", runId)), timings: capsOr(schedule, timingsOf(journal, block, "prefix", runId)) }
+  const work = {
+    toolSteps: capsOr(schedule, toolStepsOf(journal, block, "prefix", runId)),
+    timings: capsOr(schedule, timingsOf(journal, block, "prefix", runId)),
+    servedBy: capsOr(schedule, servedByOfPhase(journal, block, "prefix", runId)),
+  }
   // The fork question is answered above; the record is loaded on identity alone.
   const loaded = await loadPrefixRecord(root, schedule, { block, prefix: { problem: null, evidence: evidence.evidence } })
   if (loaded.kind !== "loaded") {
@@ -882,6 +925,7 @@ async function readContinuation(
       notCarried: notCarriedOf(record.raw, schedule, row.manifest.findings.canonicalIds, choice),
       toolSteps: capsOr(schedule, toolStepsOf(journal, slot.block, slot.arm, runId)),
       timings: capsOr(schedule, timingsOf(journal, slot.block, slot.arm, runId)),
+      servedBy: capsOr(schedule, servedByOfPhase(journal, slot.block, slot.arm, runId)),
       stepCapStops: stepCapStopsOf(record.raw, schedule, prefixRunId ?? null),
     },
     findings: row.findings,
@@ -1033,7 +1077,7 @@ function measuresOf(
   runId: string,
   sealProblem: string | null,
   matcher: DefectMatcher,
-): Omit<ContinuationMeasures, "notCarried" | "stepCapStops" | "toolSteps" | "timings"> {
+): Omit<ContinuationMeasures, "notCarried" | "stepCapStops" | "toolSteps" | "timings" | "servedBy"> {
   const verdicts = Object.fromEntries(
     (["upheld", "withdrawn-by-author", "judge-ruled-invalid", "not-adjudicated", "unresolved", "unjudged"] as VerdictState[]).map((state) => [state, 0]),
   ) as Record<VerdictState, number>

@@ -15,6 +15,7 @@ import {
   PROTOCOL_V3_RESEND,
   PROTOCOL_V3_RESEND_STATUSES,
   StreamEventReader,
+  servedByOf,
   startRequestMeter,
   usageFrom,
   type RateLimitRetryPolicy,
@@ -91,6 +92,65 @@ function hostRequest(meter: RequestMeter, session: string): Promise<Response> {
 }
 
 const zeroFor = (status: number): AdmissionSettlement => ({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status } })
+
+describe("the backend a response names", () => {
+  test("servedByOf takes a top-level provider string, trimmed, and nothing else", () => {
+    expect(servedByOf({ provider: " Chutes " })).toBe("Chutes")
+    for (const value of [{}, { provider: 3 }, { provider: "" }, { provider: "  " }, { provider: "x".repeat(201) }, { provider: "(unnamed)" }, null, "provider"]) {
+      expect(servedByOf(value)).toBeNull()
+    }
+    expect(servedByOf({ provider: "x".repeat(200) })).toBe("x".repeat(200))
+  })
+
+  test("the relay records the first backend a stream or a JSON body names, and none when it names none", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      idleTimeout: 0,
+      async fetch(request) {
+        const body = (await request.json()) as { stream?: boolean; model: string }
+        const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+        if (body.model === "json") return Response.json({ provider: "DeepInfra", choices: [], usage })
+        if (body.model === "broken") {
+          // Names its backend, then breaks before any usage: the name is kept though the figure is unknown.
+          const stream = new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ provider: "Parasail", choices: [] })}\n\n`))
+              setTimeout(() => controller.error(new Error("reset")), 20)
+            },
+          })
+          return new Response(stream, { headers: { "content-type": "text/event-stream" } })
+        }
+        const first = body.model === "named" ? { provider: "Chutes", choices: [] } : { choices: [] }
+        const later = body.model === "named" ? { provider: "Other", choices: [], usage } : { choices: [], usage }
+        return new Response(`data: ${JSON.stringify(first)}\n\ndata: ${JSON.stringify(later)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } })
+      },
+    })
+    cleanups.push(() => server.stop(true))
+    for (const reading of [PROTOCOL_V3_RESEND, undefined]) {
+      const meter = startRequestMeter({
+        upstream: `http://127.0.0.1:${server.port}/v1`,
+        credential: CREDENTIAL,
+        ...(reading === undefined ? {} : { rateLimitRetry: { ...reading, sleep: async () => undefined } }),
+      })
+      cleanups.push(() => meter.stop())
+      for (const model of ["named", "unnamed", "json", "broken"]) {
+        const session = meter.open(`s-${model}`, fakeTurn().turn)
+        await (
+          await fetch(`${meter.baseURL}/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${meter.hostKey}`, "x-session-affinity": `s-${model}`, "X-Session-Id": `s-${model}` },
+            body: JSON.stringify(model === "json" ? { model } : { model, stream: true, stream_options: { include_usage: true } }),
+          })
+        ).text().catch(() => "")
+        await session.close()
+      }
+      // The stream's first named backend is kept; under v1's line reader and v2/v3's event reader alike.
+      expect(meter.events().map((event) => event.servedBy), String(reading === undefined)).toEqual(["Chutes", undefined, "DeepInfra", "Parasail"])
+      expect(meter.events()[3]!.settlement?.kind).toBe("unknown")
+    }
+  })
+})
 
 describe("each forwarded request records its attempt and its times", () => {
   test("the attempt's journal id, when the turn names one, and sent <= responded <= settled", async () => {

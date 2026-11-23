@@ -96,7 +96,8 @@ function faultyUpstream() {
   const hits = new Map<string, number>()
   const sse = (events: unknown[]) =>
     new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } })
-  const content = { choices: [{ delta: { content: "ok" } }] }
+  // Successful answers name the backend that served them, as OpenRouter's do; the additive one names another.
+  const content = { provider: "Backend-A", choices: [{ delta: { content: "ok" } }] }
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -128,7 +129,7 @@ function faultyUpstream() {
           completion_tokens_details: { reasoning_tokens: 20 },
           cache_creation_input_tokens: 5,
         }
-        return sse([content, { choices: [], usage }])
+        return sse([{ ...content, provider: "Backend-B" }, { choices: [], usage }])
       }
       if (fault.kind === "bad-then-good") {
         return sse([content, { choices: [], usage: { prompt_tokens: "many" } }, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } }])
@@ -330,6 +331,27 @@ describe("the protocol v3 fault-injection rehearsal", () => {
     for (const position of [0, 1]) expect(timedCont(position).measures!.toolSteps).toEqual({ kind: "measured", value: 0 })
     // Re-sends are not tool steps: block 1's prefix re-sent twice and forwarded none.
     expect(timedOne.prefix.toolSteps).toEqual({ kind: "measured", value: 0 })
+    // Backends, as each response named them: the second arm met Backend-B once; error answers named none.
+    const served = (measure: (typeof timedOne.prefix)["servedBy"]) => {
+      if (measure.kind !== "measured") throw new Error(JSON.stringify(measure))
+      return measure.value
+    }
+    expect(served(timedCont(1).measures!.servedBy)["Backend-B"]).toBe(1)
+    expect(served(timedCont(1).measures!.servedBy)["Backend-A"]).toBeGreaterThan(0)
+    expect(served(timedCont(0).measures!.servedBy)["Backend-B"]).toBeUndefined()
+    expect(served(timedOne.prefix.servedBy)["(unnamed)"]).toBe(3)
+    // Names are counted as names, whatever they are: Object.prototype's included.
+    const odd = meter.events().map((event, index) => {
+      const named = event.request !== undefined && event.servedBy !== undefined ? { ...event, servedBy: index % 2 === 0 ? "constructor" : "__proto__" } : event
+      return `${JSON.stringify({ ...named, at: index * 10, respondedAt: index * 10 + 1, settledAt: index * 10 + 5 })}\n`
+    })
+    await writeFile(eventsFile, odd.join(""))
+    const oddRead = await readVariantBundle(root)
+    if (oddRead.kind !== "read") throw new Error(oddRead.reason)
+    const oddCounts = served(oddRead.blocks[0]!.continuations.find((entry) => entry.slot.arm === arm(1, 1))!.measures!.servedBy)
+    expect(Object.keys(oddCounts).sort()).toEqual(["__proto__", "constructor"])
+    expect(Object.values(oddCounts).every((n) => Number.isInteger(n) && n > 0)).toBe(true)
+    await writeFile(eventsFile, written.join(""))
     for (const measure of [timedOne.prefix.timings, ...timedOne.continuations.map((entry) => entry.measures!.timings), timed.blocks[2]!.prefix.timings]) {
       if (measure.kind !== "measured") throw new Error(JSON.stringify(measure))
       expect(measure.value.longestAttemptMs).toBeGreaterThanOrEqual(measure.value.longestRequestMs)
@@ -363,6 +385,10 @@ describe("the protocol v3 fault-injection rehearsal", () => {
       [rewrite((event) => ({ ...event, attempt: "request-9999" })), "disagrees with it on its step, its re-send or its attempt"],
       [rewrite((event) => ({ ...event, respondedAt: event.at + 3, settledAt: event.at + 1 })), "records times out of order"],
       [stepNamingOtherAttempt(), "disagrees with it on its step, its re-send or its attempt"],
+      [rewrite((event) => ({ ...event, servedBy: "" })), "without its journal id, attempt, step or times"],
+      [rewrite((event) => ({ ...event, servedBy: "(unnamed)" })), "without its journal id, attempt, step or times"],
+      [rewrite((event) => ({ ...event, servedBy: " Backend-A" })), "without its journal id, attempt, step or times"],
+      [rewrite((event) => ({ ...event, servedBy: "x".repeat(201) })), "without its journal id, attempt, step or times"],
     ]
     for (const [lines, reason] of cases) {
       await writeFile(eventsFile, lines.join(""))
