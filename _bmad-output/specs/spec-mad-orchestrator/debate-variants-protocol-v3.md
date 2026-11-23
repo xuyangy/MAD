@@ -16,6 +16,13 @@ decided_by:
     \"Re-send + contain\" (re-send a pre-body error like a 429; what stays unknown fails only its slot, and the
     run halts only past a small bound). This file is that draft. Freezing it, pinning it and authorizing a run
     remain the human's decisions."
+  - "2026-11-23 — the human, questioned on a calibration plan (debate-variants-calibration.md): calibration
+    would have to measure cost and its spread over three blocks on run 4's roster, the same shape as run 4,
+    so no separate calibration run is made; this version is frozen with high allowances (prefix 300,000;
+    continuation 1,500,000; run cap 1,800,000; Blocks 14,500,000; global 16,000,000) and run 4 records the
+    costs; run 4 also records, per arm, the OpenRouter backend that served each response, and per request
+    its timings and the most tool steps any attempt asked for; the 12-step cap and the 2,100-second turn
+    deadline stay."
 ---
 
 # Debate-variants protocol — version 3 (DRAFT)
@@ -29,9 +36,9 @@ decided_by:
 > continuations each spent their 195,000-token allowance with 13 or 14 of 14 or 15 findings unresolved,
 > then a 503 from Google halted it. Version 3 changes four things and nothing else:
 >
-> 1. **D5, the allowances**, raised for the capped work of D5b. *Every figure in D5 is pending
->    calibration*: it is set from run 3's measured cost and is to be replaced by the figure a calibration
->    run measures before this file is frozen.
+> 1. **D5, the allowances**, raised well above the capped work of D5b, so that a continuation stops on its
+>    own work and not on a threshold. No calibration run precedes this version: run 4 records what the
+>    work costs (D10).
 > 2. **D5b, the work caps (new):** at most **5** findings carried into each continuation, chosen the same
 >    way for all three arms, and at most **12** tool steps in one attempt.
 > 3. **D9, provider errors:** a pre-body error status (429, 408, 409, 425, 500, 502, 503, 504, 520–524, 529)
@@ -94,29 +101,29 @@ the arm options of D2, the allowances of D5 and the caps of D5b.
 
 The unit is **ledger tokens**: input, output, reasoning, cache read and cache write, summed, as in version 2.
 
-The thresholds, as literals. **These literals are the contract.** *Every figure below is pending
-calibration (see the preamble); none may be frozen until a calibration run has measured a complete
-capped continuation on the roster to be authorized.*
+The thresholds, as literals. **These literals are the contract.**
 
 | Threshold | Tokens | What it bounds |
 |---|---|---|
-| global | **6,400,000** | known persisted spend over every category of this bundle root |
-| Blocks | **5,800,000** | known spend of the Blocks category |
-| prefix | **120,000** | new consumption of one block's shared prefix |
-| continuation | **600,000** | new consumption of one arm's continuation in one block |
-| run cap | **720,000** | each run's own attributed `tokenCap`, enforced by the run, the inherited prefix included |
+| global | **16,000,000** | known persisted spend over every category of this bundle root |
+| Blocks | **14,500,000** | known spend of the Blocks category |
+| prefix | **300,000** | new consumption of one block's shared prefix |
+| continuation | **1,500,000** | new consumption of one arm's continuation in one block |
+| run cap | **1,800,000** | each run's own attributed `tokenCap`, enforced by the run, the inherited prefix included |
 
 - **Where the figures come from.** Run 3 (`ablation/evidence/debate-variants-evaluation-run-3-2026-11-20.json`)
   measured, per continuation on its roster, 42,779–83,211 tokens for the whole debate of 14–15 findings
   (one continuation's debate, cut short by the 503, excepted) and 108,798–158,682 tokens of judging that
   reached a verdict on only one or two findings, cache reads included: on that evidence, judging costs
   roughly 70,000–100,000 tokens per finding. Five findings (D5b) then put a continuation at roughly
-  400,000–550,000 tokens; 600,000 leaves room for that, and the run cap adds the prefix, which reached
-  72,271 in run 3 against version 2's 60,000. These are estimates from an incomplete run, which is why
-  every figure here is pending calibration.
-- The sum of the phase thresholds is 3 × (120,000 + 3 × 600,000) = **5,760,000**. The Blocks threshold
-  leaves a margin of **40,000** above it, and the global threshold a margin of **600,000** above the Blocks
-  threshold.
+  400,000–550,000 tokens, an estimate from an incomplete run. The continuation threshold is about 2.7 times
+  its top, and the prefix threshold about 4 times run 3's largest prefix (72,271; its other was 50,703, a
+  spread of 1.43 between two draws). They are set this high on purpose: a continuation cut by a threshold
+  measures the threshold, and run 3 failed on thresholds too low, while a high one only raises the most
+  that admitted work can reach. The run cap is the prefix plus one continuation.
+- The sum of the phase thresholds is 3 × (300,000 + 3 × 1,500,000) = **14,400,000**. The Blocks threshold
+  leaves a margin of **100,000** above it, and the global threshold a margin of **1,500,000** above the
+  Blocks threshold.
 - **Thresholds, not bills**, as in version 2: every test is `spent < limit` at admission, admitted work may
   overshoot, the overshoot is reported and never borrowed, and none of these figures is a maximum bill
   (D10).
@@ -161,6 +168,11 @@ Version 2's, word for word, except:
 - **Findings not carried** (D5b) are reported per block, and are never counted as unresolved, not
   examined or unjudged.
 - **Tool steps stopped by the cap** (D5b) are counted per continuation and per prefix.
+- **Recorded, not compared:** per arm, the OpenRouter backend that served each response (the provider the
+  response names), so a reader can see whether the arms met the same backends; and per physical request,
+  when it was sent, when its first byte and its end arrived, and per attempt the most tool steps it asked
+  for. None of these is a measure the arms are compared on, and none is a gate. A backend that changes
+  between arms is reported, and run 4 is not stopped for it.
 
 ## D7. Handling of gaps
 
@@ -243,8 +255,18 @@ Version 2's rules, except where this section says otherwise.
   provider pricing or quota.
 - **Three live runs** of this design have happened, all incomplete: run 1 (version 1, a 429), run 2
   (version 2, an unreadable usage figure) and run 3 (version 2, two providers: every continuation of blocks
-  1 and 2 exhausted its allowance, then a 503 halted it). Whether D5's figures suffice is **not established**
-  until a calibration run has measured a complete capped continuation.
+  1 and 2 exhausted its allowance, then a 503 halted it).
+- **No calibration run.** A calibration plan (`debate-variants-calibration.md`, superseded) would have
+  measured three blocks on run 4's roster, the shape of run 4 itself, so the human chose to freeze this
+  version with high thresholds and let run 4 record the costs. Whether D5's figures suffice is **not
+  established** until a run under them completes; the costs run 4 records (D6) are what a later version
+  may set its thresholds from.
+- **High thresholds.** Admitted work may reach the D5 figures: at most 16,000,000 known tokens over the
+  bundle root, and 1,800,000 attributed to one run. With two OpenRouter `:free` models on the roster, the
+  priced spend is mostly Google's. The 12-step cap and the 2,100-second turn deadline are not calibrated
+  either; D6 records the tool steps and timings that would show whether they came close to binding.
+- **Free-tier backends.** OpenRouter may serve a `:free` model from a different backend at any time. D6
+  records the backend per response, so a change between arms is visible; nothing here prevents it.
 - **Pre-body errors.** That a pre-body error status billed nothing rests on the provider producing no output
   for it; no provider invoice is checked.
 - **Containment.** Up to two requests across the schedule can be settled unknown without halting it; their

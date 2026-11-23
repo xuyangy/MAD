@@ -526,7 +526,7 @@ describe("runVariantBlocks — rate limits follow the sealed protocol (protocol 
 })
 
 describe("protocol v3 (draft): the sealed v3 allowances govern the run", () => {
-  /** Every continuation turn bills 100,000 tokens, so one continuation passes v2's 195,000 well before v3's 600,000. */
+  /** Every continuation turn bills 100,000 tokens, so one continuation passes v2's 195,000 well before v3's 1,500,000. */
   const heavy = (input: RunVariantBlocksInput): RunVariantBlocksInput => ({
     ...input,
     backendFor: (context, reporter) => {
@@ -543,7 +543,7 @@ describe("protocol v3 (draft): the sealed v3 allowances govern the run", () => {
 
   test("a continuation spending past 195,000 completes under v3 and is failed by its allowance under v2", async () => {
     const v3 = await sealed({ version: 3 })
-    expect(v3.schedule.config).toMatchObject({ allowances: { continuation: 600_000, runCap: 720_000 }, tokenCap: 720_000, turnTimeoutMs: 2_100_000 })
+    expect(v3.schedule.config).toMatchObject({ allowances: { continuation: 1_500_000, runCap: 1_800_000 }, tokenCap: 1_800_000, turnTimeoutMs: 2_100_000 })
     const under3 = await runVariantBlocks(heavy(v3.input))
     if (!under3.ok) throw new Error(under3.reason)
     expect(under3.complete).toBe(true)

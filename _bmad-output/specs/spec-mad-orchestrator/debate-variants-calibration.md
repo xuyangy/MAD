@@ -1,11 +1,18 @@
 ---
 id: PROTOCOL-mad-debate-variants-calibration
-status: draft
+status: superseded
 version: 1
 frozen_hash: PENDING
 ---
 
-# Debate-variants calibration — version 1 (DRAFT)
+# Debate-variants calibration — version 1 (SUPERSEDED)
+
+> **Superseded on 2026-11-23, never frozen and never run.** Questioned on this plan, the human decided that
+> a calibration measuring cost and its spread would need three blocks on run 4's roster: the shape of run 4
+> itself. So no calibration run is made. Version 3 of the protocol is frozen with high thresholds (its D5:
+> prefix 300,000; continuation 1,500,000; run cap 1,800,000; Blocks 14,500,000; global 16,000,000), and
+> run 4 records the costs, the tool steps and the request timings (its D6 and D10). The text below is kept
+> as the plan that was weighed, unchanged.
 
 > **This is a DRAFT. It binds nothing until the human freezes it and it is pinned, and it authorizes
 > nothing even then: the calibration run needs its own authorization, gate 15.** It exists because the

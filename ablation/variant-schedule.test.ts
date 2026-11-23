@@ -470,16 +470,18 @@ describe("the design's allowances and gate", () => {
 
 describe("protocol v3 (draft): its allowances, run cap and turn deadline are sealed, and only a v3 schedule may carry them", () => {
   test("variantAllowancesFor gives version 3 its raised allowances and every other version the v1/v2 ones", () => {
-    expect(VARIANT_ALLOWANCES_V3).toEqual({ global: 6_400_000, blocks: 5_800_000, prefix: 120_000, continuation: 600_000, runCap: 720_000 })
+    expect(VARIANT_ALLOWANCES_V3).toEqual({ global: 16_000_000, blocks: 14_500_000, prefix: 300_000, continuation: 1_500_000, runCap: 1_800_000 })
     expect(VARIANT_ALLOWANCES_V3.prefix + VARIANT_ALLOWANCES_V3.continuation).toBe(VARIANT_ALLOWANCES_V3.runCap)
-    expect(3 * (VARIANT_ALLOWANCES_V3.prefix + 3 * VARIANT_ALLOWANCES_V3.continuation)).toBe(5_760_000)
+    expect(3 * (VARIANT_ALLOWANCES_V3.prefix + 3 * VARIANT_ALLOWANCES_V3.continuation)).toBe(14_400_000)
+    expect(VARIANT_ALLOWANCES_V3.blocks - 14_400_000).toBe(100_000)
+    expect(VARIANT_ALLOWANCES_V3.global - VARIANT_ALLOWANCES_V3.blocks).toBe(1_500_000)
     expect(variantAllowancesFor({ version: 3 })).toBe(VARIANT_ALLOWANCES_V3)
     for (const version of [1, 2, 4]) expect(variantAllowancesFor({ version })).toBe(VARIANT_ALLOWANCES)
   })
 
   test("a v3 config seals v3's allowances, its run cap as tokenCap and the 2,100 s deadline; v1 and v2 seal what they always have", () => {
     const v3 = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster(), { version: 3 })
-    expect(v3).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 720_000, turnTimeoutMs: 2_100_000, caps: { findingsCarried: 5, toolSteps: 12 } })
+    expect(v3).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 1_800_000, turnTimeoutMs: 2_100_000, caps: { findingsCarried: 5, toolSteps: 12 } })
     for (const version of [1, 2]) {
       const earlier = variantRunConfig({ provenance: "scripted" }, fakeChange(), roster(), { version })
       expect(earlier.allowances, String(version)).toEqual(VARIANT_ALLOWANCES)
@@ -494,13 +496,13 @@ describe("protocol v3 (draft): its allowances, run cap and turn deadline are sea
     const input = await inputFor(root, { protocolFile: await frozenProtocol(VARIANT_PROTOCOL_ID, 3) })
     const created = await createVariantSchedule(input)
     if (!created.ok) throw new Error(created.reason)
-    expect(created.schedule.config).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 720_000, turnTimeoutMs: 2_100_000 })
+    expect(created.schedule.config).toMatchObject({ allowances: VARIANT_ALLOWANCES_V3, tokenCap: 1_800_000, turnTimeoutMs: 2_100_000 })
     expect((await readVariantSchedule(root)).ok).toBe(true)
     expect((await verifyVariantSchedule(root, input)).ok).toBe(true)
     const edits: [(schedule: VariantSchedule) => void, string][] = [
       [(schedule) => void (schedule.config.allowances = { ...VARIANT_ALLOWANCES }), "not the ones its protocol version sets"],
       [(schedule) => void delete schedule.config.turnTimeoutMs, "seals the turn deadline undefined"],
-      [(schedule) => void (schedule.config.tokenCap = PAIRED_ALLOWANCES.runCap), "not version 3's 720000"],
+      [(schedule) => void (schedule.config.tokenCap = PAIRED_ALLOWANCES.runCap), "not version 3's 1800000"],
       [(schedule) => void (schedule.config.caps = { findingsCarried: 6, toolSteps: 12 }), 'seals the work caps {"findingsCarried":6,"toolSteps":12}'],
       [(schedule) => void delete schedule.config.caps, "seals the work caps undefined"],
     ]
