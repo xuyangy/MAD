@@ -92,6 +92,31 @@ function hostRequest(meter: RequestMeter, session: string): Promise<Response> {
 
 const zeroFor = (status: number): AdmissionSettlement => ({ kind: "usage", tokens: emptyTokenUsage(), rateLimited: { status } })
 
+describe("each forwarded request records its attempt and its times", () => {
+  test("the attempt's journal id, when the turn names one, and sent <= responded <= settled", async () => {
+    const upstream = fakeUpstream([{ status: 503 }, { status: 200 }])
+    const meter = relay(upstream, PROTOCOL_V3_RESEND, [])
+    const { turn } = fakeTurn()
+    const session = meter.open("s-times", { ...turn, physicalId: "request-41" })
+    expect((await hostRequest(meter, "s-times")).status).toBe(200)
+    await session.close()
+    const named = fakeTurn()
+    const other = meter.open("s-none", named.turn)
+    await (await hostRequest(meter, "s-none")).text()
+    await other.close()
+    const forwarded = meter.events().filter((event) => event.outcome === "forwarded")
+    expect(forwarded.map((event) => [event.session, event.step, event.attempt])).toEqual([
+      ["s-times", 1, "request-41"],
+      ["s-times", 2, "request-41"],
+      ["s-none", 1, undefined],
+    ])
+    for (const event of forwarded) {
+      expect(event.respondedAt).toBeGreaterThanOrEqual(event.at)
+      expect(event.settledAt).toBeGreaterThanOrEqual(event.respondedAt!)
+    }
+  })
+})
+
 describe("the version rules", () => {
   test("version 3 re-sends D9's list, reads usage additively and seals a 2,100 s turn deadline; versions 1 and 2 are unchanged", () => {
     expect(variantProtocolRules({ version: 3 })).toEqual({

@@ -2281,6 +2281,7 @@ export async function openJournal(
     let nextStep = 2
     const settleFirst = settleFor(firstId)
     const turn: AdmittedTurn = {
+      physicalId: firstId,
       async admitStep(retry?: StepRetry): Promise<StepDecision> {
         if (settledByStage) {
           return { ok: false, cause: "runner-stop", reason: "the attempt was already settled, so no further request may be admitted in it" }

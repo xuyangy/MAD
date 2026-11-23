@@ -63,6 +63,17 @@ async function admitted(journal: PairedJournal, attempt: number) {
   return { settle: decision.settle, turn: decision.turn }
 }
 
+describe("a metered attempt names its first physical request", () => {
+  test("the turn's physicalId is the attempt's first request in the journal", async () => {
+    const { journal } = await journalIn(V3)
+    const first = await admitted(journal, 1)
+    const second = await admitted(journal, 2)
+    const ids = journal.bill().requests.map((request) => request.physicalId)
+    expect([first.turn.physicalId, second.turn.physicalId]).toEqual(ids)
+    await journal.close()
+  })
+})
+
 describe("variantJournalPolicy", () => {
   test("version 1 accepts no re-send, version 2 its 429s, version 3 every listed status with containment, and any other version none", () => {
     expect([1, 2, 3, 4].map((version) => variantJournalPolicy({ version }))).toEqual([{}, V2, V3, {}])

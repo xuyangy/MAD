@@ -175,7 +175,7 @@ import { isAbsolute, join, posix, resolve } from "node:path"
 import { realRefusalFor, refusalFor } from "../adapters/opencode/artifacts.ts"
 import { runBoundedBlame, type BlameExecOutcome, type SpawnBlame, type SpawnedBlame } from "../adapters/opencode/blame-exec.ts"
 import { OpencodeModelBackend, type OpencodeBackendOptions } from "../adapters/opencode/model-backend.ts"
-import { PROTOCOL_V2_RATE_LIMIT_RETRY, PROTOCOL_V3_RESEND, startRequestMeter, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
+import { PROTOCOL_V2_RATE_LIMIT_RETRY, PROTOCOL_V3_RESEND, RELAY_EVENTS_FILE, startRequestMeter, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
 import { DEFAULT_DISCOVERY_SLOTS } from "../adapters/opencode/plugin.ts"
 import { enumerateCandidates, OPENCODE_HOST_GUIDANCE, OPENCODE_PROVIDER_CONFIG_KEY } from "../adapters/opencode/roster.ts"
 import {
@@ -1553,6 +1553,8 @@ interface ManagedSlot {
   /** The relay, started before the host and stopped after it. */
   meter?: RequestMeter
   meterStopped?: Promise<void>
+  /** Set once a live run's stage 4 begins: where the relay's events are written when it stops (`RELAY_EVENTS_FILE`). */
+  relayEventsFile?: string
   /** Story 2-8c3b — set for the OAuth route before the host is started. */
   oauth?: { dataDir: string }
 }
@@ -1562,8 +1564,17 @@ function stopMeter(managed: ManagedSlot): Promise<void> {
   if (managed.meter === undefined) return Promise.resolve()
   const meter = managed.meter
   managed.meterStopped ??= meter.stop().then(
-    () => {
+    async () => {
       const events = meter.events()
+      // Every reason in an event was redacted when it was recorded; the events carry no credential.
+      if (managed.relayEventsFile !== undefined) {
+        try {
+          await writeFile(managed.relayEventsFile, events.map((event) => `${JSON.stringify(event)}\n`).join(""), { flag: "wx" })
+          console.log(`\nRelay events written: ${managed.relayEventsFile} (${events.length})`)
+        } catch (error) {
+          console.log(`\nRELAY EVENTS NOT WRITTEN to ${managed.relayEventsFile}: ${managedMessage(managed, error)}`)
+        }
+      }
       const refused = events.filter((event) => event.outcome === "refused")
       console.log(`\nRelay stopped: ${events.length - refused.length} request(s) forwarded, ${refused.length} refused.`)
       for (const event of refused) console.log(`  refused ${event.path} (session ${event.session ?? "none"}): ${event.reason}`)
@@ -2433,6 +2444,10 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       : "\nbun run paired — stage 4 of 4: createSchedule, then runPairedBlocks",
   )
   const { directory, out, wiring, roster, warnings, gatesBlob, mode, codeRevision } = prepared
+  // Armed only once this run's schedule is sealed in `out`, so a refused schedule leaves `out` as it found it.
+  const armRelayEvents = (): void => {
+    if (managed.meter !== undefined) managed.relayEventsFile = join(out, RELAY_EVENTS_FILE)
+  }
   // SIGINT/SIGTERM during the run: abort through the runner's signal, which keeps every piece of evidence.
   const runInterrupt = (): void => {
     console.log(
@@ -2514,6 +2529,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       return 1
     }
     console.log(`  schedule sealed at ${created.file} (draw ${created.schedule.draw}; ${created.schedule.order.map((arms, index) => `block ${index + 1}: ${arms.join(", ")}`).join("; ")})`)
+    armRelayEvents()
 
     const outcome = await runner.runVariantBlocks({
       ...base,
@@ -2585,6 +2601,7 @@ async function launch(argv: readonly string[], overrides: PairedOverrides, manag
       return 1
     }
     console.log(`  schedule sealed at ${created.file} (coin ${created.schedule.coin}, first arms ${created.schedule.firstArms.join(", ")})`)
+    armRelayEvents()
 
     const backendFor =
       overrides.backendFor ??

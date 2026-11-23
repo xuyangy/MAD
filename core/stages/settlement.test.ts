@@ -89,6 +89,14 @@ describe("stageGatedTurn — a step the run's own ledger refuses is recorded by 
   })
 })
 
+describe("stageGatedTurn keeps the attempt's journal id", () => {
+  test("a turn's physicalId passes through the gate, and a turn without one gains none", () => {
+    const base: AdmittedTurn = { admitStep: async () => ({ ok: false, cause: "budget", reason: "x" }), settleFirst: async () => undefined }
+    expect(stageGatedTurn({ ...base, physicalId: "request-7" }, () => true, "judge")!.physicalId).toBe("request-7")
+    expect("physicalId" in stageGatedTurn(base, () => true, "judge")!).toBe(false)
+  })
+})
+
 describe("stageGatedTurn reports the experiment's step-cap stops (protocol v3, D5b)", () => {
   test("onStepCap fires for a step-cap refusal and for no other outcome", async () => {
     const answers: StepDecision[] = [

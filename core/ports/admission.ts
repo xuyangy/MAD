@@ -138,6 +138,12 @@ export type StepDecision =
 export interface AdmittedTurn {
   admitStep(retry?: StepRetry): Promise<StepDecision>
   settleFirst(settlement: AdmissionSettlement): Promise<void>
+  /**
+   * The attempt's first physical request as the admitting journal names it, when
+   * it names one, so a meter can tie what it records to that journal's rows.
+   * It identifies; it authorizes nothing.
+   */
+  readonly physicalId?: string
 }
 
 export interface RequestAdmission {

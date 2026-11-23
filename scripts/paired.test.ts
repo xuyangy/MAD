@@ -40,7 +40,7 @@ import {
 } from "../ablation/managed-host.ts"
 import type { PairedPhaseContext } from "../ablation/paired.ts"
 import { API_KEY_EVALUATION_RUN, EVALUATION_PROTOCOL, EVALUATION_RUN, PAIRED_GATES, type PairedGate } from "../ablation/paired-gates.ts"
-import { PROTOCOL_V2_RATE_LIMIT_RETRY, PROTOCOL_V3_RESEND, startRequestMeter, type RelayEvent, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
+import { PROTOCOL_V2_RATE_LIMIT_RETRY, PROTOCOL_V3_RESEND, RELAY_EVENTS_FILE, startRequestMeter, type RelayEvent, type RequestMeter, type RequestMeterOptions } from "../ablation/request-meter.ts"
 import { readFrozenProtocol, SCHEDULE_FILE, SLOT_STATUS_FILE, START_MARKER_FILE, sha256, type PairedSchedule } from "../ablation/schedule.ts"
 import { VARIANT_EVALUATION_RUN, VARIANT_PROTOCOL } from "../ablation/paired-gates.ts"
 import type { VariantSchedule } from "../ablation/variant-schedule.ts"
@@ -1166,6 +1166,12 @@ describe("protocol v2's rate-limit retries are printed when the relay stops, and
     expect(meter.started[0]!.rateLimitRetry).toBeUndefined()
     expect(result.text).toContain("rate-limited step 1 (session ses-1): HTTP 429 settled zero; wait planned 10000 ms, completed after 10002 ms")
     expect(result.text).toContain("re-sent step 1 as step 2 (session ses-1): HTTP 200")
+    // A routing run writes the relay's events to its bundle root too.
+    const written = (await readFile(join(env.out, RELAY_EVENTS_FILE), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as RelayEvent)
+    expect(written.map((event) => [event.session, event.step, event.status])).toEqual([
+      ["ses-1", 1, 429],
+      ["ses-1", 2, 200],
+    ])
   })
 })
 
@@ -3347,6 +3353,10 @@ describe("--design debate-variants", () => {
     expect(result.text).toContain("rate-limited step 1 (session s1): HTTP 503 settled zero; wait planned 10000 ms, completed after 10000 ms")
     expect(result.text).toContain("re-sent step 1 as step 2 (session s1): HTTP 529")
     expect(result.text).toContain("chain ended at step 2 (session s1): HTTP 529 settled zero, not re-sent (named wait over the cap)")
+    // The relay's events are written to the bundle root, exactly as the relay holds them.
+    const written = (await readFile(join(env.out, RELAY_EVENTS_FILE), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as RelayEvent)
+    expect(written).toEqual(relayed.startMeter({} as RequestMeterOptions).events())
+    expect(result.text).toContain(`Relay events written: ${join(env.out, RELAY_EVENTS_FILE)} (2)`)
   })
 
   test("under version 2 every phase backend keeps the adapter's own turn deadline", async () => {
@@ -3553,6 +3563,10 @@ describe("--design debate-variants", () => {
     expect(result.text).toContain("not the expected")
     expect(existsSync(join(env.out, SCHEDULE_FILE))).toBe(false)
     expect(existsSync(join(env.out, START_MARKER_FILE))).toBe(false)
+    // No schedule claimed `--out`, so the relay's events are not written there, and no write is attempted.
+    expect(existsSync(join(env.out, RELAY_EVENTS_FILE))).toBe(false)
+    expect(result.text).not.toContain("Relay events written")
+    expect(result.text).not.toContain("RELAY EVENTS NOT WRITTEN")
     expect(backend.calls).toEqual([])
   })
 
@@ -3851,6 +3865,9 @@ describe("--check: stages 1 to 3 against the real host and providers, nothing re
     expect(existsSync(join(dirname(env.scratchParent), "reservation-root", VARIANT_EVALUATION_RUN.reservation))).toBe(false)
     expect(existsSync(join(env.out, SCHEDULE_FILE))).toBe(false)
     expect(existsSync(join(env.out, START_MARKER_FILE))).toBe(false)
+    expect(existsSync(join(env.out, RELAY_EVENTS_FILE))).toBe(false)
+    expect(result.text).not.toContain("Relay events written")
+    expect(result.text).not.toContain("RELAY EVENTS NOT WRITTEN")
     expect(host.started).toHaveLength(1)
     expect(host.stops()).toBe(1)
     expect(meter.started).toHaveLength(1)

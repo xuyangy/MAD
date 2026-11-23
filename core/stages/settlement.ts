@@ -68,5 +68,6 @@ export function stageGatedTurn(
       return decision
     },
     settleFirst: (settlement) => turn.settleFirst(settlement),
+    ...(turn.physicalId === undefined ? {} : { physicalId: turn.physicalId }),
   }
 }

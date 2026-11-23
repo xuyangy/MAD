@@ -302,7 +302,19 @@ export interface RelayEvent {
   waitOutcome?: "completed" | "cancelled"
   /** Protocol v3 (D9): this request's pre-body error ended its chain as a known zero, and why it was not re-sent. */
   chainEnd?: "re-sends exhausted" | "named wait over the cap" | "attempt ended"
+  /**
+   * The admitting journal's id for the attempt's first physical request (`AdmittedTurn.physicalId`), when it
+   * gave one: with `step`, it names this request's journal row.
+   */
+  attempt?: string
+  /** When the upstream's response headers arrived (`at` is when the request was sent), when it answered. */
+  respondedAt?: number
+  /** When the request was settled, whatever it settled as. */
+  settledAt?: number
 }
+
+/** The file in a run's bundle root that holds the relay's events (`RelayEvent`), one JSON object a line, written when the relay stops. */
+export const RELAY_EVENTS_FILE = "relay-events.jsonl"
 
 export interface RequestMeter extends RequestMeterPort {
   /** The `baseURL` the host's provider block points at, with one upstream; with named ones, the root of their routes. */
@@ -711,6 +723,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       outcome: "forwarded",
       step,
       ...(retryOf === undefined ? {} : { retryOf }),
+      ...(session.admitted.physicalId === undefined ? {} : { attempt: session.admitted.physicalId }),
     }
     log.push(event)
     let resolveSettled!: (settlement: AdmissionSettlement) => void
@@ -734,6 +747,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
         return
       }
       event.settlement = settlement
+      event.settledAt = now()
       if (session.closedAt !== undefined) event.closedAfterClose = now() - session.closedAt
       if (!hold) {
         session.busy = false
@@ -771,6 +785,7 @@ export function startRequestMeter(options: RequestMeterOptions): RequestMeter {
       })
     }
     event.status = response.status
+    event.respondedAt = now()
 
     // A pre-body status the policy re-sends (429 under v2, v3's list under v3), and the wait it names, if any.
     const resendable = retryPolicy !== undefined && (retryPolicy.statuses ?? [429]).includes(response.status)
