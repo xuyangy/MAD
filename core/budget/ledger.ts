@@ -34,6 +34,7 @@ import {
   recordTurn,
   recordUnknownTurn,
   type LedgerEntry,
+  type StepCapStop,
   type TokenLedger,
   type TokenUsage,
   type UnknownUsageEntry,
@@ -211,6 +212,16 @@ export function ownGateCause(ledger: BudgetLedger, stage: SpendStage): "budget" 
   if (!stoppedOnUnknownUsage(ledger)) return "budget"
   const ceiling = stageCeiling(ledger, stage)
   return ceiling === null || spent(ledger) < ceiling ? "unknown-usage" : "either"
+}
+
+/**
+ * Records a tool step the experiment's step cap stopped (`TokenLedger.stepCapStops`), unanswered, and returns the
+ * entry so the stage can mark it answered if the same turn answers.
+ */
+export function recordStepCapStop(ledger: BudgetLedger, stage: SpendStage, slot: string, attempt: number): StepCapStop {
+  const stop: StepCapStop = { stage, slot, attempt, answered: false }
+  ;(ledger.stepCapStops ??= []).push(stop)
+  return stop
 }
 
 /** Records a tool step the run's own ledger refused inside an admitted attempt (`TokenLedger.refusedSteps`). */

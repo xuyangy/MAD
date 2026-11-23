@@ -51,6 +51,8 @@ export function stageGatedTurn(
   mayStep: () => boolean,
   stage: AdmissionStage,
   onRefused?: (reason: string) => void,
+  /** Called when the experiment stopped a tool step by its step cap (PROTOCOL-mad-debate-variants v3, D5b). */
+  onStepCap?: () => void,
 ): AdmittedTurn | undefined {
   if (turn === undefined) return undefined
   return {
@@ -61,7 +63,9 @@ export function stageGatedTurn(
         onRefused?.(reason)
         return { ok: false, cause: "budget", reason }
       }
-      return turn.admitStep(retry)
+      const decision = await turn.admitStep(retry)
+      if (!decision.ok && decision.cause === "step-cap") onStepCap?.()
+      return decision
     },
     settleFirst: (settlement) => turn.settleFirst(settlement),
   }

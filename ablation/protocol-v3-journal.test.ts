@@ -25,6 +25,7 @@ import {
   type PairedJournal,
 } from "./journal.ts"
 import { PROTOCOL_V3_RESEND_STATUSES } from "./request-meter.ts"
+import { VARIANT_V3_TOOL_STEPS } from "./variants.ts"
 
 const scratch: string[] = []
 afterEach(async () => {
@@ -215,5 +216,87 @@ describe("the journal under protocol v3 (D9)", () => {
     await lock.lock.release()
     const replayed = await replayPersistedJournal(join(dir, JOURNAL_FILE), "tokens", "debate-variants", undefined, { protocolV3: true })
     expect(replayed.ok).toBe(false)
+  })
+})
+
+describe("the tool-step cap under protocol v3 (D5b)", () => {
+  const usage = (input: number): AdmissionSettlement => ({ kind: "usage", tokens: { ...emptyTokenUsage(), input } })
+
+  test("an attempt forwards twelve tool steps; the thirteenth is refused as step-cap and recorded; re-sends are not counted", async () => {
+    const { root, journal } = await journalIn(V3)
+    const { turn } = await admitted(journal, 1)
+    await turn.settleFirst(usage(1))
+    for (let step = 1; step <= VARIANT_V3_TOOL_STEPS; step += 1) {
+      const decision = await turn.admitStep()
+      if (!decision.ok) throw new Error(decision.reason)
+      // A rate-limited sixth step and its re-send: the re-send is no tool step.
+      if (step === 6) {
+        await decision.settle(marked(503))
+        const resend = await turn.admitStep({ retryOf: decision.step })
+        if (!resend.ok) throw new Error(resend.reason)
+        await resend.settle(usage(1))
+      } else {
+        await decision.settle(usage(1))
+      }
+    }
+    const thirteenth = await turn.admitStep()
+    expect(thirteenth).toEqual({ ok: false, cause: "step-cap", reason: expect.stringContaining("tool step 13 of this attempt is past the 12 tool steps protocol v3 forwards") })
+    const bill = journal.bill()
+    expect(bill.refused).toEqual([expect.objectContaining({ block: 1, phase: "prefix", stage: "discover", slot: "discovery-2", attempt: 1, cause: "step-cap" })])
+    expect(bill.halt).toBeNull()
+    expect(bill.stop).toBeNull()
+    // Fourteen requests went out: the first, twelve tool steps and one re-send.
+    expect(bill.requests).toHaveLength(14)
+    await journal.close()
+    // On replay the re-send is no tool step either: twelve tool steps and a re-send read.
+    const replayed = await replayPersistedJournal(join(root, JOURNAL_FILE), "tokens", "debate-variants", undefined, V3)
+    expect(replayed.ok).toBe(true)
+  })
+
+  test("two concurrent asks for the twelfth tool step: one is admitted and the other stopped by the cap", async () => {
+    const { journal } = await journalIn(V3)
+    const { turn } = await admitted(journal, 1)
+    await turn.settleFirst(usage(1))
+    for (let step = 1; step < VARIANT_V3_TOOL_STEPS; step += 1) {
+      const decision = await turn.admitStep()
+      if (!decision.ok) throw new Error(decision.reason)
+      await decision.settle(usage(1))
+    }
+    const both = await Promise.all([turn.admitStep(), turn.admitStep()])
+    expect(both.map((decision) => (decision.ok ? "ok" : decision.cause))).toEqual(["ok", "step-cap"])
+    await journal.close()
+  })
+
+  test("under v2 no step cap applies: a fourteenth step is admitted", async () => {
+    const { journal } = await journalIn(V2)
+    const { turn } = await admitted(journal, 1)
+    await turn.settleFirst(usage(1))
+    for (let step = 1; step <= 14; step += 1) {
+      const decision = await turn.admitStep()
+      if (!decision.ok) throw new Error(decision.reason)
+      await decision.settle(usage(1))
+    }
+    expect(journal.bill().refused).toEqual([])
+    await journal.close()
+  })
+
+  test("on replay under v3 an attempt holding thirteen tool steps is refused; under v2 it reads", async () => {
+    const rows = [
+      JSON.stringify({ type: "issued", physicalId: "request-1", category: "blocks", block: 1, phase: "prefix", stage: "discover", slot: "discovery-2", attempt: 1, runId: "run-1", scope: "debate-variants" }),
+      JSON.stringify({ type: "settled", physicalId: "request-1", settlement: usage(1) }),
+      ...Array.from({ length: 13 }, (_, index) => [
+        JSON.stringify({ type: "issued", physicalId: `request-${index + 2}`, category: "blocks", block: 1, phase: "prefix", stage: "discover", slot: "discovery-2", attempt: 1, step: index + 2, runId: "run-1", scope: "debate-variants" }),
+        JSON.stringify({ type: "settled", physicalId: `request-${index + 2}`, settlement: usage(1) }),
+      ]).flat(),
+    ]
+    const file = join(await tempDir(), JOURNAL_FILE)
+    await writeFile(file, `${rows.join("\n")}\n`)
+    const underV3 = await replayPersistedJournal(file, "tokens", "debate-variants", undefined, V3)
+    expect(underV3.ok).toBe(false)
+    if (!underV3.ok) expect(underV3.reason).toContain("line 27 issues tool step 13 of an attempt, past the 12 protocol v3 forwards in one attempt")
+    const twelve = join(await tempDir(), JOURNAL_FILE)
+    await writeFile(twelve, `${rows.slice(0, -2).join("\n")}\n`)
+    expect((await replayPersistedJournal(twelve, "tokens", "debate-variants", undefined, V3)).ok).toBe(true)
+    expect((await replayPersistedJournal(file, "tokens", "debate-variants", undefined, V2)).ok).toBe(true)
   })
 })

@@ -239,6 +239,19 @@ export interface RefusedStep {
   reason: string
 }
 
+/**
+ * PROTOCOL-mad-debate-variants v3 (draft), D5b — a tool step the experiment's
+ * step cap stopped inside an admitted attempt. `answered` is set when the same
+ * turn (the attempt or its retry) answered; a stop whose turn was left without an
+ * answer is denied work.
+ */
+export interface StepCapStop {
+  stage: "discover" | "debate" | "judge"
+  slot: string
+  attempt: number
+  answered: boolean
+}
+
 export interface TokenLedger {
   entries: LedgerEntry[]
   total: TokenUsage
@@ -301,6 +314,11 @@ export interface TokenLedger {
    * that turn without stranding a finding. Absent when none was refused.
    */
   refusedSteps?: RefusedStep[]
+  /**
+   * Every tool step the experiment's step cap stopped (`StepCapStop`), in
+   * order, each marked when its turn answered. Absent when none was stopped.
+   */
+  stepCapStops?: StepCapStop[]
   /**
    * AD-15 — the ceiling, in tokens, and `null` MEANS "no ceiling". Required and
    * never optional, for the same reason `RunRecord.threshold` is: absent and

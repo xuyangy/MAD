@@ -113,6 +113,7 @@ import {
   mayISpend,
   ownGateCause,
   recordRefusedStep,
+  recordStepCapStop,
   stoppedOnUnknownUsage,
   recordTurn,
   recordUnknownTurn,
@@ -120,7 +121,7 @@ import {
   usageIsComplete,
 } from "../budget/ledger.ts"
 import { countVerifiedLineages } from "../roster/select.ts"
-import type { LensInstructionRecord, TokenLedger } from "../domain/run-record.ts"
+import type { LensInstructionRecord, StepCapStop, TokenLedger } from "../domain/run-record.ts"
 import { hostAbortedWarning, type Warning } from "../domain/warning.ts"
 import { resolveInstructions } from "../instructions/registry.ts"
 import type { InstructionSet } from "../instructions/types.ts"
@@ -374,6 +375,8 @@ async function runWithOneRetry(
   cleanups: { slot: string; why: string }[],
 ): Promise<SlotOutcome> {
   let last: Envelope<DiscoveryEnvelope> | undefined
+  /** Protocol v3 (D5b): the tool steps the step cap stopped in this turn, marked answered if the turn answers. */
+  const stopsThisTurn: StepCapStop[] = []
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     if (input.signal?.aborted) {
       // NOT `last`, and not `attempts: 2`. A turn that was never issued is not a
@@ -451,8 +454,12 @@ async function runWithOneRetry(
         }
       }
       settle = decision.settle
-      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "discover"), "discover", (reason) =>
-        recordRefusedStep(input.ledger, "discover", reason),
+      admitted = stageGatedTurn(
+        decision.turn,
+        () => mayISpend(input.ledger, "discover"),
+        "discover",
+        (reason) => recordRefusedStep(input.ledger, "discover", reason),
+        () => void stopsThisTurn.push(recordStepCapStop(input.ledger, "discover", slot, attempt)),
       )
     }
     let envelope: Envelope<DiscoveryEnvelope>
@@ -535,7 +542,10 @@ async function runWithOneRetry(
     if (settle !== undefined) await settle(settlementOf(envelope, threw))
     // AC3 — collected per ATTEMPT, for the reason the parameter's comment gives.
     if (envelope.cleanupUnresolved) cleanups.push({ slot, why: envelope.cleanupUnresolved.why })
-    if (envelope.ok) return { skippedForBudget: false, envelope, attempts: attempt }
+    if (envelope.ok) {
+      for (const stop of stopsThisTurn) stop.answered = true
+      return { skippedForBudget: false, envelope, attempts: attempt }
+    }
     // A backend that DID honour the signal reports `cancelled`. Same rule as the
     // pre-check above: no second attempt, and the attempt that was billed is
     // counted honestly. One the backend ended before its prompt was sent

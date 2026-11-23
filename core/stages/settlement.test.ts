@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import type { AdmittedTurn, StepDecision } from "../ports/admission.ts"
 import { cancelledTurn } from "../ports/model-backend.ts"
 import { settlementOf, stageGatedTurn } from "./settlement.ts"
 
@@ -85,5 +86,23 @@ describe("stageGatedTurn — a step the run's own ledger refuses is recorded by 
     expect(heard).toEqual([])
     const silent = stageGatedTurn(turn().turn, () => false, "discover")!
     expect((await silent.admitStep()).ok).toBe(false)
+  })
+})
+
+describe("stageGatedTurn reports the experiment's step-cap stops (protocol v3, D5b)", () => {
+  test("onStepCap fires for a step-cap refusal and for no other outcome", async () => {
+    const answers: StepDecision[] = [
+      { ok: false, cause: "step-cap", reason: "stopped by the step cap" },
+      { ok: false, cause: "budget", reason: "allowance" },
+      { ok: true, step: 2, settle: async () => undefined },
+    ]
+    const turn: AdmittedTurn = { admitStep: async () => answers.shift()!, settleFirst: async () => undefined }
+    let stops = 0
+    const gated = stageGatedTurn(turn, () => true, "judge", undefined, () => void (stops += 1))!
+    expect((await gated.admitStep()).ok).toBe(false)
+    expect(stops).toBe(1)
+    await gated.admitStep()
+    await gated.admitStep()
+    expect(stops).toBe(1)
   })
 })

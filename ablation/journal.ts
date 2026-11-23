@@ -125,7 +125,7 @@ import {
   type VariantPhase,
 } from "./governor.ts"
 import { PROTOCOL_V3_RESEND_STATUSES } from "./request-meter.ts"
-import { VARIANT_ARMS, variantProtocolRules } from "./variants.ts"
+import { VARIANT_ARMS, VARIANT_V3_TOOL_STEPS, variantProtocolRules } from "./variants.ts"
 import type { RateLimitedMark } from "../core/ports/admission.ts"
 
 export const JOURNAL_FILE = "paired-journal.jsonl"
@@ -1250,6 +1250,11 @@ export interface ResendRules {
   readonly lastStaysKnown: boolean
   /** The request settled unknown that latches the halt, counted across the journal. */
   readonly unknownsToHalt: number
+  /**
+   * Protocol v3 (D5b): the most tool steps one attempt forwards after its first request. A re-send (`retryOf`) is
+   * not a tool step. Absent, no step cap applies.
+   */
+  readonly toolSteps?: number
 }
 
 const V2_RESEND_RULES: ResendRules = Object.freeze({ protocol: 2, statuses: Object.freeze([429]), maxResends: MAX_RATE_LIMIT_RESENDS, lastStaysKnown: false, unknownsToHalt: 1 })
@@ -1260,6 +1265,7 @@ const V3_RESEND_RULES: ResendRules = Object.freeze({
   maxResends: MAX_V3_RESENDS,
   lastStaysKnown: true,
   unknownsToHalt: V3_UNKNOWNS_TO_HALT,
+  toolSteps: VARIANT_V3_TOOL_STEPS,
 })
 
 /** The rules a policy opens a journal under, or `null` for one that accepts no re-send. */
@@ -1318,10 +1324,13 @@ function resendDepth(requests: ReadonlyMap<string, { retryOf?: string }>, physic
  * same attempt (run, category, block, phase, stage, slot and attempt); no parent
  * has two re-sends; no chain holds more than the rules' `maxResends`; and, under
  * protocol v2, the last re-send a chain allows never settles rate-limited, because
- * a 429 to it is settled `unknown` (under v3 it stays a known zero).
+ * a 429 to it is settled `unknown` (under v3 it stays a known zero). Under rules
+ * with `toolSteps` (v3, D5b), no attempt issues more tool steps than that.
  */
 function retryLineageProblem(lines: readonly JournalLine[], rules: ResendRules): string | null {
   const issued = new Map<string, { line: IssuedLine; depth: number }>()
+  /** Protocol v3 (D5b): the tool steps (step lines that re-send nothing) issued per attempt. */
+  const toolSteps = new Map<string, number>()
   const rateLimited = new Set<string>()
   const resent = new Set<string>()
   for (const [position, line] of lines.entries()) {
@@ -1336,6 +1345,14 @@ function retryLineageProblem(lines: readonly JournalLine[], rules: ResendRules):
       continue
     }
     if (line.type !== "issued") continue
+    if (rules.toolSteps !== undefined && line.step !== undefined && line.retryOf === undefined) {
+      const key = JSON.stringify([line.runId, line.category, line.block, line.phase, line.stage, line.slot, line.attempt])
+      const count = (toolSteps.get(key) ?? 0) + 1
+      if (count > rules.toolSteps) {
+        return `line ${position + 1} issues tool step ${count} of an attempt, past the ${rules.toolSteps} protocol v${rules.protocol} forwards in one attempt`
+      }
+      toolSteps.set(key, count)
+    }
     let depth = 0
     if (line.retryOf !== undefined) {
       const parent = issued.get(line.retryOf)
@@ -1614,7 +1631,9 @@ export type JournalOpened = { ok: true; journal: PairedJournal } | { ok: false; 
  * of `PROTOCOL_V3_RESEND_STATUSES` is such a known zero, marked with its status;
  * a chain holds up to `MAX_V3_RESENDS` re-sends and its last request stays a
  * known zero; and only the `V3_UNKNOWNS_TO_HALT`-th request settled unknown
- * latches the halt. `protocolV3` without `rateLimitRetry` is refused.
+ * latches the halt; and an attempt forwards at most `VARIANT_V3_TOOL_STEPS` tool
+ * steps (D5b), a further one refused with the cause `step-cap`, re-sends not
+ * counted. `protocolV3` without `rateLimitRetry` is refused.
  * `variantJournalPolicy` gives the policy a schedule's sealed protocol sets.
  */
 export interface JournalPolicy {
@@ -2255,6 +2274,8 @@ export async function openJournal(
     /** Protocol v2 (D9): each rate-limited request of this attempt that a re-send was asked for, with its chain depth. */
     const resent = new Set<string>()
     const depth = new Map<string, number>()
+    /** Protocol v3 (D5b): the tool steps this attempt has asked for, re-sends not counted. */
+    let toolSteps = 0
     let metered = false
     let settledByStage = false
     let nextStep = 2
@@ -2288,6 +2309,20 @@ export async function openJournal(
           }
           resent.add(target!)
           retryOf = target
+        } else if (rules?.toolSteps !== undefined) {
+          // Protocol v3 (D5b): counted and refused before any await, so two concurrent asks cannot both pass the cap.
+          if (toolSteps >= rules.toolSteps) {
+            const refusal = {
+              ok: false as const,
+              cause: "step-cap" as const,
+              reason:
+                `tool step ${toolSteps + 1} of this attempt is past the ${rules.toolSteps} tool steps ` +
+                `protocol v${rules.protocol} forwards in one attempt (D5b), so it was stopped by the step cap`,
+            }
+            spec.record(refusal, { stage: request.stage, slot: request.slot, attempt: request.attempt, step: nextStep })
+            return refusal
+          }
+          toolSteps += 1
         }
         const step = nextStep
         nextStep += 1

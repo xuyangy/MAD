@@ -804,7 +804,10 @@ function contained(incomplete: string | null, block: number): string | null {
  * record shows, and an admission may refuse a request whose consequence the
  * record does not name (a refused retry, a refused logic evaluation). A prefix
  * denial counts for both of its branches, which inherit the prefix record. A
- * finding left unresolved by a cancellation is not a denial.
+ * finding left unresolved by a cancellation is not a denial. A tool step the
+ * step cap stopped (protocol v3, D5b) is read from the record, which knows
+ * whether its turn answered: only a stop whose turn was left without an answer
+ * is denied work, so the journal's `step-cap` refusals are not counted again.
  */
 export function deniedWork(
   record: RunRecord,
@@ -826,13 +829,22 @@ export function deniedWork(
     const first = ledgerRefused[0]!
     parts.push(`${ledgerRefused.length} tool step(s) were refused by the run's own ledger, beginning in ${first.stage}: ${first.reason}`)
   }
+  const unanswered = (record.ledger.stepCapStops ?? []).filter((stop) => !stop.answered)
+  if (unanswered.length > 0) {
+    const first = unanswered[0]!
+    parts.push(
+      `${unanswered.length} tool step(s) were stopped by the step cap and their turn was left without an answer, ` +
+        `beginning in ${first.stage}/${first.slot} attempt ${first.attempt}`,
+    )
+  }
   // Every cause counts: a halted or stopped admission denied the work as surely as
-  // an exhausted allowance did.
+  // an exhausted allowance did. A step-cap stop is counted from the record above.
   const refusals = refused.filter(
     (refusal) =>
       refusal.block === block &&
       // One invocation runs one continuation per arm per block, so the phase names the run.
-      (refusal.phase === "prefix" || refusal.phase === arm),
+      (refusal.phase === "prefix" || refusal.phase === arm) &&
+      refusal.cause !== "step-cap",
   )
   if (refusals.length > 0) {
     const first = refusals[0]!

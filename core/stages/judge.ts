@@ -95,6 +95,7 @@ import {
   ceilingClause,
   mayISpend,
   recordRefusedStep,
+  recordStepCapStop,
   stoppedOnUnknownUsage,
   recordTurn,
   recordUnknownTurn,
@@ -110,7 +111,7 @@ import {
   type Verdict,
 } from "../domain/finding.ts"
 import { modelNameOf, type Roster } from "../domain/roster.ts"
-import type { JudgeCounts } from "../domain/run-record.ts"
+import type { JudgeCounts, StepCapStop } from "../domain/run-record.ts"
 import { hostAbortedWarning, type Warning } from "../domain/warning.ts"
 import { anonymize, type AnonymizedTranscript } from "../judge/anonymize.ts"
 import {
@@ -412,6 +413,8 @@ async function runJudgeTurn<T>(
   cleanups: { slot: string; why: string }[],
 ): Promise<TurnOutcome<T> | RefusedTurn> {
   let last: Envelope<T> | undefined
+  /** Protocol v3 (D5b): the tool steps the step cap stopped in this turn, marked answered if the turn answers. */
+  const stopsThisTurn: StepCapStop[] = []
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     // AD-2 amended / AD-6f — never issue a turn the user stopped, and never
     // retry one. `core/stages/discover.ts` carries the full argument; the loop
@@ -440,8 +443,12 @@ async function runJudgeTurn<T>(
         return { refused: false, envelope: cancelledTurn<T>(slot), attempts: attempt - 1 }
       }
       settle = decision.settle
-      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "judge"), "judge", (reason) =>
-        recordRefusedStep(input.ledger, "judge", reason),
+      admitted = stageGatedTurn(
+        decision.turn,
+        () => mayISpend(input.ledger, "judge"),
+        "judge",
+        (reason) => recordRefusedStep(input.ledger, "judge", reason),
+        () => void stopsThisTurn.push(recordStepCapStop(input.ledger, "judge", slot, attempt)),
       )
     }
     let envelope: Envelope<T>
@@ -488,7 +495,10 @@ async function runJudgeTurn<T>(
     }
     if (settle !== undefined) await settle(settlementOf(envelope, threw))
     if (envelope.cleanupUnresolved) cleanups.push({ slot, why: envelope.cleanupUnresolved.why })
-    if (envelope.ok) return { refused: false, envelope, attempts: attempt }
+    if (envelope.ok) {
+      for (const stop of stopsThisTurn) stop.answered = true
+      return { refused: false, envelope, attempts: attempt }
+    }
     // A turn the backend ended before its prompt was sent is not an attempt.
     if (envelope.failure === "cancelled") {
       return { refused: false, envelope, attempts: endedBeforePrompt(envelope) ? attempt - 1 : attempt }

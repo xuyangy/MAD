@@ -87,6 +87,7 @@ import {
   ceilingNamed,
   mayISpend,
   recordRefusedStep,
+  recordStepCapStop,
   stoppedOnUnknownUsage,
   recordTurn,
   recordUnknownTurn,
@@ -102,7 +103,7 @@ import {
   type Finding,
 } from "../domain/finding.ts"
 import { modelNameOf, type Roster } from "../domain/roster.ts"
-import type { DebateCounts } from "../domain/run-record.ts"
+import type { DebateCounts, StepCapStop } from "../domain/run-record.ts"
 import { hostAbortedWarning, type Warning } from "../domain/warning.ts"
 import { resolveInstructions } from "../instructions/registry.ts"
 import type { InstructionSet } from "../instructions/types.ts"
@@ -498,6 +499,8 @@ async function runDebateTurn(
     ...(input.references === undefined ? {} : { references: input.references }),
     ...(input.missingEvidence === undefined ? {} : { missingEvidence: input.missingEvidence }),
   })
+  /** Protocol v3 (D5b): the tool steps the step cap stopped in this turn, marked answered if the turn answers. */
+  const stopsThisTurn: StepCapStop[] = []
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     // AD-2 amended / AD-6f — never ISSUE a turn the user stopped, and never
     // retry one. `core/stages/discover.ts` carries the full argument; the rule
@@ -527,8 +530,12 @@ async function runDebateTurn(
         return { refused: false, envelope: cancelledTurn<DebateEnvelope>(slot), attempts: attempt - 1 }
       }
       settle = decision.settle
-      admitted = stageGatedTurn(decision.turn, () => mayISpend(input.ledger, "debate"), "debate", (reason) =>
-        recordRefusedStep(input.ledger, "debate", reason),
+      admitted = stageGatedTurn(
+        decision.turn,
+        () => mayISpend(input.ledger, "debate"),
+        "debate",
+        (reason) => recordRefusedStep(input.ledger, "debate", reason),
+        () => void stopsThisTurn.push(recordStepCapStop(input.ledger, "debate", slot, attempt)),
       )
     }
     let envelope: Envelope<DebateEnvelope>
@@ -575,7 +582,10 @@ async function runDebateTurn(
     }
     if (settle !== undefined) await settle(settlementOf(envelope, threw))
     if (envelope.cleanupUnresolved) cleanups.push({ slot, why: envelope.cleanupUnresolved.why })
-    if (envelope.ok) return { refused: false, envelope, attempts: attempt }
+    if (envelope.ok) {
+      for (const stop of stopsThisTurn) stop.answered = true
+      return { refused: false, envelope, attempts: attempt }
+    }
     // A turn the backend ended before its prompt was sent is not an attempt.
     if (envelope.failure === "cancelled") {
       return { refused: false, envelope, attempts: endedBeforePrompt(envelope) ? attempt - 1 : attempt }

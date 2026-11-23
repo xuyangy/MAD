@@ -26,7 +26,7 @@ import { readVariantBundle } from "./variant-read.ts"
 import type { AdmittedTurn } from "../core/ports/admission.ts"
 import { writeArmDump } from "./bundle.ts"
 import { buildManifest, known, MANIFEST_FILE, type RunManifest } from "./manifest.ts"
-import { identityOf, runPairedBlocks, unknownUsageOf, type PairedPhaseContext } from "./paired.ts"
+import { deniedWork, identityOf, runPairedBlocks, unknownUsageOf, type PairedPhaseContext } from "./paired.ts"
 import { parseManifest } from "./read-bundle.ts"
 import { configDigestOf, readSlotStatuses, SCHEDULE_FILE, sha256, START_MARKER_FILE } from "./schedule.ts"
 import { forkPreparedReview } from "../core/run/review.ts"
@@ -677,5 +677,120 @@ describe("protocol v3 (draft): at most five findings are carried into each conti
       expect(run.record.findings).toHaveLength(7)
       expect(run.record.findingsCarried).toBeUndefined()
     }
+  })
+})
+
+describe("protocol v3 (draft): a stop by the tool-step cap is denied work only when its turn was left without an answer (D5b)", () => {
+  const recordWith = (stepCapStops?: { stage: "judge" | "debate" | "discover"; slot: string; attempt: number; answered: boolean }[]) =>
+    ({ findings: [], ledger: { unknownUsage: [], entries: [], ...(stepCapStops === undefined ? {} : { stepCapStops }) } }) as unknown as RunRecord
+  const journalStop = { block: 1, phase: "baseline" as const, stage: "judge", slot: "judge", attempt: 1, cause: "step-cap" as const, reason: "stopped by the step cap" }
+
+  test("the journal's step-cap refusals are not counted; the record's unanswered stops are, and its answered ones are not", () => {
+    expect(deniedWork(recordWith(), [journalStop], 1, "baseline")).toBeNull()
+    expect(deniedWork(recordWith([{ stage: "judge", slot: "judge", attempt: 1, answered: true }]), [journalStop], 1, "baseline")).toBeNull()
+    expect(
+      deniedWork(
+        recordWith([
+          { stage: "judge", slot: "judge", attempt: 1, answered: true },
+          { stage: "debate", slot: "discovery-2", attempt: 2, answered: false },
+        ]),
+        [journalStop],
+        1,
+        "baseline",
+      ),
+    ).toBe("1 tool step(s) were stopped by the step cap and their turn was left without an answer, beginning in debate/discovery-2 attempt 2")
+    // Another cause on the same attempt still counts.
+    expect(deniedWork(recordWith(), [journalStop, { ...journalStop, attempt: 2, cause: "budget", reason: "allowance" }], 1, "baseline")).toContain("1 admission(s) were refused")
+  })
+
+  /** The first `attempts` attempts of the first slot to run in the (block, phase) ask for thirteen tool steps, so the cap stops them. */
+  const stageOf = (instructions: string): Stage =>
+    judgeRoleOf(instructions) !== undefined ? "judge" : instructions === CODING_DISCOVERY_GENERALIST.text ? "discover" : "debate"
+  const capped = (input: RunVariantBlocksInput, at: string, attempts: number, thenFail = 0, stage: Stage = "debate"): RunVariantBlocksInput => {
+    let stopped = 0
+    let failed = 0
+    let target: string | undefined
+    return {
+      ...input,
+      backendFor: (context, reporter) => {
+        const inner = input.backendFor!(context, reporter)
+        return {
+          ...inner,
+          async runTurn<T>(slot: string, instructions: string, prompt: string, schema: ZodType<T>, signal?: AbortSignal, admitted?: AdmittedTurn): Promise<Envelope<T>> {
+            if (`${context.block}:${context.phase}` === at && admitted !== undefined && stageOf(instructions) === stage) target ??= `${slot}\n${instructions}`
+            if (`${context.block}:${context.phase}` === at && admitted !== undefined && target === `${slot}\n${instructions}` && stopped < attempts) {
+              stopped += 1
+              await admitted.settleFirst({ kind: "usage", tokens: { ...emptyTokenUsage(), input: 1 } })
+              for (let step = 1; step <= 13; step += 1) {
+                const decision = await admitted.admitStep()
+                // As the relay does: the refused step is not forwarded, the host ends the attempt without an answer,
+                // and the envelope carries what the meter measured for the requests that went out.
+                if (!decision.ok) {
+                  return { ok: false, slot, failure: "model-error", message: `the host ended the attempt: ${decision.reason}`, tokens: { ...emptyTokenUsage(), input: step } } as Envelope<T>
+                }
+                await decision.settle({ kind: "usage", tokens: { ...emptyTokenUsage(), input: 1 } })
+              }
+            } else if (`${context.block}:${context.phase}` === at && admitted !== undefined && target === `${slot}\n${instructions}` && failed < thenFail) {
+              // The retry fails as a model error that has nothing to do with the cap.
+              failed += 1
+              await admitted.settleFirst({ kind: "usage", tokens: { ...emptyTokenUsage(), input: 1 } })
+              return { ok: false, slot, failure: "model-error", message: "the provider answered 400", tokens: { ...emptyTokenUsage(), input: 1 } } as Envelope<T>
+            }
+            return inner.runTurn(slot, instructions, prompt, schema, signal, admitted)
+          },
+        }
+      },
+    }
+  }
+
+  test("a run whose stopped attempt is answered by its retry completes; one whose retry is stopped too fails its continuation", async () => {
+    const once = await sealed({ version: 3 })
+    const answered = await runVariantBlocks(capped(once.input, "1:baseline", 1))
+    if (!answered.ok) throw new Error(answered.reason)
+    expect(answered.bill.refused.map((refusal) => refusal.cause)).toEqual(["step-cap"])
+    expect(answered.complete).toBe(true)
+
+    const twice = await sealed({ version: 3 })
+    const unanswered = await runVariantBlocks(capped(twice.input, "1:baseline", 2))
+    if (!unanswered.ok) throw new Error(unanswered.reason)
+    expect(unanswered.bill.refused.map((refusal) => [refusal.cause, refusal.attempt])).toEqual([["step-cap", 1], ["step-cap", 2]])
+    expect(new Set(unanswered.bill.refused.map((refusal) => `${refusal.stage}/${refusal.slot}`)).size).toBe(1)
+    const failed = unanswered.slots.find((slot) => slot.block === 1 && slot.arm === "baseline")!
+    expect(failed.status).toBe("failed")
+    expect(failed.reason).toContain("2 tool step(s) were stopped by the step cap and their turn was left without an answer")
+    expect(unanswered.slots.filter((slot) => slot !== failed).every((slot) => slot.status === "completed")).toBe(true)
+  })
+
+  for (const [stage, at] of [["discover", "1:prefix"], ["debate", "1:baseline"], ["judge", "1:baseline"]] as const) {
+    test(`in ${stage}: a stop answered by its retry is recorded answered and denies nothing; one whose retry fails is denied work`, async () => {
+      const once = await sealed({ version: 3 })
+      const answered = await runVariantBlocks(capped(once.input, at, 1, 0, stage))
+      if (!answered.ok) throw new Error(answered.reason)
+      const stops = answered.runs.find((run) => run.slot.block === 1 && run.slot.arm === "baseline")!.run.record.ledger.stepCapStops
+      expect(stops).toEqual([{ stage, slot: expect.any(String), attempt: 1, answered: true }])
+      expect(answered.complete).toBe(true)
+
+      const twice = await sealed({ version: 3 })
+      const unanswered = await runVariantBlocks(capped(twice.input, at, 1, 1, stage))
+      if (!unanswered.ok) throw new Error(unanswered.reason)
+      const record = unanswered.runs.find((run) => run.slot.block === 1 && run.slot.arm === "baseline")!.run.record
+      expect(record.ledger.stepCapStops).toEqual([{ stage, slot: expect.any(String), attempt: 1, answered: false }])
+      // A prefix stop is inherited by all three branches; a continuation's only by its own.
+      const failed = unanswered.slots.filter((slot) => slot.status === "failed")
+      expect(failed.map((slot) => `${slot.block}:${slot.arm}`).sort()).toEqual(
+        stage === "discover" ? ["1:baseline", "1:open-questions", "1:references"] : ["1:baseline"],
+      )
+      for (const slot of failed) expect(slot.reason).toContain("stopped by the step cap and their turn was left without an answer")
+    })
+  }
+
+  test("a stopped attempt whose retry fails as a model error leaves the turn without an answer: denied work", async () => {
+    const { input } = await sealed({ version: 3 })
+    const outcome = await runVariantBlocks(capped(input, "1:baseline", 1, 1))
+    if (!outcome.ok) throw new Error(outcome.reason)
+    expect(outcome.bill.refused.map((refusal) => [refusal.cause, refusal.attempt])).toEqual([["step-cap", 1]])
+    const failed = outcome.slots.find((slot) => slot.block === 1 && slot.arm === "baseline")!
+    expect(failed.status).toBe("failed")
+    expect(failed.reason).toContain("1 tool step(s) were stopped by the step cap and their turn was left without an answer, beginning in")
   })
 })

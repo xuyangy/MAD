@@ -103,7 +103,12 @@ export type SettleRequest = (settlement: AdmissionSettlement) => Promise<void>
  * - `runner-stop` — the implementation could not persist its journal, or the
  *   runner stopped admitting for another reason. Never a model's failure.
  */
-export type AdmissionRefusalCause = "budget" | "halted" | "runner-stop"
+/**
+ * Why an admission was refused. `step-cap` is a tool step past the most one
+ * attempt may forward (PROTOCOL-mad-debate-variants v3, D5b); only a journal
+ * opened under that protocol refuses with it.
+ */
+export type AdmissionRefusalCause = "budget" | "halted" | "runner-stop" | "step-cap"
 
 export type AdmissionDecision =
   | { ok: true; settle: SettleRequest; turn?: AdmittedTurn }
