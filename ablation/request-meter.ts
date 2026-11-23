@@ -65,7 +65,7 @@
  *   the body is read. The host sees only the last answer, so its own retry rule
  *   is unchanged.
  *
- * - **Pre-body errors and usage, under protocol v3 (draft).** With `PROTOCOL_V3_RESEND`, every status of
+ * - **Pre-body errors and usage, under protocol v3.** With `PROTOCOL_V3_RESEND`, every status of
  *   `PROTOCOL_V3_RESEND_STATUSES` answered before any body is a known zero marked with its status and re-sent as
  *   above, at most five times (10, 30, 60, 120 then 240 seconds when none is named, each wait at most 300 seconds); a
  *   named wait over 300 seconds ends the chain, and the chain's last request stays a known zero: the host gets that

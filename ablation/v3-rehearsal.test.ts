@@ -1,5 +1,5 @@
 /**
- * PROTOCOL-mad-debate-variants v3 (draft): the fault-injection rehearsal.
+ * PROTOCOL-mad-debate-variants v3: the fault-injection rehearsal.
  *
  * A whole nine-slot debate-variants schedule, sealed under version 3, run end to
  * end through the real relay (`startRequestMeter`), the real journal and runner

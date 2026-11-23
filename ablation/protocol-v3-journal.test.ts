@@ -1,5 +1,5 @@
 /**
- * PROTOCOL-mad-debate-variants v3 (draft), D9, in the journal: a journal opened
+ * PROTOCOL-mad-debate-variants v3, D9, in the journal: a journal opened
  * with `protocolV3` settles every listed pre-body status as a known zero marked
  * with it, holds chains up to five re-sends deep whose last request stays a known
  * zero, and latches the halt only at the third request settled unknown. Versions

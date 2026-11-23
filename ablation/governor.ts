@@ -820,7 +820,7 @@ export const VARIANT_ALLOWANCES = {
 } as const
 
 /**
- * PROTOCOL-mad-debate-variants v3 (draft), D5: allowances set well above the capped work of D5b, so a
+ * PROTOCOL-mad-debate-variants v3, D5: allowances set well above the capped work of D5b, so a
  * continuation stops on its own work and not on a threshold. The phase thresholds sum to
  * 3 × (300,000 + 3 × 1,500,000) = 14,400,000; Blocks leaves 100,000 above that and global 1,500,000 above
  * Blocks; the run cap is the prefix plus one continuation.

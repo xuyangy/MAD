@@ -240,7 +240,7 @@ export interface RefusedStep {
 }
 
 /**
- * PROTOCOL-mad-debate-variants v3 (draft), D5b — a tool step the experiment's
+ * PROTOCOL-mad-debate-variants v3, D5b — a tool step the experiment's
  * step cap stopped inside an admitted attempt. `answered` is set when the same
  * turn (the attempt or its retry) answered; a stop whose turn was left without an
  * answer is denied work.
@@ -384,7 +384,7 @@ export interface RunRecord {
    */
   forkedFrom?: string
   /**
-   * PROTOCOL-mad-debate-variants v3 (draft), D5b — set on a continuation into
+   * PROTOCOL-mad-debate-variants v3, D5b — set on a continuation into
    * which its runner carried at most `cap` of the prefix's canonical findings
    * (`ablation/carry.ts`). `carried` and `notCarried` are canonical ids in the
    * order chosen. Every id in `notCarried` was removed from `findings` before

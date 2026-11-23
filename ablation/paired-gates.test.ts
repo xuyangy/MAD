@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { ADVERSARIAL_ATTEMPT_ALLOWANCES } from "./governor.ts"
 import { MEASURED_HOST, OAUTH_PAYLOAD } from "./managed-host.ts"
 import { ADVERSARIAL_CANDIDATE_ITEMS, ADVERSARIAL_CANDIDATE_NON_GATES, ADVERSARIAL_PROTOCOL, ADVERSARIAL_RUN, adversarialReservation, adversarialRunProblem, API_KEY_EVALUATION_RUN, apiKeyEvaluationReservation, CANDIDATE_CLAIM_WORDING, candidateProblems, candidateRecordProblems, EVALUATION_PROTOCOL, GATE_11_EVIDENCE_SCOPE, GATE_11_PIN_LABELS, gate11PinProblems, gate11ScopeProblem, GATE_PHASES, EVALUATION_RUN, EVALUATION_RUN_3_PROPOSAL, EVALUATION_RUN_4_PROPOSAL, EVALUATION_RUN_5_PROPOSAL, EVALUATION_RUN_PROPOSAL, gatePreflight, HUMAN_BUDGET_OWNER, OAUTH_PILOT_PROPOSAL, OAUTH_PILOT_RUN, oauthPilotEvidencePattern, oauthPilotReservation, PAIRED_GATES, PAIRED_NON_GATES, VARIANT_EVALUATION_RUN, VARIANT_PROTOCOL, variantEvaluationEvidencePattern, variantEvaluationReservation, variantProtocolPinProblem, type CandidateNonGate, type PairedGate } from "./paired-gates.ts"
-import { VARIANT_PROTOCOL_ID, variantProtocolRetriesRateLimits } from "./variants.ts"
+import { VARIANT_PROTOCOL_ID, variantProtocolRules } from "./variants.ts"
 import { readFrozenProtocol } from "./schedule.ts"
 
 const REPO_ROOT = join(import.meta.dir, "..")
@@ -1260,13 +1260,14 @@ describe("the debate-variants phase", () => {
     expect(gatePreflight(PAIRED_GATES, "debate-variants", "oauth").ok).toBe(false)
     expect(PAIRED_GATES.find((gate) => gate.number === 13)!.evidence).toContain("Over fakes only")
     expect(VARIANT_PROTOCOL).toMatchObject({
-      path: "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v2.md",
+      path: "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v3.md",
       id: VARIANT_PROTOCOL_ID,
-      version: 2,
-      frozenHash: "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180",
+      version: 3,
+      frozenHash: "sha256:efa867c6e611022c4f4eb425cb9142521ce3b48c34227d9933cac5a2c02a48f0",
     })
-    // The pinned version is the one whose rate-limit rule the relay and the runner switch on.
-    expect(variantProtocolRetriesRateLimits(VARIANT_PROTOCOL as { version: number })).toBe(true)
+    // The pinned version is the one whose v3 rules the relay, the journal and the runner switch on.
+    expect(variantProtocolRules(VARIANT_PROTOCOL as { version: number }).resend).toBe("v3")
+    expect(variantProtocolRules(VARIANT_PROTOCOL as { version: number }).caps).toEqual({ findingsCarried: 5, toolSteps: 12 })
     expect(variantProtocolPinProblem()).toBeNull()
     // An empty pin still refuses the phase.
     const empty = { ...VARIANT_PROTOCOL, version: null, frozenHash: null }

@@ -1,5 +1,5 @@
 /**
- * PROTOCOL-mad-debate-variants v3 (draft), D5b: the findings carried into a
+ * PROTOCOL-mad-debate-variants v3, D5b: the findings carried into a
  * continuation.
  *
  * After a block's shared prefix clusters its findings, at most `cap` of the

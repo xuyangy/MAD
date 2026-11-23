@@ -1,5 +1,5 @@
 /**
- * PROTOCOL-mad-debate-variants v3 (draft), D9, in the relay: the version rules, the re-sent pre-body error
+ * PROTOCOL-mad-debate-variants v3, D9, in the relay: the version rules, the re-sent pre-body error
  * statuses and their waits, the chain's known-zero end, and the additive usage readings. Against a local fake
  * upstream with an injected sleep, so no wait is real and nothing is billed. Versions 1 and 2 are pinned to
  * their behaviour beside each case.

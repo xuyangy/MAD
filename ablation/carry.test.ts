@@ -1,5 +1,5 @@
 /**
- * PROTOCOL-mad-debate-variants v3 (draft), D5b: which findings are carried into
+ * PROTOCOL-mad-debate-variants v3, D5b: which findings are carried into
  * a continuation, and how the choice is recorded.
  */
 import { describe, expect, test } from "bun:test"

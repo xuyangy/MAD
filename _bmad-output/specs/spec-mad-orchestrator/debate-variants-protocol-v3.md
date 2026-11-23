@@ -1,9 +1,9 @@
 ---
 id: PROTOCOL-mad-debate-variants
-status: draft
+status: frozen
 version: 3
-frozen_on: PENDING
-frozen_hash: PENDING
+frozen_on: 2026-11-23
+frozen_hash: sha256:efa867c6e611022c4f4eb425cb9142521ce3b48c34227d9933cac5a2c02a48f0
 governs: the debate-variants comparison of ablation/DEBATE-VARIANTS.md (baseline, references, open questions)
 companion_of: SPEC.md
 supersedes: version 2 (debate-variants-protocol-v2.md, frozen 2026-11-20), once pinned
@@ -23,13 +23,20 @@ decided_by:
     costs; run 4 also records, per arm, the OpenRouter backend that served each response, and per request
     its timings and the most tool steps any attempt asked for; the 12-step cap and the 2,100-second turn
     deadline stay."
+  - "2026-11-23 — the human, typed as the argument of `/backlog-bridge-loop` in the Claude Code session of
+    2026-11-23: \"I freeze debate-variants-protocol-v3.md: set status frozen, frozen_on today and frozen_hash
+    by the reader's rule, then pin it in VARIANT_PROTOCOL in ablation/paired-gates.ts and run bun run paired
+    --check under v3 against the real host with the run 3 roster; don't start anything paid\". This records
+    that freeze, with D1–D10 as drafted. It authorizes no spend: gate 14 stays OPEN."
 ---
 
-# Debate-variants protocol — version 3 (DRAFT)
+# Debate-variants protocol — version 3
 
-> **This is a DRAFT. It binds nothing until the human freezes it and it is pinned; it authorizes nothing
-> then either.** Version 2 (`debate-variants-protocol-v2.md`, frozen 2026-11-20) stays frozen as the
-> protocol runs 2 and 3 ran under, and version 1 as the protocol of run 1.
+> **This protocol is FROZEN at version 3 as of 2026-11-23, with every number and rule as drafted.
+> The freeze authorizes nothing.** `VARIANT_PROTOCOL` in `ablation/paired-gates.ts` pins this version
+> and `frozen_hash`, so every new launch is held to it. Version 2 (`debate-variants-protocol-v2.md`,
+> frozen 2026-11-20) stays frozen as the protocol runs 2 and 3 ran under, and version 1 as the protocol
+> of run 1. Gate 14 is OPEN: no run is authorized.
 >
 > **Why version 3.** Three runs each failed on the first thing nothing had shown would hold: run 1 halted on
 > a 429 (version 1 had no re-send), run 2 halted on a usage figure MAD could not place, and run 3's six

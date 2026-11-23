@@ -468,7 +468,7 @@ describe("the design's allowances and gate", () => {
   })
 })
 
-describe("protocol v3 (draft): its allowances, run cap and turn deadline are sealed, and only a v3 schedule may carry them", () => {
+describe("protocol v3: its allowances, run cap and turn deadline are sealed, and only a v3 schedule may carry them", () => {
   test("variantAllowancesFor gives version 3 its raised allowances and every other version the v1/v2 ones", () => {
     expect(VARIANT_ALLOWANCES_V3).toEqual({ global: 16_000_000, blocks: 14_500_000, prefix: 300_000, continuation: 1_500_000, runCap: 1_800_000 })
     expect(VARIANT_ALLOWANCES_V3.prefix + VARIANT_ALLOWANCES_V3.continuation).toBe(VARIANT_ALLOWANCES_V3.runCap)

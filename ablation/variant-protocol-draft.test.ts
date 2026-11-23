@@ -13,7 +13,7 @@ import { join } from "node:path"
 import { SEEDED_CHANGE } from "../fixtures/seeded-defects/material.ts"
 import { SEEDED_DEFECTS } from "../fixtures/seeded-defects/labels.ts"
 import { LABELLED_CHANGE_SEAL } from "../fixtures/seeded-defects/seal.ts"
-import { VARIANT_ALLOWANCES } from "./governor.ts"
+import { variantAllowancesFor } from "./governor.ts"
 import { changeIdFor } from "./manifest.ts"
 import { VARIANT_PROTOCOL } from "./paired-gates.ts"
 import { PAIRED_BLOCKS, readFrozenProtocol } from "./schedule.ts"
@@ -23,6 +23,14 @@ import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, VARIANT_PROTOCOL_ID } from "./varian
 const REPO_ROOT = join(import.meta.dir, "..")
 const FILE = join(REPO_ROOT, VARIANT_PROTOCOL.path)
 const text = () => readFile(FILE, "utf8")
+/** Version 2, whose D1 to D4 a later version may take word for word. */
+const V2_FILE = join(REPO_ROOT, "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v2.md")
+/** The text that holds the schedule's rule: the pinned document's D4, or version 2's when the pinned one takes it word for word. */
+async function scheduleText(): Promise<string> {
+  const document = await text()
+  return /## D4\. The schedule\s+Version 2's, word for word/.test(document) ? readFile(V2_FILE, "utf8") : document
+}
+const ALLOWANCES = variantAllowancesFor(VARIANT_PROTOCOL as { version: number })
 const field = (document: string, name: string) => new RegExp(`^${name}: (.*)$`, "m").exec(document)?.[1]?.trim()
 const tokens = (value: number) => value.toLocaleString("en-US")
 
@@ -33,21 +41,21 @@ describe("the debate-variants protocol document", () => {
     expect(VARIANT_PROTOCOL.id).toBe(VARIANT_PROTOCOL_ID)
   })
 
-  test("its allowance literals are VARIANT_ALLOWANCES, with the sum and both margins", async () => {
+  test("its allowance literals are the ones its version sets (variantAllowancesFor), with the sum and both margins", async () => {
     const document = await text()
     for (const [name, value] of [
-      ["global", VARIANT_ALLOWANCES.global],
-      ["Blocks", VARIANT_ALLOWANCES.blocks],
-      ["prefix", VARIANT_ALLOWANCES.prefix],
-      ["continuation", VARIANT_ALLOWANCES.continuation],
-      ["run cap", VARIANT_ALLOWANCES.runCap],
+      ["global", ALLOWANCES.global],
+      ["Blocks", ALLOWANCES.blocks],
+      ["prefix", ALLOWANCES.prefix],
+      ["continuation", ALLOWANCES.continuation],
+      ["run cap", ALLOWANCES.runCap],
     ] as const) {
       expect(document, name).toContain(`| ${name} | **${tokens(value)}** |`)
     }
-    const sum = PAIRED_BLOCKS.length * (VARIANT_ALLOWANCES.prefix + VARIANT_ARMS.length * VARIANT_ALLOWANCES.continuation)
+    const sum = PAIRED_BLOCKS.length * (ALLOWANCES.prefix + VARIANT_ARMS.length * ALLOWANCES.continuation)
     expect(document).toContain(`= **${tokens(sum)}**`)
-    expect(document).toContain(`a margin of **${tokens(VARIANT_ALLOWANCES.blocks - sum)}** above it`)
-    expect(document).toContain(`a margin of **${tokens(VARIANT_ALLOWANCES.global - VARIANT_ALLOWANCES.blocks)}** above the`)
+    expect(document).toContain(`a margin of **${tokens(ALLOWANCES.blocks - sum)}** above it`)
+    expect(document).toContain(`a margin of **${tokens(ALLOWANCES.global - ALLOWANCES.blocks)}** above the`)
   })
 
   test("its arm table is VARIANT_ARM_OPTIONS", async () => {
@@ -68,7 +76,10 @@ describe("the debate-variants protocol document", () => {
   })
 
   test("its schedule is the sealed format's: three blocks, nine continuations, a draw from 0 to 11 by rejection", async () => {
-    const document = await text()
+    // The pinned version's D4 says so, in its own words or by taking version 2's word for word.
+    const pinned = (await text()).replace(/\s+/g, " ")
+    if (!pinned.includes("scheduled continuations")) expect(pinned).toContain("## D4. The schedule Version 2's, word for word: 3 blocks and 9 continuations")
+    const document = await scheduleText()
     expect(document).toContain(`exactly **${PAIRED_BLOCKS.length}** blocks and **${PAIRED_BLOCKS.length * VARIANT_ARMS.length}** scheduled continuations`)
     const flat = document.replace(/\s+/g, " ")
     expect(flat).toContain(`drawn again while it is 252 or more; the draw is \`d = byte mod ${VARIANT_DRAWS}\`, an integer from 0 to ${VARIANT_DRAWS - 1}`)

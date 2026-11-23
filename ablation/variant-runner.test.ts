@@ -525,7 +525,7 @@ describe("runVariantBlocks — rate limits follow the sealed protocol (protocol 
   })
 })
 
-describe("protocol v3 (draft): the sealed v3 allowances govern the run", () => {
+describe("protocol v3: the sealed v3 allowances govern the run", () => {
   /** Every continuation turn bills 100,000 tokens, so one continuation passes v2's 195,000 well before v3's 1,500,000. */
   const heavy = (input: RunVariantBlocksInput): RunVariantBlocksInput => ({
     ...input,
@@ -555,7 +555,7 @@ describe("protocol v3 (draft): the sealed v3 allowances govern the run", () => {
   })
 })
 
-describe("protocol v3 (draft): an unknown amount is contained (D9)", () => {
+describe("protocol v3: an unknown amount is contained (D9)", () => {
   /** The first turn of each listed (block, phase) reports no usage figure, so its request is settled unknown. */
   const unknownOnce = (input: RunVariantBlocksInput, at: readonly string[]): RunVariantBlocksInput => {
     const done = new Set<string>()
@@ -638,7 +638,7 @@ describe("protocol v3 (draft): an unknown amount is contained (D9)", () => {
   })
 })
 
-describe("protocol v3 (draft): at most five findings are carried into each continuation (D5b)", () => {
+describe("protocol v3: at most five findings are carried into each continuation (D5b)", () => {
   /** The prefix's pool gains six more canonical findings before the fork: two low, four high, so seven in all. */
   const widened: RunVariantBlocksInput["fork"] = (prepared, clock, branches) => {
     const base = prepared.record.findings[0]!
@@ -688,7 +688,7 @@ describe("protocol v3 (draft): at most five findings are carried into each conti
   })
 })
 
-describe("protocol v3 (draft): a stop by the tool-step cap is denied work only when its turn was left without an answer (D5b)", () => {
+describe("protocol v3: a stop by the tool-step cap is denied work only when its turn was left without an answer (D5b)", () => {
   const recordWith = (stepCapStops?: { stage: "judge" | "debate" | "discover"; slot: string; attempt: number; answered: boolean }[]) =>
     ({ findings: [], ledger: { unknownUsage: [], entries: [], ...(stepCapStops === undefined ? {} : { stepCapStops }) } }) as unknown as RunRecord
   const journalStop = { block: 1, phase: "baseline" as const, stage: "judge", slot: "judge", attempt: 1, cause: "step-cap" as const, reason: "stopped by the step cap" }

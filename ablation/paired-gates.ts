@@ -48,7 +48,8 @@
  * gate 14 the budget owner's authorization of the one run
  * `VARIANT_EVALUATION_RUN` names, under the frozen protocol `VARIANT_PROTOCOL`
  * pins. Gate 13 is CLOSED on the launcher's fake-only tests; `VARIANT_PROTOCOL`
- * pins version 2, frozen on 2026-11-20 (version 1, frozen on 2026-11-19, is the
+ * pins version 3, frozen on 2026-11-23 (version 2, frozen on 2026-11-20, is the
+ * protocol runs 2 and 3 ran under, and version 1, frozen on 2026-11-19, the
  * protocol run 1 ran under); gate 14 is OPEN, because the budget owner's
  * authorizations of run 1 (2026-11-19), run 2 and run 3 (both 2026-11-20) are
  * all used: each ran on 2026-11-20 and halted. `VARIANT_EVALUATION_RUN` now
@@ -402,11 +403,14 @@ export const EVALUATION_PROTOCOL = {
  * The frozen protocol a debate-variants run would be authorized under
  * (`ablation/DEBATE-VARIANTS.md`): where it lives, the id a debate-variants
  * schedule binds (`VARIANT_PROTOCOL_ID`), and the version and `frozen_hash`
- * the human froze on 2026-11-20: version 2, whose D9 makes a pre-body HTTP 429
- * a known zero that the relay re-sends (`variantProtocolRetriesRateLimits`).
- * Version 1, frozen on 2026-11-19 at `debate-variants-protocol.md`, stays
- * frozen as the protocol run 1 ran under. The pin authorizes nothing by
- * itself: gate 14 is the budget owner's authorization of a run, and it is OPEN.
+ * the human froze on 2026-11-23: version 3, whose rules the relay, journal and
+ * runner apply by version (`variantProtocolRules`): D5's raised allowances,
+ * D5b's work caps, D9's re-sends, containment and usage readings, and D6's
+ * recorded work. Version 2, frozen on 2026-11-20 at
+ * `debate-variants-protocol-v2.md`, stays frozen as the protocol runs 2 and 3
+ * ran under, and version 1, frozen on 2026-11-19 at `debate-variants-protocol.md`,
+ * as the protocol run 1 ran under. The pin authorizes nothing by itself: gate 14
+ * is the budget owner's authorization of a run, and it is OPEN.
  */
 export const VARIANT_PROTOCOL: {
   readonly path: string
@@ -414,10 +418,10 @@ export const VARIANT_PROTOCOL: {
   readonly version: number | null
   readonly frozenHash: string | null
 } = Object.freeze({
-  path: "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v2.md",
+  path: "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v3.md",
   id: VARIANT_PROTOCOL_ID,
-  version: 2,
-  frozenHash: "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180",
+  version: 3,
+  frozenHash: "sha256:efa867c6e611022c4f4eb425cb9142521ce3b48c34227d9933cac5a2c02a48f0",
 })
 
 /**
@@ -1074,8 +1078,8 @@ export const PAIRED_GATES: readonly PairedGate[] = [
     requires:
       `the budget owner freezes ${VARIANT_PROTOCOL_ID} at ${VARIANT_PROTOCOL.path}, records its version and frozen_hash in ` +
       `\`VARIANT_PROTOCOL\`, and authorizes run ${VARIANT_EVALUATION_RUN.run} (\`VARIANT_EVALUATION_RUN\`) of the three ` +
-      "debate-variants blocks' spend on the api-key route in ledger tokens: three continuations per block under " +
-      "VARIANT_ALLOWANCES, unchanged. One run only: the launcher creates " +
+      "debate-variants blocks' spend on the api-key route in ledger tokens: three continuations per block under the " +
+      "allowances its pinned version sets (`variantAllowancesFor`). One run only: the launcher creates " +
       `${VARIANT_EVALUATION_RUN.reservation} exclusively before it starts a host or a relay, and refuses while it exists on ` +
       "disk or is committed at HEAD. Gate 9 authorizes the routing evaluation only and never stands in for it, nor does " +
       "this gate for gate 9. No story closes it",

@@ -403,7 +403,7 @@ export interface VariantBinding {
   /** Present only when the continuation threw, as for `ExperimentBinding.failure`. */
   failure?: string
   /**
-   * PROTOCOL-mad-debate-variants v3 (draft), D5b: the work caps the run was held
+   * PROTOCOL-mad-debate-variants v3, D5b: the work caps the run was held
    * to, as the schedule sealed them. Absent before version 3.
    */
   caps?: { findingsCarried: number; toolSteps: number }

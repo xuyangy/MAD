@@ -1,9 +1,9 @@
 /**
  * The debate-variants protocol v2 against the code it describes: version 2 of
- * the same protocol id, frozen on 2026-11-20 and pinned in `VARIANT_PROTOCOL`,
- * whose D1–D8 are version 1's word for word and whose rate-limit rule is the
- * relay's `PROTOCOL_V2_RATE_LIMIT_RETRY`. Version 1 stays frozen, unchanged,
- * as the protocol run 1 ran under.
+ * the same protocol id, frozen on 2026-11-20, the protocol runs 2 and 3 ran
+ * under, whose D1–D8 are version 1's word for word and whose rate-limit rule is
+ * the relay's `PROTOCOL_V2_RATE_LIMIT_RETRY`. Version 1 stays frozen, unchanged,
+ * as the protocol run 1 ran under. `VARIANT_PROTOCOL` now pins version 3.
  */
 
 import { describe, expect, test } from "bun:test"
@@ -20,20 +20,21 @@ const V1 = join(REPO_ROOT, "_bmad-output/specs/spec-mad-orchestrator/debate-vari
 const V2 = join(REPO_ROOT, "_bmad-output/specs/spec-mad-orchestrator/debate-variants-protocol-v2.md")
 /** Version 1's frozen hash, as it was pinned from 2026-11-19 until version 2 was. */
 const V1_HASH = "sha256:c7f7ee681c49b71f47591cc465f3e3d94bf44c905a57003a64192e65a81908ec"
+/** Version 2's frozen hash, as it was pinned from 2026-11-20 until version 3 was. */
+const V2_HASH = "sha256:3bd40d57e698eebf59f91c27d495801ec8b6888a5d65dfc2b0e649bb164a3180"
 const field = (document: string, name: string) => new RegExp(`^${name}: (.*)$`, "m").exec(document)?.[1]?.trim()
 const section = (document: string, from: string, to: string) => document.slice(document.indexOf(from), document.indexOf(to))
 const flat = (text: string) => text.replace(/\s+/g, " ")
 
 describe("the debate-variants protocol v2", () => {
-  test("is version 2 of the same protocol, frozen on 2026-11-20 and the one VARIANT_PROTOCOL pins; version 1 stays frozen as it was", async () => {
+  test("is version 2 of the same protocol, frozen on 2026-11-20 as it was pinned; version 1 stays frozen as it was", async () => {
     const document = await readFile(V2, "utf8")
     expect(field(document, "id")).toBe(VARIANT_PROTOCOL_ID)
     expect(field(document, "status")).toBe("frozen")
     expect(field(document, "version")).toBe("2")
     expect(field(document, "frozen_on")).toBe("2026-11-20")
-    expect(join(REPO_ROOT, VARIANT_PROTOCOL.path)).toBe(V2)
-    expect(await readFrozenProtocol(V2)).toEqual({ ok: true, id: VARIANT_PROTOCOL_ID, version: 2, hash: VARIANT_PROTOCOL.frozenHash! })
-    expect(VARIANT_PROTOCOL.version).toBe(2)
+    expect(await readFrozenProtocol(V2)).toEqual({ ok: true, id: VARIANT_PROTOCOL_ID, version: 2, hash: V2_HASH })
+    expect(VARIANT_PROTOCOL.version).toBe(3)
     expect(await readFrozenProtocol(V1)).toEqual({ ok: true, id: VARIANT_PROTOCOL_ID, version: 1, hash: V1_HASH })
   })
 

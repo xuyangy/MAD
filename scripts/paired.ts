@@ -115,8 +115,8 @@
  * `--design debate-variants` (`ablation/DEBATE-VARIANTS.md`) runs on the api-key
  * route only; with `--provider-mode oauth` it is a flag refusal. Stage 1 then
  * checks the frozen protocol `VARIANT_PROTOCOL` pins (its file, id, version and
- * hash must all be the pin's; the shipped pin is version 2, frozen on
- * 2026-11-20),
+ * hash must all be the pin's; the shipped pin is version 3, frozen on
+ * 2026-11-23),
  * the gates of phase `debate-variants` (gates 13 and 14 and the shared
  * engineering gates 1, 2, 5 and 6; gate 9 never stands in for gate 14), and
  * `VARIANT_EVALUATION_RUN` by the shared run-identity rules, then reserves that
