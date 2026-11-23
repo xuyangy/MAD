@@ -755,7 +755,14 @@ export function parseManifest(value: unknown): Parsed<RunManifest> {
       !(VARIANT_ARMS as readonly string[]).includes(variant.arm) ||
       (variant.position !== "first" && variant.position !== "second" && variant.position !== "third") ||
       !isText(variant.prefixRunId) ||
-      ("failure" in variant && !isText(variant.failure))
+      ("failure" in variant && !isText(variant.failure)) ||
+      ("caps" in variant &&
+        (!isRecord(variant.caps) ||
+          Object.keys(variant.caps).sort().join(",") !== "findingsCarried,toolSteps" ||
+          !isCount(variant.caps.findingsCarried) ||
+          variant.caps.findingsCarried < 0 ||
+          !isCount(variant.caps.toolSteps) ||
+          variant.caps.toolSteps < 0))
     ) {
       return fail("has a malformed `variant`")
     }

@@ -52,6 +52,8 @@
 import type { Finding } from "../core/domain/finding.ts"
 import { bindSheetPage, classifyUpheld, readSheet, type SheetRead } from "./adjudication-read.ts"
 import { loadPrefixRecord } from "./labelled-read.ts"
+import { chooseCarried } from "./carry.ts"
+import { variantProtocolRules } from "./variants.ts"
 import type { ContinuationRead, Measure, VariantBlockRead, VariantReadOutcome } from "./variant-read.ts"
 
 export interface PrecisionInterval {
@@ -98,8 +100,19 @@ async function blockPrecision(read: VariantRead, block: VariantBlockRead, sheet:
   if (block.prefix.evidence.problem !== null) return all(`the block's prefix does not bind its arms: ${block.prefix.evidence.problem}`)
   const loaded = await loadPrefixRecord(read.root, read.schedule, { block: block.block, prefix: block.prefix.evidence })
   if (loaded.kind !== "loaded") return all(`the prefix record is ${loaded.kind}: ${loaded.reasons.join("; ")}`)
-  const pool = loaded.record.canonical
-  if (pool.kind !== "read") return all(`the prefix record holds no readable canonical pool: ${pool.why}`)
+  const whole = loaded.record.canonical
+  if (whole.kind !== "read") return all(`the prefix record holds no readable canonical pool: ${whole.why}`)
+  // Protocol v3 (D6): the page labels only the candidates D5b carried, chosen again from the same pool.
+  const caps = variantProtocolRules(read.schedule.protocol).caps
+  let kept: Set<string> | null = null
+  if (caps !== undefined) {
+    try {
+      kept = new Set(chooseCarried(whole.findings, caps.findingsCarried).carried)
+    } catch (error) {
+      return all(`the prefix's canonical pool cannot be ordered for carrying: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  const pool = kept === null ? whole : { ...whole, findings: whole.findings.filter((finding) => kept.has(finding.id)) }
   const page = bindSheetPage(sheet, block.block, loaded.record.runId, loaded.file, pool)
   if (page.kind !== "bound") return all(page.reasons.join("; "))
   const filled = page.rows.size === page.poolIds.size

@@ -11,6 +11,7 @@ import { join } from "node:path"
 import type { ZodType } from "zod"
 
 import { emptyTokenUsage } from "../core/domain/run-record.ts"
+import { forkPreparedReview } from "../core/run/review.ts"
 import { CODING_DISCOVERY_GENERALIST } from "../core/instructions/coding/discovery.ts"
 import type { BackendCapabilities, Envelope, ModelBackend } from "../core/ports/model-backend.ts"
 import { selectRoster } from "../core/roster/select.ts"
@@ -49,10 +50,10 @@ const FINDINGS = {
   ],
 }
 
-async function bundle() {
+async function bundle(version = 1, fork?: Parameters<typeof runVariantBlocks>[0]["fork"]) {
   const root = await tempDir()
   const dir = await tempDir()
-  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: 1\nfrozen_hash: PENDING\n---\n\n# test\n`
+  const pending = `---\nid: ${VARIANT_PROTOCOL_ID}\nstatus: frozen\nversion: ${version}\nfrozen_hash: PENDING\n---\n\n# test\n`
   const protocolFile = join(dir, "protocol.md")
   await writeFile(protocolFile, pending.replace("frozen_hash: PENDING", `frozen_hash: ${sha256(pending)}`))
   const resolved = selectRoster([candidate("anthropic", "claude-sonnet-4-5"), candidate("openai", "gpt-5")], { slots: 2, providerConfigKey: "provider" })
@@ -72,6 +73,7 @@ async function bundle() {
     worktree: WORKTREE,
     priorWarnings: resolved.warnings,
     clock: fakeClock(),
+    ...(fork === undefined ? {} : { fork }),
     backendFor: (): ModelBackend => ({
       capabilities: (): BackendCapabilities => ({ tools: true }),
       async runTurn<T>(slot: string, instructions: string, _prompt: string, schema: ZodType<T>): Promise<Envelope<T>> {
@@ -110,6 +112,75 @@ async function writeSheet(root: string, read: Extract<VariantReadOutcome, { kind
   }))
   await writeFile(join(root, ADJUDICATION_SHEET_FILE), JSON.stringify({ adjudicationSheetVersion: ADJUDICATION_SHEET_VERSION, scheduleHash: read.schedule.scheduleHash, blocks, ...extra }))
 }
+
+describe("precision under protocol v3: the page labels only the carried candidates (D6)", () => {
+  /** Each prefix pool gains six findings, two of them low, so D5b leaves two not carried. */
+  const widened: NonNullable<Parameters<typeof runVariantBlocks>[0]["fork"]> = (prepared, clock, branches) => {
+    const base = prepared.record.findings[0]!
+    const extra = Array.from({ length: 6 }, (_, index) => ({
+      ...structuredClone(base),
+      id: `extra-${index}`,
+      clusterId: `cluster-extra-${index}`,
+      severity: index < 2 ? ("low" as const) : ("high" as const),
+      history: [],
+    }))
+    prepared.record.findings.push(...extra)
+    prepared.record.pool.push(...extra)
+    return forkPreparedReview(prepared, clock, branches)
+  }
+
+  test("a page labelling every carried candidate is filled; a row for a candidate not carried refuses the page", async () => {
+    const { root, read, outcome } = await bundle(3, widened)
+    const carried = (block: number) => outcome.runs.find((run) => run.slot.block === block)!.run.record.findingsCarried!.carried
+    expect(carried(1)).toHaveLength(5)
+    await writeSheet(root, read, (block, id) => (carried(block).includes(id) ? "true-defect" : null))
+    const precision = await readVariantPrecision(read)
+    for (const block of precision.blocks) {
+      for (const arm of ["baseline", "references", "open-questions"]) {
+        const value = block.arms[arm]!
+        if (value.kind !== "measured") throw new Error(`${block.block} ${arm}: ${value.kind}`)
+        expect(value.value.filled).toBe(true)
+      }
+    }
+    await writeSheet(root, read, () => "true-defect")
+    const refused = await readVariantPrecision(read)
+    for (const block of refused.blocks) {
+      const value = block.arms.baseline!
+      expect(value.kind).toBe("missing")
+      if (value.kind === "missing") expect(value.reason).toContain("which the block's prefix pool of 5 canonical candidate(s) does not hold")
+    }
+  })
+
+  test("a prefix pool that cannot be ordered for carrying makes every arm's precision missing, naming why", async () => {
+    const { root, read, outcome } = await bundle(3, widened)
+    const carried = (block: number) => outcome.runs.find((run) => run.slot.block === block)!.run.record.findingsCarried!.carried
+    await writeSheet(root, read, (block, id) => (carried(block).includes(id) ? "true-defect" : null))
+    const runId = read.blocks[0]!.prefix.runId!
+    const file = join(root, "prefix", "0", runId, "record.json")
+    const record = JSON.parse(await readFile(file, "utf8"))
+    record.findings[1].clusterSeverity = "extreme"
+    await writeFile(file, JSON.stringify(record))
+    const precision = await readVariantPrecision(read)
+    for (const arm of ["baseline", "references", "open-questions"]) {
+      expect(precision.blocks[0]!.arms[arm]).toEqual({
+        kind: "missing",
+        reason: expect.stringContaining('the prefix\'s canonical pool cannot be ordered for carrying: `'),
+      })
+    }
+    expect(precision.blocks[1]!.arms.baseline!.kind).toBe("measured")
+  })
+
+  test("before version 3 the page labels the whole pool, as it always has", async () => {
+    const { root, read } = await bundle(1, widened)
+    await writeSheet(root, read, (_block, id) => (id === "extra-0" || id === "extra-1" ? null : "true-defect"))
+    const precision = await readVariantPrecision(read)
+    for (const block of precision.blocks) {
+      const value = block.arms.baseline!
+      if (value.kind !== "measured") throw new Error(value.kind)
+      expect(value.value.filled).toBe(false)
+    }
+  })
+})
 
 describe("precision from the blind sheet", () => {
   test("a filled page gives every bound arm TP, U, N and a filled interval; unresolved labels count in U", async () => {

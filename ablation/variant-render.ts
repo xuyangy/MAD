@@ -74,6 +74,8 @@ const count = (value: number) => String(value)
 const rateLimitText = (value: RateLimitCounts) =>
   `rate-limited ${value.rateLimited}, re-sent ${value.resent}, re-sends not issued ${value.resendsNotIssued}`
 
+const recallText = (value: { found: number; of: number; defectIds: string[] }) =>
+  `${value.found}/${value.of}${value.defectIds.length === 0 ? "" : ` (${value.defectIds.join(", ")})`}`
 const stepCapText = (value: StepCapCounts) => `${value.stopped} stopped, ${value.unanswered} left without an answer`
 
 /** The work-cap rows (protocol v3, D5b), printed only when the sealed protocol sets the caps. */
@@ -92,6 +94,9 @@ function prefixLines(prefix: PrefixRead): string[] {
     `    attempts ${measureText(prefix.attempts, count)}; executed-here tokens ${measureText(prefix.tokens, tokensText)}; unknown-usage turns ${measureText(prefix.unknownTurns, count)}`,
     ...rateLimitLines("    ", prefix.rateLimits),
     ...capLines("    ", prefix.stepCapStops),
+    ...(prefix.carriedRecall.kind === "not-applicable"
+      ? []
+      : [`    labels matched ${measureText(prefix.carriedRecall, (value) => `by the pool ${recallText(value.pool)}; by the carried findings ${recallText(value.carried)}`)}`]),
   ]
 }
 

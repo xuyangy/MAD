@@ -410,6 +410,14 @@ describe("the variant manifest binding", () => {
     expect(variantBindingProblem(schedule, { ...ok, position: "second" }, record)).toContain("is not a slot")
     expect(variantBindingProblem(schedule, { ...ok, options: { ...ok.options, debateReferences: true } }, record)).toContain("not the ones")
     expect(variantBindingProblem(schedule, { ...ok, prefixRunId: "other" }, record)).toContain("forkedFrom")
+    // Before version 3 a binding carries no caps; under it, exactly the sealed ones.
+    expect(variantBindingProblem(schedule, { ...ok, caps: { findingsCarried: 5, toolSteps: 12 } }, record)).toContain("work caps")
+    const v3 = (await sealed({ draw: 0, version: 3 })).schedule
+    const v3ok = { ...ok, scheduleHash: v3.scheduleHash, caps: { findingsCarried: 5, toolSteps: 12 } }
+    expect(variantBindingProblem(v3, v3ok, record)).toBeNull()
+    expect(variantBindingProblem(v3, { ...v3ok, caps: { findingsCarried: 4, toolSteps: 12 } }, record)).toContain("are not the ones the schedule sealed")
+    const { caps: _caps, ...uncapped } = v3ok
+    expect(variantBindingProblem(v3, uncapped, record)).toContain("work caps undefined")
   })
 
   test("parseManifest refuses a variant binding beside an experiment binding, foreign options and a debate-off policy", async () => {

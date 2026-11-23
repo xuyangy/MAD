@@ -51,7 +51,7 @@ import {
   type PairedBlocksOutcome,
   type RunPairedBlocksInput,
 } from "./paired.ts"
-import { START_MARKER_FILE, writeStartMarker } from "./schedule.ts"
+import { canonicalJson, START_MARKER_FILE, writeStartMarker } from "./schedule.ts"
 import { variantConfigProblem, verifyVariantSchedule, type VariantSchedule, type VariantSlot } from "./variant-schedule.ts"
 import { VARIANT_ARM_OPTIONS, VARIANT_ARMS, variantProtocolRules, type VariantArm, type VariantArmOptions } from "./variants.ts"
 
@@ -290,6 +290,7 @@ function variantDesign(
         prefixRunId,
         options: { ...options[slot.arm] },
         ...(failure === undefined ? {} : { failure }),
+        ...(rules.caps === undefined ? {} : { caps: { ...rules.caps } }),
       }
       const problem = variantBindingProblem(schedule, variant, record)
       return problem === null ? { ok: true, binding: { variant } } : { ok: false, reason: problem }
@@ -323,6 +324,9 @@ export function variantBindingProblem(schedule: VariantSchedule, variant: Varian
   }
   if (record.forkedFrom !== variant.prefixRunId) {
     return `its prefix \`${variant.prefixRunId}\` is not the run's forkedFrom \`${String(record.forkedFrom)}\``
+  }
+  if (canonicalJson(variant.caps) !== canonicalJson(schedule.config.caps)) {
+    return `its work caps ${canonicalJson(variant.caps)} are not the ones the schedule sealed, ${canonicalJson(schedule.config.caps)}`
   }
   return null
 }

@@ -42,6 +42,21 @@ describe("chooseCarried and carryFindings (D5b)", () => {
     for (const cap of [-1, 1.5, Number.NaN]) expect(() => chooseCarried(pool, cap)).toThrow("is not a whole number from 0")
   })
 
+  test("a finding whose order keys are malformed, or a repeated id, refuses the choice instead of mis-ordering it", () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ id: "", severity: "high" }, "a finding has no id"],
+      [{ id: "m", severity: "severe" }, '`m` has the severity "severe"'],
+      [{ id: "m", severity: "high", clusterSeverity: 3 }, "`m` has the cluster severity 3"],
+      [{ id: "m", severity: "high", coDiscovery: { raised: "2", answered: 3 } }, '`m` has the co-discovery count "2"'],
+      [{ id: "m", severity: "high", coDiscovery: { raised: 0, answered: 3 } }, "`m` has the co-discovery count 0"],
+      [{ id: "m", severity: "high", coDiscovery: null }, "`m` has the co-discovery count undefined"],
+    ]
+    for (const [bad, reason] of cases) {
+      expect(() => chooseCarried([finding("ok", "low", 1), bad as unknown as Finding], 5), reason).toThrow(reason)
+    }
+    expect(() => chooseCarried([finding("d", "low", 1), finding("d", "high", 1)], 5)).toThrow("a finding id is repeated")
+  })
+
   test("carryFindings removes the findings not carried, keeps the others' order and the pool, and records the choice", () => {
     const findings = [finding("x1", "low", 1), finding("x2", "critical", 1), finding("x3", "medium", 2), finding("x4", "high", 1)]
     const record = { findings: [...findings], pool: [...findings] } as unknown as RunRecord

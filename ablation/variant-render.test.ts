@@ -112,6 +112,7 @@ describe("renderVariantReport", () => {
       const shown = version === 3
       expect(text.includes("    findings not carried 0"), String(version)).toBe(shown)
       expect(text.includes("    step-cap stops 0 stopped, 0 left without an answer"), String(version)).toBe(shown)
+      expect(text.split("    labels matched by the pool ").length - 1, String(version)).toBe(shown ? 3 : 0)
       // Once per prefix and per continuation: three blocks of one prefix and three arms.
       expect(text.split("step-cap stops ").length - 1, String(version)).toBe(shown ? 12 : 0)
     }

@@ -65,7 +65,10 @@
  *   `findingsCarried` held to the sealed cap and the manifest's canonical
  *   findings; and each run's own step-cap stops and those left unanswered, from
  *   its ledger's `stepCapStops`, a stop inherited from the prefix (its
- *   `origin`) counted only for the prefix.
+ *   `origin`) counted only for the prefix. Each prefix also reports the planted
+ *   labels its whole canonical pool matches and those the carried findings
+ *   match (D6), whatever their verdict; a manifest's `variant.caps` must be the
+ *   sealed caps for the arm to be bound.
  * - **references arm**: position changes, those citing at least one valid
  *   entry, those flagged `shiftWithoutValidReference`, and the cited share,
  *   not applicable when no position changed.
@@ -99,7 +102,8 @@ import { verdictState, type VerdictState } from "./compare.ts"
 import { sealedVariantAllowances } from "./governor.ts"
 import { JOURNAL_FILE, replayPersistedJournal, variantJournalPolicy, type BilledRequest } from "./journal.ts"
 import { changeIdFor } from "./manifest.ts"
-import { loadPrefixRecord, scoreUpheld } from "./labelled-read.ts"
+import { loadPrefixRecord, scoreFindings, scoreUpheld } from "./labelled-read.ts"
+import { chooseCarried } from "./carry.ts"
 import { readPrefixEvidence, type PrefixReport } from "./paired-read.ts"
 import { readBundle, type ArmRow, type BundleReadOutcome } from "./read-bundle.ts"
 import { canonicalJson, readStatusLines, SLOT_STATUS_FILE, type SlotStatus } from "./schedule.ts"
@@ -172,6 +176,18 @@ export interface PrefixRead {
   rateLimits: Measure<RateLimitCounts>
   /** Protocol v3 (D5b): the prefix's own step-cap stops; not applicable before version 3. */
   stepCapStops: Measure<StepCapCounts>
+  /**
+   * Protocol v3 (D6): the planted labels matched by the prefix's whole canonical
+   * pool and by the findings D5b carries from it, whatever their verdict; not
+   * applicable before version 3.
+   */
+  carriedRecall: Measure<{ pool: RecallValue; carried: RecallValue }>
+}
+
+export interface RecallValue {
+  found: number
+  of: number
+  defectIds: string[]
 }
 
 export type Contrast =
@@ -256,13 +272,13 @@ async function read(
     // (`bindingProblems` refuses any arm while the evidence has a problem).
     const own = evidence.evidence !== null && evidence.evidence.scheduleHash === schedule.scheduleHash && evidence.evidence.block === block
     const prefixRunId = own && evidence.evidence!.prefixRunId.kind === "known" ? evidence.evidence!.prefixRunId.value : undefined
-    const prefix = await readPrefix(root, schedule, block, evidence, own, prefixRunId, journal)
+    const [prefix, choice] = await readPrefix(root, schedule, block, evidence, own, prefixRunId, journal, sealProblem, matcher)
 
     const continuations: ContinuationRead[] = []
     for (const arm of order) {
       const slot = schedule.slots.find((entry) => entry.block === block && entry.arm === arm)!
       const status = statuses.get(`${block}:${arm}`) ?? missing("no slot status line names this slot")
-      continuations.push(await readContinuation(slot, status, schedule, evidence, prefixRunId, rows, bundleProblem, journal, sealProblem, matcher))
+      continuations.push(await readContinuation(slot, status, schedule, evidence, prefixRunId, rows, bundleProblem, journal, sealProblem, matcher, choice))
     }
     blocks.push({ block, prefix, continuations, contrasts: contrastsOf(continuations) })
   }
@@ -574,11 +590,22 @@ async function readPrefix(
   own: boolean,
   runId: string | undefined,
   journal: JournalRows,
-): Promise<PrefixRead> {
+  sealProblem: string | null,
+  matcher: DefectMatcher,
+): Promise<[PrefixRead, CarriedChoice]> {
   const base = { block, evidence, ...(runId === undefined ? {} : { runId }) }
   if (!own) {
     const why = missing(`its prefix evidence is not this schedule's block ${block}: ${evidence.problem ?? "unreadable"}`)
-    return { ...base, attempts: why, rateLimits: rateLimitsOr(journal, why), tokens: why, unknownTurns: why, stepCapStops: capsOr(schedule, why) }
+    const read: PrefixRead = {
+      ...base,
+      attempts: why,
+      rateLimits: rateLimitsOr(journal, why),
+      tokens: why,
+      unknownTurns: why,
+      stepCapStops: capsOr(schedule, why),
+      carriedRecall: capsOr(schedule, why),
+    }
+    return [read, { kind: "unavailable", reason: why.reason }]
   }
   const attempts = attemptsOf(journal, block, "prefix", runId)
   const rateLimits = rateLimitsOf(journal, block, "prefix", runId)
@@ -586,8 +613,11 @@ async function readPrefix(
   const loaded = await loadPrefixRecord(root, schedule, { block, prefix: { problem: null, evidence: evidence.evidence } })
   if (loaded.kind !== "loaded") {
     const why = missing(`the prefix record is ${loaded.kind}: ${loaded.reasons.join("; ")}`)
-    return { ...base, attempts, rateLimits, tokens: why, unknownTurns: why, stepCapStops: capsOr(schedule, why) }
+    const read: PrefixRead = { ...base, attempts, rateLimits, tokens: why, unknownTurns: why, stepCapStops: capsOr(schedule, why), carriedRecall: capsOr(schedule, why) }
+    return [read, { kind: "unavailable", reason: why.reason }]
   }
+  const choice = carriedChoiceOf(loaded.record.canonical, schedule)
+  const carriedRecall = carriedRecallOf(loaded.record.canonical, choice, schedule, sealProblem, matcher)
   // The very file `loadPrefixRecord` resolved, contained and bound, read once
   // more for its ledger, and held to the same run id.
   const record = await parseRecordFile(loaded.file, null)
@@ -597,9 +627,19 @@ async function readPrefix(
       ? { ok: false as const, reason: `\`${loaded.file}\` names run \`${record.runId}\`, not the prefix \`${runId}\`` }
       : record.ledger
   if (!ledger.ok) {
-    return { ...base, attempts, rateLimits, tokens: missing(ledger.reason), unknownTurns: missing(ledger.reason), stepCapStops: capsOr(schedule, missing(ledger.reason)) }
+    const read: PrefixRead = {
+      ...base,
+      attempts,
+      rateLimits,
+      tokens: missing(ledger.reason),
+      unknownTurns: missing(ledger.reason),
+      stepCapStops: capsOr(schedule, missing(ledger.reason)),
+      carriedRecall,
+    }
+    return [read, choice]
   }
-  return { ...base, attempts, rateLimits, ...usageMeasures(ledger.ledger), stepCapStops: stepCapStopsOf(record.ok ? record.raw : {}, schedule, null) }
+  const read: PrefixRead = { ...base, attempts, rateLimits, ...usageMeasures(ledger.ledger), stepCapStops: stepCapStopsOf(record.ok ? record.raw : {}, schedule, null), carriedRecall }
+  return [read, choice]
 }
 
 // ---------------------------------------------------------------------------
@@ -624,6 +664,7 @@ function bindingProblems(row: ArmRow, slot: VariantSlot, schedule: VariantSchedu
   if (variant.block !== slot.block || variant.arm !== slot.arm || variant.position !== slot.position) {
     problems.push(`its \`variant\` names block ${variant.block} ${variant.arm} ${variant.position}, not this slot (${slot.block} ${slot.arm} ${slot.position})`)
   }
+  if (canonicalJson(variant.caps) !== canonicalJson(schedule.config.caps)) problems.push("its `variant.caps` are not the sealed schedule's work caps")
   if (evidence.problem !== null) problems.push(`its block's prefix evidence does not support it: ${evidence.problem}`)
   else if (variant.prefixRunId !== prefixRunId) problems.push(`its prefix \`${variant.prefixRunId}\` is not the block's prefix \`${prefixRunId}\``)
   const identity = manifest.identity
@@ -654,6 +695,7 @@ async function readContinuation(
   journal: JournalRows,
   sealProblem: string | null,
   matcher: DefectMatcher,
+  choice: CarriedChoice,
 ): Promise<ContinuationRead> {
   const unboundRateLimits = rateLimitsOr(journal, missing("this slot's evidence is not bound, so no journal rows are its own"))
   const unbound = (problem: string): ContinuationRead => ({ slot, status, problems: [problem], completed: false, rateLimits: unboundRateLimits })
@@ -682,11 +724,56 @@ async function readContinuation(
     rateLimits: rateLimitsOf(journal, slot.block, slot.arm, runId),
     measures: {
       ...measuresOf(slot.arm, row.findings, record.ledger, journal, slot.block, runId, sealProblem, matcher),
-      notCarried: notCarriedOf(record.raw, schedule, row.manifest.findings.canonicalIds),
+      notCarried: notCarriedOf(record.raw, schedule, row.manifest.findings.canonicalIds, choice),
       stepCapStops: stepCapStopsOf(record.raw, schedule, prefixRunId ?? null),
     },
     findings: row.findings,
   }
+}
+
+/** Protocol v3 (D5b): the carried and not-carried ids D5b's rule chooses from a block's prefix pool, or why it cannot. */
+type CarriedChoice = { kind: "chosen"; carried: string[]; notCarried: string[] } | { kind: "unavailable"; reason: string }
+
+/** D5b's choice made again from the prefix record's canonical pool; unavailable when the pool is unreadable or cannot be ordered. */
+function carriedChoiceOf(pool: { kind: "read"; findings: readonly Finding[] } | { kind: string; why?: string }, schedule: VariantSchedule): CarriedChoice {
+  const caps = capsOf(schedule)
+  if (caps === undefined) return { kind: "unavailable", reason: "the sealed protocol sets no work caps" }
+  if (pool.kind !== "read") return { kind: "unavailable", reason: `the prefix record holds no readable canonical pool: ${(pool as { why?: string }).why ?? pool.kind}` }
+  try {
+    return { kind: "chosen", ...chooseCarried((pool as { findings: readonly Finding[] }).findings, caps.findingsCarried) }
+  } catch (error) {
+    return { kind: "unavailable", reason: `the prefix's canonical pool cannot be ordered for carrying: ${messageOf(error)}` }
+  }
+}
+
+/**
+ * Protocol v3 (D6): the labels the prefix's canonical pool matches and the labels
+ * the findings carried from it (D5b's choice, made again from the same pool)
+ * match, each scored whatever its verdict.
+ */
+function carriedRecallOf(
+  pool: { kind: "read"; findings: readonly Finding[] } | { kind: string; why?: string },
+  choice: CarriedChoice,
+  schedule: VariantSchedule,
+  sealProblem: string | null,
+  matcher: DefectMatcher,
+): PrefixRead["carriedRecall"] {
+  if (capsOf(schedule) === undefined) return notApplicable("the sealed protocol sets no work caps (D5b is version 3's)")
+  if (sealProblem !== null) return missing(sealProblem)
+  if (choice.kind !== "chosen") return missing(choice.reason)
+  const findings = (pool as { findings: readonly Finding[] }).findings
+  const kept = new Set(choice.carried)
+  const score = (list: readonly Finding[]): RecallValue | string => {
+    const scored = scoreFindings(list, matcher)
+    if (scored.kind !== "measured") return scored.reason
+    const defectIds = [...new Set(scored.matches.map((match) => match.defectId))].sort()
+    return { found: defectIds.length, of: SEEDED_DEFECTS.length, defectIds }
+  }
+  const whole = score(findings)
+  if (typeof whole === "string") return missing(whole)
+  const carried = score(findings.filter((finding) => kept.has(finding.id)))
+  if (typeof carried === "string") return missing(carried)
+  return measured({ pool: whole, carried })
 }
 
 /** A protocol v3 measure's value when the caps apply, or not applicable when the sealed protocol sets none. */
@@ -703,10 +790,17 @@ const isIdList = (value: unknown): value is string[] => Array.isArray(value) && 
 /**
  * Protocol v3 (D5b): how many of the prefix's canonical findings a continuation
  * did not carry, from its record's `findingsCarried`. The record must name the
- * sealed cap, carry no more than it, hold no id in both lists, and carry exactly
- * the manifest's canonical findings; otherwise the count is missing.
+ * sealed cap, carry no more than it, hold no id in both lists, carry exactly
+ * the manifest's canonical findings, and list exactly the carried and
+ * not-carried ids, in order, that D5b chooses from the block's prefix pool
+ * (`choice`); otherwise the count is missing.
  */
-export function notCarriedOf(record: Record<string, unknown>, schedule: VariantSchedule, canonicalIds: readonly string[]): Measure<number> {
+export function notCarriedOf(
+  record: Record<string, unknown>,
+  schedule: VariantSchedule,
+  canonicalIds: readonly string[],
+  choice: CarriedChoice,
+): Measure<number> {
   const caps = capsOf(schedule)
   if (caps === undefined) return notApplicable("the sealed protocol sets no work caps (D5b is version 3's)")
   const carried = record.findingsCarried as Record<string, unknown> | null | undefined
@@ -724,6 +818,11 @@ export function notCarriedOf(record: Record<string, unknown>, schedule: VariantS
   }
   if (canonicalJson([...carried.carried].sort()) !== canonicalJson([...canonicalIds].sort())) {
     return missing("the record's carried findings are not the manifest's canonical findings")
+  }
+  // D5b: "the prefix pool and the chosen five are both recorded, so a reader can check the choice".
+  if (choice.kind !== "chosen") return missing(`the choice cannot be checked against the prefix pool: ${choice.reason}`)
+  if (canonicalJson(carried.carried) !== canonicalJson(choice.carried) || canonicalJson(carried.notCarried) !== canonicalJson(choice.notCarried)) {
+    return missing("the record's carried and not-carried findings are not the ones D5b chooses from the block's prefix pool")
   }
   return measured(carried.notCarried.length)
 }

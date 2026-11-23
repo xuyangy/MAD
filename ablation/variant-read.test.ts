@@ -671,13 +671,60 @@ describe("work caps (protocol v3, D5b)", () => {
     }
   })
 
+  test("under version 3 each prefix reports the labels its whole pool matches and those its carried findings match", async () => {
+    const { root } = await bundle({ version: 3, fork: widened })
+    // extra-0 is low and not carried; extra-2 is high and carried.
+    const [first, second] = [SEEDED_DEFECTS[0]!.id, SEEDED_DEFECTS[1]!.id]
+    const matcher: DefectMatcher = (defect, finding) =>
+      (defect.id === first && finding.id === "extra-0") || (defect.id === second && finding.id === "extra-2")
+    const result = await readVariantBundle(root, { matcher })
+    if (result.kind !== "read") throw new Error(result.reason)
+    for (const block of result.blocks) {
+      expect(block.prefix.carriedRecall).toEqual({
+        kind: "measured",
+        value: {
+          pool: { found: 2, of: SEEDED_DEFECTS.length, defectIds: [first, second].sort() },
+          carried: { found: 1, of: SEEDED_DEFECTS.length, defectIds: [second] },
+        },
+      })
+    }
+    const v1 = await bundle({ version: 1 })
+    for (const block of (await read(v1.root)).blocks) expect(block.prefix.carriedRecall.kind).toBe("not-applicable")
+  })
+
+  test("every v3 manifest records the sealed caps; caps another version's or a malformed one unbind the arm", async () => {
+    const { root } = await bundle({ version: 3 })
+    const file = await manifestFile(root, "baseline", 1)
+    const manifest = JSON.parse(await readFile(file, "utf8"))
+    expect(manifest.variant.caps).toEqual({ findingsCarried: 5, toolSteps: 12 })
+    manifest.variant.caps = { findingsCarried: 6, toolSteps: 12 }
+    await writeFile(file, JSON.stringify(manifest))
+    expect(cont(await read(root), 1, "baseline").problems).toContain("its `variant.caps` are not the sealed schedule's work caps")
+    manifest.variant.caps = { findingsCarried: -1, toolSteps: 12 }
+    await writeFile(file, JSON.stringify(manifest))
+    expect(cont(await read(root), 1, "baseline").problems.join(" ")).toContain("malformed `variant`")
+    delete manifest.variant.caps
+    await writeFile(file, JSON.stringify(manifest))
+    expect(cont(await read(root), 1, "baseline").problems).toContain("its `variant.caps` are not the sealed schedule's work caps")
+
+    const v2 = await bundle({ version: 2 })
+    const v2File = await manifestFile(v2.root, "baseline", 1)
+    const v2Manifest = JSON.parse(await readFile(v2File, "utf8"))
+    expect("caps" in v2Manifest.variant).toBe(false)
+    v2Manifest.variant.caps = { findingsCarried: 5, toolSteps: 12 }
+    await writeFile(v2File, JSON.stringify(v2Manifest))
+    expect(cont(await read(v2.root), 1, "baseline").problems).toContain("its `variant.caps` are not the sealed schedule's work caps")
+  })
+
   const v3 = { protocol: { version: 3 } } as unknown as Parameters<typeof notCarriedOf>[1]
   const v2 = { protocol: { version: 2 } } as unknown as Parameters<typeof notCarriedOf>[1]
   const choice = (extra: Record<string, unknown> = {}) => ({ findingsCarried: { cap: 5, carried: ["a", "b"], notCarried: ["c"], reason: "not carried", ...extra } })
 
-  test("notCarriedOf: the count when the record agrees with the sealed cap and the manifest; missing otherwise", () => {
-    expect(notCarriedOf(choice(), v3, ["b", "a"])).toEqual({ kind: "measured", value: 1 })
-    expect(notCarriedOf(choice(), v2, ["a", "b"]).kind).toBe("not-applicable")
+  const chosen = { kind: "chosen" as const, carried: ["a", "b"], notCarried: ["c"] }
+
+  test("notCarriedOf: the count when the record agrees with the sealed cap, the manifest and the prefix's choice; missing otherwise", () => {
+    expect(notCarriedOf(choice(), v3, ["b", "a"], chosen)).toEqual({ kind: "measured", value: 1 })
+    expect(notCarriedOf(choice(), v2, ["a", "b"], chosen).kind).toBe("not-applicable")
     const reasons: [Record<string, unknown>, readonly string[], string][] = [
       [{}, ["a", "b"], "carries no `findingsCarried`"],
       [{ findingsCarried: { cap: 5, carried: "a", notCarried: [], reason: "" } }, ["a"], "is malformed"],
@@ -688,9 +735,51 @@ describe("work caps (protocol v3, D5b)", () => {
       [choice(), ["a", "c"], "are not the manifest's canonical findings"],
     ]
     for (const [record, ids, reason] of reasons) {
-      const result = notCarriedOf(record, v3, ids)
+      const result = notCarriedOf(record, v3, ids, chosen)
       expect(result.kind, reason).toBe("missing")
       if (result.kind === "missing") expect(result.reason, reason).toContain(reason)
+    }
+    // Against the prefix's choice: another order, another carried set, a finding left out or invented, or no choice.
+    const against: [Record<string, unknown>, readonly string[], Parameters<typeof notCarriedOf>[3], string][] = [
+      [choice({ carried: ["b", "a"] }), ["a", "b"], chosen, "are not the ones D5b chooses"],
+      [choice({ carried: ["a", "d"], notCarried: ["c"] }), ["a", "d"], chosen, "are not the ones D5b chooses"],
+      [choice({ notCarried: [] }), ["a", "b"], chosen, "are not the ones D5b chooses"],
+      [choice({ notCarried: ["c", "z"] }), ["a", "b"], chosen, "are not the ones D5b chooses"],
+      [choice(), ["a", "b"], { kind: "unavailable", reason: "no pool" }, "the choice cannot be checked against the prefix pool: no pool"],
+    ]
+    for (const [record, ids, given, reason] of against) {
+      const result = notCarriedOf(record, v3, ids, given)
+      expect(result.kind, reason).toBe("missing")
+      if (result.kind === "missing") expect(result.reason, reason).toContain(reason)
+    }
+  })
+
+  test("a continuation whose recorded choice is not the prefix pool's, or a prefix pool that cannot be ordered, makes the counts missing", async () => {
+    const { root } = await bundle({ version: 3, fork: widened })
+    // A continuation recording another choice.
+    const [run] = await readdir(join(root, "baseline", "0"))
+    const recordFile = join(root, "baseline", "0", run!, "record.json")
+    const record = JSON.parse(await readFile(recordFile, "utf8"))
+    record.findingsCarried.notCarried = [...record.findingsCarried.notCarried].reverse()
+    await writeFile(recordFile, JSON.stringify(record))
+    const swapped = await read(root)
+    expect(cont(swapped, 1, "baseline").measures!.notCarried).toEqual({
+      kind: "missing",
+      reason: "the record's carried and not-carried findings are not the ones D5b chooses from the block's prefix pool",
+    })
+    expect(cont(swapped, 1, "references").measures!.notCarried).toEqual({ kind: "measured", value: 2 })
+    // A prefix pool holding a finding with an unknown severity cannot be ordered.
+    const prefix = swapped.blocks[1]!.prefix.runId!
+    const prefixFile = join(root, "prefix", "1", prefix, "record.json")
+    const prefixRecord = JSON.parse(await readFile(prefixFile, "utf8"))
+    prefixRecord.findings[0].severity = "severe"
+    await writeFile(prefixFile, JSON.stringify(prefixRecord))
+    const unordered = await read(root)
+    const why = 'the prefix\'s canonical pool cannot be ordered for carrying: `finding-8` has the severity "severe"'
+    expect(unordered.blocks[1]!.prefix.carriedRecall).toEqual({ kind: "missing", reason: why })
+    for (const entry of unordered.blocks[1]!.continuations) {
+      expect(entry.problems).toEqual([])
+      expect(entry.measures!.notCarried).toEqual({ kind: "missing", reason: `the choice cannot be checked against the prefix pool: ${why}` })
     }
   })
 

@@ -18,7 +18,7 @@
  * AD-1: this tree may import from `core/`. Nothing under `core/` imports it.
  */
 
-import { effectiveSeverity, severityRank, type Finding } from "../core/domain/finding.ts"
+import { effectiveSeverity, SEVERITIES, severityRank, type Finding } from "../core/domain/finding.ts"
 import type { RunRecord } from "../core/domain/run-record.ts"
 
 /** The reason every finding not carried is recorded with. */
@@ -42,9 +42,38 @@ export function carriedOrder(a: Finding, b: Finding): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-/** The canonical ids carried, in the order chosen, and the ids not carried, in that same order. */
+/**
+ * Why a finding cannot be placed in D5b's order, or `null`: a non-empty id, a
+ * known severity, a known cluster severity when present, and a whole
+ * co-discovery count from 1 when present. A record read from disk may hold
+ * anything, and a malformed key would mis-order the pool silently.
+ */
+export function carryKeyProblem(finding: Finding): string | null {
+  const value = finding as unknown as Record<string, unknown>
+  if (typeof value.id !== "string" || value.id.length === 0) return "a finding has no id"
+  if (!(SEVERITIES as readonly unknown[]).includes(value.severity)) return `\`${value.id}\` has the severity ${JSON.stringify(value.severity)}`
+  if (value.clusterSeverity !== undefined && !(SEVERITIES as readonly unknown[]).includes(value.clusterSeverity)) {
+    return `\`${value.id}\` has the cluster severity ${JSON.stringify(value.clusterSeverity)}`
+  }
+  if (value.coDiscovery !== undefined) {
+    const raised = (value.coDiscovery as Record<string, unknown> | null)?.raised
+    if (!Number.isInteger(raised) || (raised as number) < 1) return `\`${value.id}\` has the co-discovery count ${JSON.stringify(raised)}`
+  }
+  return null
+}
+
+/**
+ * The canonical ids carried, in the order chosen, and the ids not carried, in
+ * that same order. Throws on a cap that is not a whole number from 0, on a
+ * finding `carryKeyProblem` refuses, and on a repeated id.
+ */
 export function chooseCarried(findings: readonly Finding[], cap: number): { carried: string[]; notCarried: string[] } {
   if (!Number.isInteger(cap) || cap < 0) throw new Error(`the findings cap ${String(cap)} is not a whole number from 0`)
+  for (const finding of findings) {
+    const problem = carryKeyProblem(finding)
+    if (problem !== null) throw new Error(problem)
+  }
+  if (new Set(findings.map((finding) => finding.id)).size !== findings.length) throw new Error("a finding id is repeated")
   const ordered = [...findings].sort(carriedOrder).map((finding) => finding.id)
   return { carried: ordered.slice(0, cap), notCarried: ordered.slice(cap) }
 }

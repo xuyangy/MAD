@@ -1108,7 +1108,15 @@ function readArms(block: PairedBlock, matcher: DefectMatcher): ArmLabelRead[] {
  * caller has already established that the bundle reviewed the labelled change.
  */
 export function scoreUpheld(findings: readonly Finding[], matcher: DefectMatcher): ArmLabelResult {
-  const upheld = findings.filter((finding) => verdictState(finding) === "upheld")
+  return scoreFindings(findings.filter((finding) => verdictState(finding) === "upheld"), matcher)
+}
+
+/**
+ * Every given finding scored against the planted labels, whatever its verdict:
+ * `scoreUpheld`'s rules on a list the caller chose, such as a prefix's pool. The
+ * result's `upheld` is the size of that list.
+ */
+export function scoreFindings(upheld: readonly Finding[], matcher: DefectMatcher): ArmLabelResult {
   for (const finding of upheld) {
     const problem = findingProblem(finding)
     if (problem !== null) return { kind: "unavailable", reason: `upheld finding \`${fieldText(finding.id)}\` ${problem}` }
