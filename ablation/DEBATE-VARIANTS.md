@@ -15,12 +15,15 @@ needs the human's scope and budget.
 
 ## Prerequisite
 
-The paired runner (`ablation/paired.ts`) forks a prepared review into two continuations that differ
-only in the routing policy (`shipped` or `debate-off`). The comparison below needs continuations
-that differ only in the debate options, under the `shipped` policy, and for both variants at once a
-three-way fork. That runner change has to be built and reviewed before any comparison runs. Until
-then, `runArm` (`ablation/arms.ts`) runs a single arm with a variant on, which is enough for
-scripted checks and not a matched comparison.
+The comparison needs continuations that differ only in the debate options, under the `shipped`
+policy, and for both variants at once a three-way fork. `runVariantBlocks`
+(`ablation/variant-runner.ts`) is that runner: for each block it prepares one review, forks it into the
+three continuations, and runs them in the order a sealed schedule (`ablation/variant-schedule.ts`)
+fixes, each with its arm's debate options. It is distinct from the two-arm routing evaluation
+(`ablation/paired.ts`), whose continuations differ only in the routing policy (`shipped` or
+`debate-off`). `runArm` (`ablation/arms.ts`) still runs a single arm with a variant on, for scripted
+checks; it is not a matched comparison. The runner existing authorizes nothing: every live run needs
+the human's scope and budget (gate 14 in `ablation/paired-gates.ts`).
 
 ## Design
 
@@ -90,3 +93,8 @@ A variant becomes a default only if all of these hold:
 
 Anything else leaves the variant opt-in. The outcome is published either way, with every block's
 figures, in the form `ablation/EVALUATION.md` uses.
+
+## Results
+
+Debate-variants run 4, the first run whose three blocks all completed, is reported with every block's
+figures in [`DEBATE-VARIANTS-RESULTS.md`](DEBATE-VARIANTS-RESULTS.md). Neither variant was promoted.
