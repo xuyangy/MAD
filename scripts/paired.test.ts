@@ -3450,11 +3450,11 @@ describe("--design debate-variants", () => {
     expect(block1).toMatch(/shared prefix [^\n]*\n    attempts [^\n]*\n    rate limits rate-limited 1, re-sent 1, re-sends not issued 0\n/)
   })
 
-  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), run 4's authorized two-provider roster passes, run 4 is reserved under the pinned v3, and the relay routes each provider under v3's rules", async () => {
+  test("with the shipped table and the committed protocol (fakes only, a temporary reservation root), the pinned v3 and run 4's two-provider roster pass and gate 14 refuses at stage 1: runs 1 to 4 used their authorizations", async () => {
     const env = await setup()
     const real = join(REPO_ROOT, VARIANT_EVALUATION_RUN.reservation)
     const before = existsSync(real) ? await readFile(real, "utf8") : null
-    // The roster gate 14's evidence names, as --provider-id groups whose ids are not the host's built-in providers'
+    // The roster run 4 ran on, as --provider-id groups whose ids are not the host's built-in providers'
     // (`google` is one, which the measured host refuses at stage 2); the credentials are markers, not keys.
     const routerModels = ["nvidia/nemotron-3.5-super-vl:free", "baidu/ernie-5.5-flash-preview:free"]
     const googleModels = ["gemini-3.5-flash-lite"]
@@ -3465,36 +3465,20 @@ describe("--design debate-variants", () => {
       ...googleModels.flatMap((model) => ["--provider-model", model]),
     ]
     const argv = namedArgv(env.directory, env.out, flags, ["--design", "debate-variants"]).map((arg) => (arg === NAMED_PIN ? "router/nvidia/nemotron-3.5-super-vl:free" : arg))
-    const { overrides, meter } = overridesFor(env, {
+    const { overrides, host, meter } = overridesFor(env, {
       env: { OPENROUTER_API_KEY: ROUTER_KEY, GEMINI_API_KEY: GOOGLE_KEY },
       enumerate: async () => [...routerModels.map((model) => candidate("router", model)), ...googleModels.map((model) => candidate("gemini-api", model))],
     })
     const result = await captured(() => main(argv, overrides))
-    expect(result.code, result.text).toBe(0)
+    expect(result.code).toBe(1)
     expect(result.text).toContain(`PASS  frozen protocol`)
     expect(result.text).toContain(`${VARIANT_PROTOCOL.id} v${VARIANT_PROTOCOL.version} ${VARIANT_PROTOCOL.frozenHash}, the protocol \`VARIANT_PROTOCOL\` pins`)
-    expect(result.text).not.toContain("REFUSED")
-    expect(JSON.parse(await readFile(reservationFile(env), "utf8"))).toMatchObject({
-      run: 4,
-      design: "debate-variants",
-      protocol: { version: 3, hash: VARIANT_PROTOCOL.frozenHash },
-      pins: ["router/nvidia/nemotron-3.5-super-vl:free"],
-      providers: [
-        { id: "router", url: ROUTER_URL, keyEnv: "OPENROUTER_API_KEY", models: routerModels },
-        { id: "gemini-api", url: GOOGLE_URL, keyEnv: "GEMINI_API_KEY", models: googleModels },
-      ],
-    })
-    expect(meter.started).toEqual([
-      {
-        upstreams: [
-          { id: "router", url: ROUTER_URL, credential: ROUTER_KEY },
-          { id: "gemini-api", url: GOOGLE_URL, credential: GOOGLE_KEY },
-        ],
-        rateLimitRetry: PROTOCOL_V3_RESEND,
-        usageReading: "additive",
-      },
-    ])
-    // The repository's own reservation is left as it was, whether or not a real run has made it.
+    expect(result.text).toContain("PASS  managed host provider block")
+    expect(result.text).toContain("REFUSED: gate 14 (debate-variants evaluation spend authorization) is OPEN")
+    expect(existsSync(reservationFile(env))).toBe(false)
+    expect(host.started).toEqual([])
+    expect(meter.started).toEqual([])
+    // The repository's own reservation is left as it was.
     expect(existsSync(real) ? await readFile(real, "utf8") : null).toBe(before)
   })
 
@@ -3861,10 +3845,11 @@ describe("--check: stages 1 to 3 against the real host and providers, nothing re
     expect(parseFlags([...checkArgv({ directory: "/w", out: "/o" }), "--check"]).problems).toContain("--check was given 2 times. Pass it once.")
   })
 
-  test("with the shipped table (gate 14 CLOSED on run 4's authorization), every stage passes, nothing is consulted as if closed, and nothing is reserved", async () => {
+  test("with gate 14 CLOSED (a table holding a new authorization), every stage passes, nothing is consulted as if closed, and nothing is reserved", async () => {
     const env = await setup()
     const provider = healthy()
-    const { overrides, host } = overridesFor(env, { env: NAMED_ENV, enumerate: namedCandidates, providerFetch: provider.providerFetch })
+    const reclosed = PAIRED_GATES.map((gate) => (gate.number === 14 ? { ...gate, status: "CLOSED" as const, evidence: "injected" } : gate))
+    const { overrides, host } = overridesFor(env, { env: NAMED_ENV, enumerate: namedCandidates, providerFetch: provider.providerFetch, gates: reclosed })
     const result = await captured(() => main(checkArgv(env), overrides))
     expect(result.code, result.text).toBe(0)
     expect(result.text).not.toContain("--check consults it as if closed")
@@ -3874,12 +3859,13 @@ describe("--check: stages 1 to 3 against the real host and providers, nothing re
     expect(host.stops()).toBe(1)
   })
 
-  test("with gate 14 OPEN, every stage passes, each provider is reached for its model list only, and nothing is reserved, scheduled or run", async () => {
+  test("with the shipped table (gate 14 OPEN) and a reservation root holding no reservation, every stage passes, the relay routes each named provider under v3's rules, each provider is reached for its model list only, and nothing is reserved, scheduled or run", async () => {
     const env = await setup()
     const provider = healthy()
-    // The shipped table with gate 14 reopened: --check consults an OPEN authorization gate as if closed.
-    const reopened = PAIRED_GATES.map((gate) => (gate.number === 14 ? { ...gate, status: "OPEN" as const, evidence: undefined } : gate))
-    const { overrides, host, meter, backend } = overridesFor(env, { env: NAMED_ENV, enumerate: namedCandidates, providerFetch: provider.providerFetch, gates: reopened })
+    // --check consults an OPEN authorization gate as if closed. The temporary reservation root models a run whose
+    // reservation is unused; in the repository run 4's reservation is committed, and stage 1 refuses --check on it.
+    expect(PAIRED_GATES.find((gate) => gate.number === 14)!.status).toBe("OPEN")
+    const { overrides, host, meter, backend } = overridesFor(env, { env: NAMED_ENV, enumerate: namedCandidates, providerFetch: provider.providerFetch })
     const result = await captured(() => main(checkArgv(env), overrides))
     expect(result.code, result.text).toBe(0)
     expect(result.text).toContain("check: gate 14 (debate-variants evaluation spend authorization) is OPEN; --check consults it as if closed")
@@ -3901,7 +3887,18 @@ describe("--check: stages 1 to 3 against the real host and providers, nothing re
     expect(result.text).not.toContain("RELAY EVENTS NOT WRITTEN")
     expect(host.started).toHaveLength(1)
     expect(host.stops()).toBe(1)
-    expect(meter.started).toHaveLength(1)
+    // Stage 2 starts the relay as a live launch does: one route per --provider-id group, under the pinned v3's re-sends
+    // and additive usage reading.
+    expect(meter.started).toEqual([
+      {
+        upstreams: [
+          { id: "router", url: ROUTER_URL, credential: ROUTER_KEY },
+          { id: "google", url: GOOGLE_URL, credential: GOOGLE_KEY },
+        ],
+        rateLimitRetry: PROTOCOL_V3_RESEND,
+        usageReading: "additive",
+      },
+    ])
     expect(meter.stops()).toBe(1)
     expect(backend.calls).toEqual([])
     for (const key of [ROUTER_KEY, GOOGLE_KEY]) expect(result.text).not.toContain(key)
