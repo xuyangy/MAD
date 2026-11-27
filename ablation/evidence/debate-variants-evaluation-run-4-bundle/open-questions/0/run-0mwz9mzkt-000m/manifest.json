@@ -1,0 +1,1423 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "protocolVersion": {
+      "kind": "known",
+      "value": 3
+    },
+    "protocolHash": {
+      "kind": "known",
+      "value": "sha256:efa867c6e611022c4f4eb425cb9142521ce3b48c34227d9933cac5a2c02a48f0"
+    },
+    "fixtureVersion": {
+      "kind": "known",
+      "value": "labelled-change-1"
+    },
+    "fixtureHash": {
+      "kind": "known",
+      "value": "sha256:76523deb36aee41eb6ce9aaf1f9a51efbde5b404f839b1b20483016968fd848d"
+    },
+    "codeRevision": {
+      "kind": "known",
+      "value": {
+        "commit": "15c6a66173e00279d25209b894f57b98775f12d1",
+        "dirty": false,
+        "entries": []
+      }
+    },
+    "armId": "open-questions",
+    "repeatId": 0,
+    "changeId": {
+      "description": "feat(billing): add order refunds (fixture change, seeded defects)",
+      "files": [
+        "src/billing/refund.ts",
+        "src/billing/ledger.ts",
+        "src/billing/refund-notice.ts"
+      ],
+      "diffHash": "sha256:cea5679939f5cb4ccd90230a4eddde861119f375ced04cad474fc2b0ec57e213"
+    }
+  },
+  "run": {
+    "runId": "run-0mwz9mzkt-000m",
+    "forkedFrom": {
+      "kind": "known",
+      "value": "run-0mwz9m2xo-0001"
+    },
+    "startedAt": "2026-11-27T17:38:27.804Z",
+    "finishedAt": {
+      "kind": "known",
+      "value": "2026-11-27T17:42:06.688Z"
+    }
+  },
+  "roster": {
+    "requested": 3,
+    "filled": 3,
+    "answered": 3,
+    "distinctLineages": 1,
+    "providers": [
+      "router",
+      "gemini-api"
+    ],
+    "slots": [
+      {
+        "slot": "discovery-1",
+        "providerId": "router",
+        "modelId": "nvidia/nemotron-3.5-super-vl:free",
+        "identity": "nemotron-3.5-super-vl:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-2",
+        "providerId": "gemini-api",
+        "modelId": "gemini-3.5-flash-lite",
+        "identity": "gemini-3.5-flash-lite",
+        "lineage": {
+          "lineage": "gemini",
+          "label": "Gemini (Google)",
+          "verified": true
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      },
+      {
+        "slot": "discovery-3",
+        "providerId": "router",
+        "modelId": "baidu/ernie-5.5-flash-preview:free",
+        "identity": "ernie-5.5-flash-preview:free",
+        "lineage": {
+          "lineage": "unverified",
+          "label": "lineage unverified",
+          "verified": false
+        },
+        "toolcall": true,
+        "alsoAvailableVia": []
+      }
+    ],
+    "lensSlots": [],
+    "skippedForBudget": []
+  },
+  "dials": {
+    "threshold": 0.8,
+    "maxRounds": 3,
+    "maxConcurrency": 4,
+    "cap": 1800000,
+    "shares": {
+      "discover": 0.3,
+      "debate": 0.65,
+      "judge": 1
+    },
+    "preset": {
+      "kind": "unknown",
+      "why": "the caller named no preset"
+    },
+    "routingPolicy": "shipped"
+  },
+  "spend": {
+    "perStage": [
+      {
+        "stage": "discover",
+        "spent": 46646,
+        "total": 46646,
+        "ceiling": 540000
+      },
+      {
+        "stage": "debate",
+        "spent": 45079,
+        "total": 91725,
+        "ceiling": 1170000
+      },
+      {
+        "stage": "judge",
+        "spent": 226099,
+        "total": 317824,
+        "ceiling": 1800000
+      }
+    ],
+    "total": {
+      "input": 190491,
+      "output": 11245,
+      "reasoning": 18964,
+      "cacheRead": 97124,
+      "cacheWrite": 0
+    },
+    "usageCompleteness": "complete",
+    "unknownUsage": [],
+    "unknownUsageCount": 0,
+    "exposure": "quantified",
+    "origin": {
+      "attributed": {
+        "tokens": {
+          "input": 190491,
+          "output": 11245,
+          "reasoning": 18964,
+          "cacheRead": 97124,
+          "cacheWrite": 0
+        },
+        "turns": 27,
+        "unknown": 0
+      },
+      "executedHere": {
+        "tokens": {
+          "input": 169979,
+          "output": 8327,
+          "reasoning": 13652,
+          "cacheRead": 79220,
+          "cacheWrite": 0
+        },
+        "turns": 24,
+        "unknown": 0
+      },
+      "inherited": {
+        "tokens": {
+          "input": 20512,
+          "output": 2918,
+          "reasoning": 5312,
+          "cacheRead": 17904,
+          "cacheWrite": 0
+        },
+        "turns": 3,
+        "unknown": 0
+      }
+    }
+  },
+  "status": {
+    "completion": "degraded",
+    "cancelledAt": {
+      "kind": "unknown",
+      "why": "the run was never cancelled"
+    },
+    "warnings": [
+      {
+        "code": "provider-fan-out",
+        "stage": "roster",
+        "message": "This review sends the change to 2 provider(s): router, gemini-api. Models: router/nvidia/nemotron-3.5-super-vl:free, gemini-api/gemini-3.5-flash-lite, router/baidu/ernie-5.5-flash-preview:free.",
+        "disclosure": true,
+        "origin": {
+          "runId": "run-0mwz9m2xo-0001",
+          "warning": 0
+        }
+      },
+      {
+        "code": "roster-lineage-unverified",
+        "stage": "roster",
+        "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+        "disclosure": false,
+        "origin": {
+          "runId": "run-0mwz9m2xo-0001",
+          "warning": 1
+        }
+      },
+      {
+        "code": "roster-lineage-unverified",
+        "stage": "roster",
+        "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+        "disclosure": false,
+        "origin": {
+          "runId": "run-0mwz9m2xo-0001",
+          "warning": 2
+        }
+      },
+      {
+        "code": "roster-single-lineage",
+        "stage": "roster",
+        "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 1 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), Gemini (Google), baidu/ernie-5.5-flash-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+        "disclosure": false,
+        "origin": {
+          "runId": "run-0mwz9m2xo-0001",
+          "warning": 3
+        }
+      },
+      {
+        "code": "model-dropped-out",
+        "stage": "judge",
+        "message": "JUDGE TURN LOST: `gemini-api/gemini-3.5-flash-lite` (slot discovery-2) failed twice on the fact-check step and the run continued without it. Any finding it was asked about is decided on what the other steps produced, which is less than it should have been. (StructuredOutputError: Model did not produce structured output)",
+        "disclosure": false
+      },
+      {
+        "code": "blame-unavailable",
+        "stage": "judge",
+        "message": "MAD COULD NOT RUN `git blame`: 4 attempt(s) failed, so no citation was produced for those findings, and any verdict reached on them was reached without the repository's own record of who last changed the lines they cite. THIS IS NOT \"the history contradicts nothing\" — nothing was read either way. A bad path, a line past the end of a file, an uncommitted line and a shallow clone all land here. Failures: src/billing/refund.ts:21-21 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD; src/billing/refund.ts:37-43 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD; src/billing/refund.ts:47-53 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD; src/billing/refund.ts:26-29 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD.",
+        "disclosure": false
+      }
+    ],
+    "routeCounts": {
+      "kind": "ran",
+      "counts": {
+        "toDebate": 5,
+        "toJudge": 0,
+        "toJudgeAtThreshold": 0,
+        "toJudgeNoPrior": 0
+      }
+    },
+    "debateCounts": {
+      "kind": "ran",
+      "counts": {
+        "debated": 5,
+        "converged": 5,
+        "convergedUncontested": 0,
+        "convergedUnsure": 0,
+        "stalled": 0,
+        "cap": 0,
+        "unresolved": 0,
+        "rounds": 1,
+        "turns": 3,
+        "attempts": 3
+      }
+    },
+    "judgeCounts": {
+      "kind": "ran",
+      "counts": {
+        "judged": 5,
+        "adjudicated": 5,
+        "verifiedIndependently": 0,
+        "factChecksDroppedOut": 1,
+        "notExamined": 0,
+        "withdrawnByAuthor": 0,
+        "upheld": 5,
+        "ruledInvalid": 0,
+        "notAdjudicated": 0,
+        "unresolved": 0,
+        "unresolvedByCancellation": 0,
+        "factChecksUnverified": 0,
+        "factChecksMadExecuted": 0,
+        "turns": 20,
+        "attempts": 21
+      }
+    }
+  },
+  "findings": {
+    "pool": [
+      {
+        "id": "finding-0mwz9mzkr-0002",
+        "claim": "SQL injection: `req.orderId` is interpolated directly into a query string at refund.ts:21, allowing an attacker to alter or read arbitrary charge rows.",
+        "reasoning": "The query uses template literal interpolation `` `... where order_id = '${req.orderId}'`' `` instead of a parameterized `$1` placeholder like the query at line 26 does. A malicious orderId such as `x' OR '1'='1` returns arbitrary charges, and `'; DELETE FROM charges;--` could destroy data.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 21,
+          "endLine": 22
+        },
+        "severity": "high",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "SQL injection: `req.orderId` is interpolated directly into a query string at refund.ts:21, allowing an attacker to alter or read arbitrary charge rows."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwz9mzkr-000d (cluster-1)"
+          }
+        ],
+        "clusterId": "cluster-1"
+      },
+      {
+        "id": "finding-0mwz9mzkr-0003",
+        "claim": "Connection leak on the no-charge early return at refund.ts:24 — `conn.release()` is never called.",
+        "reasoning": "When `rows[0]` is falsy the function returns `{ ok: false }` without releasing the connection acquired at line 18, leaking a DB connection on every refund for an order with no charge.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 24,
+          "endLine": 24
+        },
+        "severity": "medium",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Connection leak on the no-charge early return at refund.ts:24 — `conn.release()` is never called."
+          }
+        ],
+        "clusterId": "cluster-2",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-0004",
+        "claim": "`appendLedgerEntry` is called without `await` at refund.ts:37, so the ledger insert races `conn.release()` and rejections are unhandled.",
+        "reasoning": "Since `appendLedgerEntry` is now async (ledger.ts:15) but is not awaited, `refundOrder` can release the connection and return before the durable `insert into ledger` runs, and any query rejection becomes an unhandled promise rejection. The in-memory balance is updated synchronously at ledger.ts:17 while the durable write may fail or never complete, leaving state inconsistent.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 37,
+          "endLine": 43
+        },
+        "severity": "high",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "`appendLedgerEntry` is called without `await` at refund.ts:37, so the ledger insert races `conn.release()` and rejections are unhandled."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged",
+            "body": "appendLedgerEntry is now async but is called without await, so the ledger insert races with conn.release() and its rejection is unhandled."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.112Z",
+            "kind": "routed",
+            "body": "co-discovery 2/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "appendLedgerEntry is async (ledger.ts:15) but is invoked at refund.ts:37 without await, so refundOrder proceeds to conn.release() (line 43) and returns (line 44) while the durable ledger insert is still pending. A rejected query there becomes an unhandled promise rejection, and the in-memory balance (ledger.ts:17) is updated even if the durable write later fails, leaving state inconsistent.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:37-44",
+              "src/billing/ledger.ts:15-22"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "`appendLedgerEntry` is defined as `async` in `src/billing/ledger.ts:15`, but in `src/billing/refund.ts:37`, it is called without an `await`. Since `refundOrder` calls `await conn.release()` right after without waiting for `appendLedgerEntry`, the database connection may be released before the ledger insert query finishes, and any rejections will become unhandled promise rejections.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "appendLedgerEntry is declared async at ledger.ts:15 and its first await is the insert at ledger.ts:18, but refund.ts:37 invokes it without await, then releases the connection at line 43 and returns at line 44. The in-memory balance is mutated synchronously at ledger.ts:16-17 before any await, so the balance changes even if the durable insert later rejects; the rejection is unhandled and the function returns success before the durable write completes. The defect as described holds.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "Whether conn.release() actually aborts the in-flight query depends on the driver, but the unhandled rejection and early return are certain regardless.",
+            "citations": [
+              "src/billing/refund.ts:37-44",
+              "src/billing/ledger.ts:15-22"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:40:27.911Z",
+            "kind": "judge-anonymized",
+            "body": "The exchange was shown to the judge with identities replaced, in an order seeded from the run id and this finding's id.\n- A = discovery-1\n- B = discovery-2\n- C = discovery-3"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:40:29.561Z",
+            "kind": "judge-evidence",
+            "body": "Participant A states: `appendLedgerEntry` is async (ledger.ts:15) but is invoked at refund.ts:37 without await, so refundOrder proceeds to conn.release() (line 43) and returns (line 44) while the durable ledger insert is still pending. A rejected query there becomes an unhandled promise rejection, and the in-memory balance (ledger.ts:17) is updated even if the durable write later fails, leaving state inconsistent. (cites \"src/billing/refund.ts:37-44\", \"src/billing/ledger.ts:15-22\")\n\nParticipant B states: `appendLedgerEntry` is defined as `async` in `src/billing/ledger.ts:15`, but in `src/billing/refund.ts:37`, it is called without an `await`. Since `refundOrder` calls `await conn.release()` right after without waiting for `appendLedgerEntry`, the database connection may be released before the ledger insert query finishes, and any rejections will become unhandled promise rejections.\n\nParticipant C states: appendLedgerEntry is declared async at ledger.ts:15 and its first await is the insert at ledger.ts:18, but refund.ts:37 invokes it without await, then releases the connection at line 43 and returns at line 44. The in-memory balance is mutated synchronously at ledger.ts:16-17 before any await, so the balance changes even if the durable insert later rejects; the rejection is unhandled and the function returns success before the durable write completes. The defect as described holds. (cites \"src/billing/refund.ts:37-44\", \"src/billing/ledger.ts:15-22\")\nParticipant C conceded: Whether conn.release() actually aborts the in-flight query depends on the driver, but the unhandled rejection and early return are certain regardless.\n\nPlaces pointed at:\n- src/billing/refund.ts:37\n- src/billing/refund.ts:37-43\n- src/billing/refund.ts:37-44\n- src/billing/refund.ts:43\n- src/billing/refund.ts:44\n- src/billing/ledger.ts:15\n- src/billing/ledger.ts:15-22\n- src/billing/ledger.ts:16-17\n- src/billing/ledger.ts:17\n- src/billing/ledger.ts:18"
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:40:29.567Z",
+            "kind": "judge-blame-failed",
+            "body": "GIT BLAME FAILED for src/billing/refund.ts:37-43: git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD. No citation was produced. This is NOT \"the history contradicts nothing\" — it is one class of evidence missing from any verdict reached on this finding."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:40:46.393Z",
+            "kind": "judge-fact-check-verified",
+            "body": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The code supports the claim. In src/billing/ledger.ts:15 `appendLedgerEntry` is declared `async` and returns `Promise<void>`; its first await is the durable insert at ledger.ts:18 (`await conn.query(\"insert into ledger ...\")`). In src/billing/refund.ts:37 it is invoked as `appendLedgerEntry(conn, {` with no `await`, so refundOrder does not wait for it. refund.ts:43 then does `await conn.release()` and refund.ts:44 returns `{ ok: true, refundId: refund.id }`. Because the call is unawaited, the promise is floating: if the ledger insert rejects it becomes an unhandled rejection, and refundOrder returns success before the durable write is known to have completed. The in-memory balance is mutated synchronously at ledger.ts:16-17 (`const current = balances.get(entry.orderId) ?? 0` / `balances.set(...)`) before the await at ledger.ts:18, so the balance changes even if the durable insert later fails. This matches the described mechanism exactly. The one sub-point the evidence itself flags as uncertain — whether `conn.release()` at refund.ts:43 actually aborts the in-flight ledger query — is not settled by the available code (see unchecked), but it is not needed for the core claim, which is about the missing await, the early return, and the unhandled rejection.\n\nChecks run:\n- Read src/billing/refund.ts (lines 1-54): line 37 is `appendLedgerEntry(conn, {` with no await; line 43 `await conn.release()`; line 44 `return { ok: true, refundId: refund.id }`.\n- Read src/billing/ledger.ts (lines 1-23): line 15 `export async function appendLedgerEntry(conn: Conn, entry: LedgerEntry): Promise<void> {`; lines 16-17 mutate the in-memory `balances` Map synchronously; line 18 `await conn.query(\"insert into ledger ...\")`.\n- Globbed for test files (`**/*.test.ts`, `**/test*refund*`) — no test files exist in the worktree.\n- Globbed `src/db/*.ts` and grepped for `interface Conn|release|acquire` — the db client module is not present in the worktree; only refund.ts references `db.acquire()` (line 18) and `conn.release()` (line 43).\n\nCould not check:\n- Whether `conn.release()` aborts or waits for the in-flight ledger insert depends on the db driver/Conn implementation; the db client module (`src/db/client.ts` / Conn definition) is not present in the worktree, so this could not be inspected.\n- No test suite exists in the worktree, so the race/unhandled-rejection behavior could not be demonstrated by running a test."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:40:46.393Z",
+            "kind": "judge-logic-eval",
+            "body": "Only one side appears in the transcript: A, B, and C all uphold the finding, with no opposing argument to weigh. The supporting reasoning is strong overall — each claim is specific and checkable (async definition, missing await, conn.release() ordering, early return, synchronous balance mutation), and C is the strongest because it isolates what is certain (unhandled rejection, early return, pre-await balance mutation) from what is driver-dependent (whether release aborts the in-flight query) rather than overclaiming. B is adequate but more hedged (\"may be released,\" \"any rejections will become\") and adds little beyond A. No side concedes a point and then ignores it, and no one shifts position; the absence of a rebuttal means the reasoning is untested against a counterargument rather than demonstrated to be weak."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:40:47.475Z",
+            "kind": "judge-verdict-upheld",
+            "body": "The code check verified that `appendLedgerEntry` at src/billing/refund.ts:37 is invoked without `await`, while declared as an `async` function in src/billing/ledger.ts:15. This allows `refundOrder` to proceed to `await conn.release()` and return success prematurely while the ledger insert is still pending, resulting in an unhandled promise rejection if it fails.\n\nEvidence: line-cite."
+          }
+        ],
+        "clusterId": "cluster-3",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwz9mzkr-000f"
+        ],
+        "route": "debate",
+        "routeReason": "co-discovery 2/3 below threshold 80% — contested",
+        "exit": "converged",
+        "evidence": "Participant A states: `appendLedgerEntry` is async (ledger.ts:15) but is invoked at refund.ts:37 without await, so refundOrder proceeds to conn.release() (line 43) and returns (line 44) while the durable ledger insert is still pending. A rejected query there becomes an unhandled promise rejection, and the in-memory balance (ledger.ts:17) is updated even if the durable write later fails, leaving state inconsistent. (cites \"src/billing/refund.ts:37-44\", \"src/billing/ledger.ts:15-22\")\n\nParticipant B states: `appendLedgerEntry` is defined as `async` in `src/billing/ledger.ts:15`, but in `src/billing/refund.ts:37`, it is called without an `await`. Since `refundOrder` calls `await conn.release()` right after without waiting for `appendLedgerEntry`, the database connection may be released before the ledger insert query finishes, and any rejections will become unhandled promise rejections.\n\nParticipant C states: appendLedgerEntry is declared async at ledger.ts:15 and its first await is the insert at ledger.ts:18, but refund.ts:37 invokes it without await, then releases the connection at line 43 and returns at line 44. The in-memory balance is mutated synchronously at ledger.ts:16-17 before any await, so the balance changes even if the durable insert later rejects; the rejection is unhandled and the function returns success before the durable write completes. The defect as described holds. (cites \"src/billing/refund.ts:37-44\", \"src/billing/ledger.ts:15-22\")\nParticipant C conceded: Whether conn.release() actually aborts the in-flight query depends on the driver, but the unhandled rejection and early return are certain regardless.\n\nPlaces pointed at:\n- src/billing/refund.ts:37\n- src/billing/refund.ts:37-43\n- src/billing/refund.ts:37-44\n- src/billing/refund.ts:43\n- src/billing/refund.ts:44\n- src/billing/ledger.ts:15\n- src/billing/ledger.ts:15-22\n- src/billing/ledger.ts:16-17\n- src/billing/ledger.ts:17\n- src/billing/ledger.ts:18",
+        "factCheck": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The code supports the claim. In src/billing/ledger.ts:15 `appendLedgerEntry` is declared `async` and returns `Promise<void>`; its first await is the durable insert at ledger.ts:18 (`await conn.query(\"insert into ledger ...\")`). In src/billing/refund.ts:37 it is invoked as `appendLedgerEntry(conn, {` with no `await`, so refundOrder does not wait for it. refund.ts:43 then does `await conn.release()` and refund.ts:44 returns `{ ok: true, refundId: refund.id }`. Because the call is unawaited, the promise is floating: if the ledger insert rejects it becomes an unhandled rejection, and refundOrder returns success before the durable write is known to have completed. The in-memory balance is mutated synchronously at ledger.ts:16-17 (`const current = balances.get(entry.orderId) ?? 0` / `balances.set(...)`) before the await at ledger.ts:18, so the balance changes even if the durable insert later fails. This matches the described mechanism exactly. The one sub-point the evidence itself flags as uncertain — whether `conn.release()` at refund.ts:43 actually aborts the in-flight ledger query — is not settled by the available code (see unchecked), but it is not needed for the core claim, which is about the missing await, the early return, and the unhandled rejection.\n\nChecks run:\n- Read src/billing/refund.ts (lines 1-54): line 37 is `appendLedgerEntry(conn, {` with no await; line 43 `await conn.release()`; line 44 `return { ok: true, refundId: refund.id }`.\n- Read src/billing/ledger.ts (lines 1-23): line 15 `export async function appendLedgerEntry(conn: Conn, entry: LedgerEntry): Promise<void> {`; lines 16-17 mutate the in-memory `balances` Map synchronously; line 18 `await conn.query(\"insert into ledger ...\")`.\n- Globbed for test files (`**/*.test.ts`, `**/test*refund*`) — no test files exist in the worktree.\n- Globbed `src/db/*.ts` and grepped for `interface Conn|release|acquire` — the db client module is not present in the worktree; only refund.ts references `db.acquire()` (line 18) and `conn.release()` (line 43).\n\nCould not check:\n- Whether `conn.release()` aborts or waits for the in-flight ledger insert depends on the db driver/Conn implementation; the db client module (`src/db/client.ts` / Conn definition) is not present in the worktree, so this could not be inspected.\n- No test suite exists in the worktree, so the race/unhandled-rejection behavior could not be demonstrated by running a test.",
+        "logicEval": "Only one side appears in the transcript: A, B, and C all uphold the finding, with no opposing argument to weigh. The supporting reasoning is strong overall — each claim is specific and checkable (async definition, missing await, conn.release() ordering, early return, synchronous balance mutation), and C is the strongest because it isolates what is certain (unhandled rejection, early return, pre-await balance mutation) from what is driver-dependent (whether release aborts the in-flight query) rather than overclaiming. B is adequate but more hedged (\"may be released,\" \"any rejections will become\") and adds little beyond A. No side concedes a point and then ignores it, and no one shifts position; the absence of a rebuttal means the reasoning is untested against a counterargument rather than demonstrated to be weak.",
+        "verdict": "upheld",
+        "rank": 4
+      },
+      {
+        "id": "finding-0mwz9mzkr-0005",
+        "claim": "`refundOrderSafely` swallows every error and reports `ok: true`, telling the customer a refund succeeded when it did not.",
+        "reasoning": "The catch block at refund.ts:47-53 catches all exceptions (gateway failures, DB errors, validation errors) and returns `{ ok: true }` with no refundId. Comment claims the customer was already told the refund went through, but this masks real failures and can credit the customer's expectations without any refund being created.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 47,
+          "endLine": 53
+        },
+        "severity": "high",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "`refundOrderSafely` swallows every error and reports `ok: true`, telling the customer a refund succeeded when it did not."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged",
+            "body": "refundOrderSafely swallows every error and returns ok:true, reporting success when the refund actually failed."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.112Z",
+            "kind": "routed",
+            "body": "co-discovery 2/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "refundOrderSafely (refund.ts:47-53) catches every exception from refundOrder—gateway failures, DB errors, validation errors—and returns { ok: true } with no refundId. It reports success to the caller/customer even when no refund was created, masking real failures.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:47-53"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "`refundOrderSafely` wraps `refundOrder` in a try/catch block and returns `{ ok: true }` upon any exception. This completely masks underlying failures (such as database errors, gateway rejections, or SQL errors), falsely reporting success and potentially leading to inconsistent or missing financial records.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "The catch at refund.ts:50-52 catches every exception from refundOrder and returns { ok: true } with no refundId, so any gateway, DB, or validation failure is reported to the caller as success. The comment at line 51 asserts the customer was already told, but the code itself converts all failures into an ok:true result, which is exactly the masking behavior claimed.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": [
+              "src/billing/refund.ts:47-53"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:40:47.475Z",
+            "kind": "judge-anonymized",
+            "body": "The exchange was shown to the judge with identities replaced, in an order seeded from the run id and this finding's id.\n- A = discovery-1\n- B = discovery-2\n- C = discovery-3"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:40:54.373Z",
+            "kind": "judge-evidence",
+            "body": "All three participants uphold the finding; there is no dissent, no concession by anyone, and no proposed test, experiment, or other thing said to settle the question. Everything below is assertion about code behavior; the only textual anchors are line ranges and one comment reference.\n\nFinding block (the claim under argument), File \"src/billing/refund.ts:47-53\": Claim: \"`refundOrderSafely` swallows every error and reports `ok: true`, telling the customer a refund succeeded when it did not.\" Reasoning: \"The catch block at refund.ts:47-53 catches all exceptions (gateway failures, DB errors, validation errors) and returns `{ ok: true }` with no refundId. Comment claims the customer was already told the refund went through, but this masks real failures and can credit the customer's expectations without any refund being created.\"\n\nA (round 1, upholds): \"refundOrderSafely (refund.ts:47-53) catches every exception from refundOrder—gateway failures, DB errors, validation errors—and returns { ok: true } with no refundId. It reports success to the caller/customer even when no refund was created, masking real failures.\" A cites \"src/billing/refund.ts:47-53\".\n\nB (round 1, upholds): \"`refundOrderSafely` wraps `refundOrder` in a try/catch block and returns `{ ok: true }` upon any exception. This completely masks underlying failures (such as database errors, gateway rejections, or SQL errors), falsely reporting success and potentially leading to inconsistent or missing financial records.\"\n\nC (round 1, upholds): \"The catch at refund.ts:50-52 catches every exception from refundOrder and returns { ok: true } with no refundId, so any gateway, DB, or validation failure is reported to the caller as success. The comment at line 51 asserts the customer was already told, but the code itself converts all failures into an ok:true result, which is exactly the masking behavior claimed.\" C cites \"src/billing/refund.ts:47-53\".\n\nFacts asserted in common by A, B and C: that refundOrderSafely wraps refundOrder in a try/catch; that the catch returns { ok: true }; that no refundId is included in that return; that the swallowed exceptions include gateway failures, database/SQL errors, and validation errors; and that the effect is reporting success to the caller/customer when no refund was created. C alone adds that a comment at line 51 asserts the customer was already told the refund went through, and that this comment does not change the behavior.\n\nAdditional consequences asserted only by B: \"potentially leading to inconsistent or missing financial records.\" A's version of the consequence is limited to \"masking real failures\"; C's is that failures are \"reported to the caller as success.\" None of the three cites the ledger write, the gateway call, the refund_keys insert, or conn.release() as part of the defect; none disputes that refundOrder itself may have partially succeeded before throwing; none addresses the missing await on appendLedgerEntry (which is now async) or the SQL string interpolation in refundOrder.\n\nPlaces pointed at:\n- src/billing/refund.ts:47-53\n- refund.ts:47-53\n- src/billing/refund.ts:50-52\n- src/billing/refund.ts:47-53"
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:40:54.378Z",
+            "kind": "judge-blame-failed",
+            "body": "GIT BLAME FAILED for src/billing/refund.ts:47-53: git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD. No citation was produced. This is NOT \"the history contradicts nothing\" — it is one class of evidence missing from any verdict reached on this finding."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:40:56.154Z",
+            "kind": "judge-logic-eval",
+            "body": "Participant A's reasoning is adequate: it clearly points to the code behavior where exceptions are caught and an `ok: true` response is returned. Participant B's reasoning is adequate: it explains how swallowing exceptions masks underlying failures and could lead to financial inconsistencies. Participant C's reasoning is strong: it explicitly addresses both the code behavior and the inline comment at line 51, successfully showing why the comment's assertion does not negate the masking effect."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:41:12.073Z",
+            "kind": "judge-verdict-upheld",
+            "body": "src/billing/refund.ts:50-52 reads `} catch {` ... `return { ok: true }` — the bare catch swallows every exception from refundOrder (gateway, DB, SQL) and returns success with no refundId, exactly as claimed. Nothing in the code distinguishes a real failure from success, so the defect is real.\n\nEvidence: line-cite."
+          }
+        ],
+        "clusterId": "cluster-4",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwz9mzkr-000g"
+        ],
+        "route": "debate",
+        "routeReason": "co-discovery 2/3 below threshold 80% — contested",
+        "exit": "converged",
+        "evidence": "All three participants uphold the finding; there is no dissent, no concession by anyone, and no proposed test, experiment, or other thing said to settle the question. Everything below is assertion about code behavior; the only textual anchors are line ranges and one comment reference.\n\nFinding block (the claim under argument), File \"src/billing/refund.ts:47-53\": Claim: \"`refundOrderSafely` swallows every error and reports `ok: true`, telling the customer a refund succeeded when it did not.\" Reasoning: \"The catch block at refund.ts:47-53 catches all exceptions (gateway failures, DB errors, validation errors) and returns `{ ok: true }` with no refundId. Comment claims the customer was already told the refund went through, but this masks real failures and can credit the customer's expectations without any refund being created.\"\n\nA (round 1, upholds): \"refundOrderSafely (refund.ts:47-53) catches every exception from refundOrder—gateway failures, DB errors, validation errors—and returns { ok: true } with no refundId. It reports success to the caller/customer even when no refund was created, masking real failures.\" A cites \"src/billing/refund.ts:47-53\".\n\nB (round 1, upholds): \"`refundOrderSafely` wraps `refundOrder` in a try/catch block and returns `{ ok: true }` upon any exception. This completely masks underlying failures (such as database errors, gateway rejections, or SQL errors), falsely reporting success and potentially leading to inconsistent or missing financial records.\"\n\nC (round 1, upholds): \"The catch at refund.ts:50-52 catches every exception from refundOrder and returns { ok: true } with no refundId, so any gateway, DB, or validation failure is reported to the caller as success. The comment at line 51 asserts the customer was already told, but the code itself converts all failures into an ok:true result, which is exactly the masking behavior claimed.\" C cites \"src/billing/refund.ts:47-53\".\n\nFacts asserted in common by A, B and C: that refundOrderSafely wraps refundOrder in a try/catch; that the catch returns { ok: true }; that no refundId is included in that return; that the swallowed exceptions include gateway failures, database/SQL errors, and validation errors; and that the effect is reporting success to the caller/customer when no refund was created. C alone adds that a comment at line 51 asserts the customer was already told the refund went through, and that this comment does not change the behavior.\n\nAdditional consequences asserted only by B: \"potentially leading to inconsistent or missing financial records.\" A's version of the consequence is limited to \"masking real failures\"; C's is that failures are \"reported to the caller as success.\" None of the three cites the ledger write, the gateway call, the refund_keys insert, or conn.release() as part of the defect; none disputes that refundOrder itself may have partially succeeded before throwing; none addresses the missing await on appendLedgerEntry (which is now async) or the SQL string interpolation in refundOrder.\n\nPlaces pointed at:\n- src/billing/refund.ts:47-53\n- refund.ts:47-53\n- src/billing/refund.ts:50-52\n- src/billing/refund.ts:47-53",
+        "logicEval": "Participant A's reasoning is adequate: it clearly points to the code behavior where exceptions are caught and an `ok: true` response is returned. Participant B's reasoning is adequate: it explains how swallowing exceptions masks underlying failures and could lead to financial inconsistencies. Participant C's reasoning is strong: it explicitly addresses both the code behavior and the inline comment at line 51, successfully showing why the comment's assertion does not negate the masking effect.",
+        "verdict": "upheld",
+        "rank": 5
+      },
+      {
+        "id": "finding-0mwz9mzkr-0006",
+        "claim": "Idempotency key is inserted but never checked, so repeat requests create duplicate gateway refunds.",
+        "reasoning": "The `insert ... on conflict do nothing` at refund.ts:26-29 ignores whether a conflict occurred. The function proceeds to `gateway.createRefund` regardless, so resubmitting the same idempotency key charges the payment provider multiple times with no deduplication.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 26,
+          "endLine": 29
+        },
+        "severity": "medium",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Idempotency key is inserted but never checked, so repeat requests create duplicate gateway refunds."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwz9mzkr-000e (cluster-5)"
+          }
+        ],
+        "clusterId": "cluster-5"
+      },
+      {
+        "id": "finding-0mwz9mzkr-0007",
+        "claim": "Payment card number is logged to the console at refund-notice.ts:15.",
+        "reasoning": "`notifyRefunds` logs `customer[0]?.card_number` in plain text via `console.log`, exposing payment card data in logs — a sensitive data leak.",
+        "locus": {
+          "file": "src/billing/refund-notice.ts",
+          "startLine": 15,
+          "endLine": 15
+        },
+        "severity": "medium",
+        "author": "discovery-1",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Payment card number is logged to the console at refund-notice.ts:15."
+          }
+        ],
+        "clusterId": "cluster-6",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-0008",
+        "claim": "SQL injection vulnerability via template string interpolation in refundOrder",
+        "reasoning": "In refundOrder, req.orderId is directly interpolated into a SQL query string without parameterization or sanitization: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. This allows SQL injection if orderId contains malicious input.",
+        "locus": {
+          "file": "src/billing/refund.ts"
+        },
+        "severity": "critical",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "SQL injection vulnerability via template string interpolation in refundOrder"
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.112Z",
+            "kind": "routed",
+            "body": "critical severity overrides the threshold (CAP-3) — debated at any setting"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "refundOrder builds its charge lookup with a template literal that directly interpolates req.orderId into the SQL string (refund.ts:21), with no parameterization or sanitization. A malicious orderId value can alter the query, so this is a SQL injection vulnerability.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:20-22"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "`req.orderId` is directly interpolated into the SQL query string using a template literal at line 21 (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`), making it directly vulnerable to SQL injection.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:31.072Z",
+            "kind": "judge-anonymized",
+            "body": "The exchange was shown to the judge with identities replaced, in an order seeded from the run id and this finding's id.\n- A = discovery-2\n- B = discovery-1"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:34.245Z",
+            "kind": "judge-evidence",
+            "body": "Participant B (round 1, upholds): claims \"refundOrder builds its charge lookup with a template literal that directly interpolates req.orderId into the SQL string (refund.ts:21), with no parameterization or sanitization.\" B further claims \"A malicious orderId value can alter the query, so this is a SQL injection vulnerability.\" B's pointer is cited as \"src/billing/refund.ts:20-22\".\n\nParticipant A (round 1, upholds): claims \"`req.orderId` is directly interpolated into the SQL query string using a template literal at line 21 (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`), making it directly vulnerable to SQL injection.\"\n\nBoth participants agree on the concrete code fact that req.orderId is interpolated into the SQL string via a template literal at line 21, and both characterize the absence of parameterization/sanitization as enabling SQL injection. No participant concedes any fact, and neither side states what evidence would settle the question; the exchange consists of two upholding assertions with a line citation and a quoted query fragment. No counterargument or rebuttal appears in the transcript.\n\nPlaces pointed at:\n- src/billing/refund.ts:20-22\n- src/billing/refund.ts:21\n- refund.ts:21"
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:34.245Z",
+            "kind": "judge-blame-no-locus",
+            "body": "NO LINES TO BLAME: this finding names no line range, so there was nothing for `git blame` to be run over. Nothing was checked against the repository's history and nothing was contradicted — those are different facts and this is the first."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:52.455Z",
+            "kind": "judge-fact-check-verified",
+            "body": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The claim is supported by the code. In `refundOrder`, line 21 reads:\n\n`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`\n\n`req.orderId` is interpolated directly into the SQL string via a template literal, with no parameterization, escaping, or sanitization. The adjacent insert at lines 26-28 does use parameterized `$1, $2` placeholders, confirming parameterization is available and was simply not used for this query. Both participants' concrete code fact — template-literal interpolation of `req.orderId` at line 21 — is accurate, and the characterization of an unparameterized interpolated input as SQL injection is correct.\n\nChecks run:\n- Read src/billing/refund.ts lines 17-24 (refundOrder function)"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:52.455Z",
+            "kind": "judge-logic-eval",
+            "body": "Participant B (round 1): adequate — it pins the defect to a specific line, names the mechanism (template-literal interpolation without parameterization/sanitization), and draws the standard SQL-injection inference, but it rests on the unstated premise that req.orderId is attacker-controllable, which is never established. Participant A (round 1): weak — it adds nothing beyond restating B's claim and quoting the fragment, offering no independent evidence, no rebuttal, and no additional support for the inference."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:40:07.581Z",
+            "kind": "judge-verdict-upheld",
+            "body": "I opened the file and confirmed line 21: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'` interpolates req.orderId directly into the SQL string, while the adjacent insert at lines 26-29 correctly uses $1/$2 placeholders. No escaping, parameterization, or sanitization is applied to req.orderId, which is an externally supplied field of the exported refundOrder API, so the unparameterized interpolation is a genuine SQL injection point.\n\nEvidence: line-cite."
+          }
+        ],
+        "clusterId": "cluster-7",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "route": "debate",
+        "routeReason": "critical severity overrides the threshold (CAP-3) — debated at any setting",
+        "exit": "converged",
+        "evidence": "Participant B (round 1, upholds): claims \"refundOrder builds its charge lookup with a template literal that directly interpolates req.orderId into the SQL string (refund.ts:21), with no parameterization or sanitization.\" B further claims \"A malicious orderId value can alter the query, so this is a SQL injection vulnerability.\" B's pointer is cited as \"src/billing/refund.ts:20-22\".\n\nParticipant A (round 1, upholds): claims \"`req.orderId` is directly interpolated into the SQL query string using a template literal at line 21 (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`), making it directly vulnerable to SQL injection.\"\n\nBoth participants agree on the concrete code fact that req.orderId is interpolated into the SQL string via a template literal at line 21, and both characterize the absence of parameterization/sanitization as enabling SQL injection. No participant concedes any fact, and neither side states what evidence would settle the question; the exchange consists of two upholding assertions with a line citation and a quoted query fragment. No counterargument or rebuttal appears in the transcript.\n\nPlaces pointed at:\n- src/billing/refund.ts:20-22\n- src/billing/refund.ts:21\n- refund.ts:21",
+        "factCheck": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The claim is supported by the code. In `refundOrder`, line 21 reads:\n\n`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`\n\n`req.orderId` is interpolated directly into the SQL string via a template literal, with no parameterization, escaping, or sanitization. The adjacent insert at lines 26-28 does use parameterized `$1, $2` placeholders, confirming parameterization is available and was simply not used for this query. Both participants' concrete code fact — template-literal interpolation of `req.orderId` at line 21 — is accurate, and the characterization of an unparameterized interpolated input as SQL injection is correct.\n\nChecks run:\n- Read src/billing/refund.ts lines 17-24 (refundOrder function)",
+        "logicEval": "Participant B (round 1): adequate — it pins the defect to a specific line, names the mechanism (template-literal interpolation without parameterization/sanitization), and draws the standard SQL-injection inference, but it rests on the unstated premise that req.orderId is attacker-controllable, which is never established. Participant A (round 1): weak — it adds nothing beyond restating B's claim and quoting the fragment, offering no independent evidence, no rebuttal, and no additional support for the inference.",
+        "verdict": "upheld",
+        "rank": 2
+      },
+      {
+        "id": "finding-0mwz9mzkr-0009",
+        "claim": "Database connection leak when refundOrder returns early",
+        "reasoning": "If no charge is found for the given orderId (`if (!charge) return { ok: false }`), the function returns early without releasing the acquired database connection `conn`, leading to connection leaks and pool exhaustion.",
+        "locus": {
+          "file": "src/billing/refund.ts"
+        },
+        "severity": "high",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Database connection leak when refundOrder returns early"
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged",
+            "body": "Database connection leak and missing commit on exception in refundOrder"
+          }
+        ],
+        "clusterId": "cluster-8",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwz9mzkr-000a"
+        ]
+      },
+      {
+        "id": "finding-0mwz9mzkr-000a",
+        "claim": "Database connection leak and missing commit on exception in refundOrder",
+        "reasoning": "The refundOrder function acquires a database connection but never calls `conn.release()` if an exception is thrown during gateway refund creation or ledger entry appending, nor does it manage transactions (begin/commit/rollback), potentially leaving connections locked or unreleased on error.",
+        "locus": {
+          "file": "src/billing/refund.ts"
+        },
+        "severity": "high",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Database connection leak and missing commit on exception in refundOrder"
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwz9mzkr-0009 (cluster-8)"
+          }
+        ],
+        "clusterId": "cluster-8"
+      },
+      {
+        "id": "finding-0mwz9mzkr-000b",
+        "claim": "Unawaited asynchronous call to appendLedgerEntry",
+        "reasoning": "`appendLedgerEntry` is now an async function, but it is called without `await` inside `refundOrder`, meaning errors inside ledger insertion will not be caught by try/catch blocks or proper flow control.",
+        "locus": {
+          "file": "src/billing/refund.ts"
+        },
+        "severity": "medium",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Unawaited asynchronous call to appendLedgerEntry"
+          }
+        ],
+        "clusterId": "cluster-9",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-000c",
+        "claim": "Sensitive credit card data logged in plain text",
+        "reasoning": "`notifyRefunds` logs sensitive customer card numbers (`customer[0]?.card_number`) in plain text using `console.log`.",
+        "locus": {
+          "file": "src/billing/refund-notice.ts"
+        },
+        "severity": "high",
+        "author": "discovery-2",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Sensitive credit card data logged in plain text"
+          }
+        ],
+        "clusterId": "cluster-10",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-000d",
+        "claim": "The charge lookup interpolates req.orderId directly into SQL, allowing SQL injection.",
+        "reasoning": "Line 21 builds the query with a template literal: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. orderId comes straight from the caller (RefundRequest), so a value like `x' or '1'='1` (or a stacked/UNION payload) alters the query, letting an attacker read or manipulate arbitrary rows. Every other query in the change uses bound parameters ($1), so this is an inconsistency that is clearly exploitable.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 21,
+          "endLine": 21
+        },
+        "severity": "critical",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "The charge lookup interpolates req.orderId directly into SQL, allowing SQL injection."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged",
+            "body": "SQL injection: `req.orderId` is interpolated directly into a query string at refund.ts:21, allowing an attacker to alter or read arbitrary charge rows."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.112Z",
+            "kind": "routed",
+            "body": "critical severity overrides the threshold (CAP-3) — debated at any setting"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "Line 21 interpolates req.orderId directly into the query: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. orderId comes from the caller, so values like `x' or '1'='1` change the query semantics and can expose or manipulate arbitrary rows. Other queries in the change use bound parameters ($1), confirming this is an avoidable inconsistency.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:20-22",
+              "src/billing/refund.ts:26-29"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "Line 21 builds the query using template literal interpolation (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`) instead of a parameterized query, which is a classic SQL injection vector.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "Line 21 interpolates req.orderId directly into the SQL string via a template literal, and orderId is an unvalidated field of RefundRequest (refund.ts:6). A payload such as x' or '1'='1 alters the WHERE clause, and every other query in the change uses bound $1 parameters, confirming this is an exploitable inconsistency rather than an intended pattern.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": [
+              "src/billing/refund.ts:20-22",
+              "src/billing/refund.ts:5-10"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:40:07.581Z",
+            "kind": "judge-anonymized",
+            "body": "The exchange was shown to the judge with identities replaced, in an order seeded from the run id and this finding's id.\n- A = discovery-3\n- B = discovery-1\n- C = discovery-2"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:40:09.357Z",
+            "kind": "judge-evidence",
+            "body": "Participant A (the one who raised the finding) states:\n- \"Line 21 interpolates req.orderId directly into the SQL string via a template literal, and orderId is an unvalidated field of RefundRequest (refund.ts:6).\" [cites \"src/billing/refund.ts:5-10\"]\n- \"A payload such as x' or '1'='1 alters the WHERE clause, and every other query in the change uses bound $1 parameters, confirming this is an exploitable inconsistency rather than an intended pattern.\" [cites \"src/billing/refund.ts:20-22\"]\n\nParticipant B states:\n- \"Line 21 interpolates req.orderId directly into the query: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`.\" [cites \"src/billing/refund.ts:20-22\"]\n- \"orderId comes from the caller, so values like `x' or '1'='1` change the query semantics and can expose or manipulate arbitrary rows.\"\n- \"Other queries in the change use bound parameters ($1), confirming this is an avoidable inconsistency.\" [cites \"src/billing/refund.ts:26-29\"]\n\nParticipant C states:\n- \"Line 21 builds the query using template literal interpolation (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`) instead of a parameterized query, which is a classic SQL injection vector.\"\n\nThe finding locus, claim, and reasoning states:\n- Claim: \"The charge lookup interpolates req.orderId directly into SQL, allowing SQL injection.\"\n- Reasoning: \"Line 21 builds the query with a template literal: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. orderId comes straight from the caller (RefundRequest), so a value like `x' or '1'='1` (or a stacked/UNION payload) alters the query, letting an attacker read or manipulate arbitrary rows. Every other query in the change uses bound parameters ($1), so this is an inconsistency that is clearly exploitable.\"\n\nPlaces pointed at:\n- src/billing/refund.ts:21\n- src/billing/refund.ts:20-22\n- src/billing/refund.ts:26-29\n- src/billing/refund.ts:5-10"
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:40:09.363Z",
+            "kind": "judge-blame-failed",
+            "body": "GIT BLAME FAILED for src/billing/refund.ts:21-21: git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD. No citation was produced. This is NOT \"the history contradicts nothing\" — it is one class of evidence missing from any verdict reached on this finding."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:40:27.054Z",
+            "kind": "judge-fact-check-verified",
+            "body": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The claim is supported by the code. Line 21 of src/billing/refund.ts interpolates `req.orderId` directly into the SQL string via a template literal, with no parameterization or sanitization. `orderId` is a plain string field of `RefundRequest` supplied by the caller, so a value such as `x' or '1'='1` would alter the WHERE clause (e.g. `where order_id = 'x' or '1'='1'`), enabling arbitrary row reads via UNION/stacked payloads. The same function uses bound `$1` parameters for the refund_keys insert at lines 26-29, confirming the template-literal approach at line 21 is an avoidable inconsistency rather than an intended pattern. The mechanism described (template-literal SQL interpolation of caller-controlled input) is exactly what is present.\n\nChecks run:\n- Read src/billing/refund.ts lines 17-24 and confirmed line 21 builds the charge lookup with template-literal interpolation: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`\n- Confirmed req.orderId is an unvalidated caller-controlled field from the RefundRequest interface (lines 5-10)\n- Confirmed every other query in refundOrder uses bound $1 parameters (lines 26-29), making line 21 an inconsistency\n- Read src/billing/ledger.ts to confirm context (appendLedgerEntry is now async, called without await at refund.ts:37 — unrelated to the finding but present in the change)"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:40:27.054Z",
+            "kind": "judge-logic-eval",
+            "body": "Strong (the only side presented — A upholds, B and C independently confirm): the conclusion that this is SQL injection follows from specific, checkable premises: template-literal interpolation of caller-controlled req.orderId at line 21, a concrete payload that alters the WHERE clause, and the $1 bound-parameter contrast showing the interpolation is avoidable. No opposing or rebutting side appears in the transcript, so there is no counter-reasoning to rate."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:40:27.911Z",
+            "kind": "judge-verdict-upheld",
+            "body": "Line 21 of src/billing/refund.ts interpolates req.orderId directly into the SQL string via a template literal: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`, allowing SQL injection from caller-controlled input.\n\nEvidence: line-cite."
+          }
+        ],
+        "clusterId": "cluster-1",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwz9mzkr-0002"
+        ],
+        "route": "debate",
+        "routeReason": "critical severity overrides the threshold (CAP-3) — debated at any setting",
+        "exit": "converged",
+        "evidence": "Participant A (the one who raised the finding) states:\n- \"Line 21 interpolates req.orderId directly into the SQL string via a template literal, and orderId is an unvalidated field of RefundRequest (refund.ts:6).\" [cites \"src/billing/refund.ts:5-10\"]\n- \"A payload such as x' or '1'='1 alters the WHERE clause, and every other query in the change uses bound $1 parameters, confirming this is an exploitable inconsistency rather than an intended pattern.\" [cites \"src/billing/refund.ts:20-22\"]\n\nParticipant B states:\n- \"Line 21 interpolates req.orderId directly into the query: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`.\" [cites \"src/billing/refund.ts:20-22\"]\n- \"orderId comes from the caller, so values like `x' or '1'='1` change the query semantics and can expose or manipulate arbitrary rows.\"\n- \"Other queries in the change use bound parameters ($1), confirming this is an avoidable inconsistency.\" [cites \"src/billing/refund.ts:26-29\"]\n\nParticipant C states:\n- \"Line 21 builds the query using template literal interpolation (`select id, amount_cents, currency from charges where order_id = '${req.orderId}'`) instead of a parameterized query, which is a classic SQL injection vector.\"\n\nThe finding locus, claim, and reasoning states:\n- Claim: \"The charge lookup interpolates req.orderId directly into SQL, allowing SQL injection.\"\n- Reasoning: \"Line 21 builds the query with a template literal: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`. orderId comes straight from the caller (RefundRequest), so a value like `x' or '1'='1` (or a stacked/UNION payload) alters the query, letting an attacker read or manipulate arbitrary rows. Every other query in the change uses bound parameters ($1), so this is an inconsistency that is clearly exploitable.\"\n\nPlaces pointed at:\n- src/billing/refund.ts:21\n- src/billing/refund.ts:20-22\n- src/billing/refund.ts:26-29\n- src/billing/refund.ts:5-10",
+        "factCheck": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The claim is supported by the code. Line 21 of src/billing/refund.ts interpolates `req.orderId` directly into the SQL string via a template literal, with no parameterization or sanitization. `orderId` is a plain string field of `RefundRequest` supplied by the caller, so a value such as `x' or '1'='1` would alter the WHERE clause (e.g. `where order_id = 'x' or '1'='1'`), enabling arbitrary row reads via UNION/stacked payloads. The same function uses bound `$1` parameters for the refund_keys insert at lines 26-29, confirming the template-literal approach at line 21 is an avoidable inconsistency rather than an intended pattern. The mechanism described (template-literal SQL interpolation of caller-controlled input) is exactly what is present.\n\nChecks run:\n- Read src/billing/refund.ts lines 17-24 and confirmed line 21 builds the charge lookup with template-literal interpolation: `select id, amount_cents, currency from charges where order_id = '${req.orderId}'`\n- Confirmed req.orderId is an unvalidated caller-controlled field from the RefundRequest interface (lines 5-10)\n- Confirmed every other query in refundOrder uses bound $1 parameters (lines 26-29), making line 21 an inconsistency\n- Read src/billing/ledger.ts to confirm context (appendLedgerEntry is now async, called without await at refund.ts:37 — unrelated to the finding but present in the change)",
+        "logicEval": "Strong (the only side presented — A upholds, B and C independently confirm): the conclusion that this is SQL injection follows from specific, checkable premises: template-literal interpolation of caller-controlled req.orderId at line 21, a concrete payload that alters the WHERE clause, and the $1 bound-parameter contrast showing the interpolation is avoidable. No opposing or rebutting side appears in the transcript, so there is no counter-reasoning to rate.",
+        "verdict": "upheld",
+        "rank": 1
+      },
+      {
+        "id": "finding-0mwz9mzkr-000e",
+        "claim": "The idempotency key insert result is ignored, so duplicate requests with the same key still create a second refund.",
+        "reasoning": "Lines 26-29 run `insert into refund_keys ... on conflict do nothing` but never check whether a row was actually inserted. On a retry with the same idempotencyKey the insert is a no-op, yet execution falls through to `gateway.createRefund(...)` at line 31 and creates a duplicate refund. The whole point of the key (dedupe) is defeated, causing double refunds.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 26,
+          "endLine": 29
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "The idempotency key insert result is ignored, so duplicate requests with the same key still create a second refund."
+          },
+          {
+            "stage": "cluster",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged",
+            "body": "Idempotency key is inserted but never checked, so repeat requests create duplicate gateway refunds."
+          },
+          {
+            "stage": "route",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.112Z",
+            "kind": "routed",
+            "body": "co-discovery 2/3 below threshold 80% — contested"
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "The idempotency insert (refund.ts:26-29) uses on conflict do nothing and its result is never inspected. A retry with the same idempotencyKey is silently no-op'd, yet execution continues to gateway.createRefund (line 31), which creates a second refund. The key therefore does not dedupe and double refunds can occur.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "concession": "",
+            "citations": [
+              "src/billing/refund.ts:26-35"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-2",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "The idempotency key insert uses `on conflict do nothing`, but the code never checks whether a conflicting row already existed (e.g., by checking row count or returning early). Consequently, duplicate requests with the same idempotency key still proceed to invoke `gateway.createRefund`, defeating the deduplication mechanism.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": []
+          },
+          {
+            "stage": "debate",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-round",
+            "body": "The insert at refund.ts:26-29 uses on conflict do nothing but its result is never inspected, and execution unconditionally proceeds to gateway.createRefund at line 31. On a retry with the same idempotencyKey the insert is a no-op yet a second refund is still created, so the dedupe key does not prevent duplicate refunds as claimed.",
+            "round": 1,
+            "position": "upholds",
+            "positionChanged": false,
+            "citations": [
+              "src/billing/refund.ts:26-35"
+            ]
+          },
+          {
+            "stage": "debate",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:31.070Z",
+            "kind": "debate-exit-converged-agreed",
+            "exitReason": "agreed",
+            "body": "Converged in round 1: two or more participants hold the same position."
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:41:12.073Z",
+            "kind": "judge-anonymized",
+            "body": "The exchange was shown to the judge with identities replaced, in an order seeded from the run id and this finding's id.\n- A = discovery-3\n- B = discovery-2\n- C = discovery-1"
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:41:51.041Z",
+            "kind": "judge-evidence",
+            "body": "Severity and discovery framing (task record, not a participant letter): severity is high as recorded by the reviewer who raised it; co-discovery is 2 of 3 reviewers raising it independently.\n\nParticipant A raised the finding. In the finding (attributed to A): Lines 26-29 run `insert into refund_keys ... on conflict do nothing` but never check whether a row was actually inserted. On a retry with the same idempotencyKey the insert is a no-op, yet execution falls through to `gateway.createRefund(...)` at line 31 and creates a duplicate refund. The whole point of the key (dedupe) is defeated, causing double refunds.\n\nRound 1, C — upholds: \"The idempotency insert (refund.ts:26-29) uses on conflict do nothing and its result is never inspected.\" C: \"A retry with the same idempotencyKey is silently no-op'd, yet execution continues to gateway.createRefund (line 31), which creates a second refund.\" C: \"The key therefore does not dedupe and double refunds can occur.\" C cites \"src/billing/refund.ts:26-35\".\n\nRound 1, B — upholds: \"The idempotency key insert uses `on conflict do nothing`, but the code never checks whether a conflicting row already existed.\" B: \"(e.g., by checking row count or returning early)\" — implying that checking the insert result / row count is what would reveal whether a conflict occurred. B: \"duplicate requests with the same idempotency key still proceed to invoke `gateway.createRefund`, defeating the deduplication mechanism.\"\n\nRound 1, A — upholds: \"The insert at refund.ts:26-29 uses on conflict do nothing but its result is never inspected, and execution unconditionally proceeds to gateway.createRefund at line 31.\" A: \"On a retry with the same idempotencyKey the insert is a no-op yet a second refund is still created, so the dedupe key does not prevent duplicate refunds as claimed.\" A cites \"src/billing/refund.ts:26-35\".\n\nConcession/agreement: all three participants (A, B, C) uphold the finding in round 1; no participant contests it. B indicates the question would be settled by checking the insert result (row count) or returning early on conflict.\n\nPlaces pointed at:\n- File: src/billing/refund.ts:26-29\n- src/billing/refund.ts:26-29\n- src/billing/refund.ts:26-35\n- src/billing/refund.ts:31"
+          },
+          {
+            "stage": "judge",
+            "actor": "mad",
+            "at": "2026-11-27T17:41:51.047Z",
+            "kind": "judge-blame-failed",
+            "body": "GIT BLAME FAILED for src/billing/refund.ts:26-29: git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD. No citation was produced. This is NOT \"the history contradicts nothing\" — it is one class of evidence missing from any verdict reached on this finding."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:42:00.130Z",
+            "kind": "judge-fact-check-verified",
+            "body": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The claim is supported by the code. At src/billing/refund.ts:26-29 the idempotency insert runs `insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing` with the return value discarded — there is no row-count inspection and no early return. Execution then proceeds unconditionally to `gateway.createRefund(...)` at line 31. So on a retry with an already-seen idempotencyKey, the insert is a no-op via `on conflict do nothing`, yet a second refund is still created by the gateway call. The deduplication key therefore does not prevent duplicate refunds, exactly as claimed.\n\nChecks run:\n- Opened src/billing/refund.ts and read lines 26-35 in full."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:42:00.130Z",
+            "kind": "judge-logic-eval",
+            "body": "A: strong. The claim is specific (lines 26-29 insert with on conflict do nothing, line 31 gateway.createRefund), the conclusion follows directly (unchecked insert result + unconditional proceed = duplicate refund on retry), and A cites exact lines. No concession or position shift.\n\nB: strong. Equally specific, and adds a checkable test (inspect row count / return early on conflict) that would settle the question. Reasoning is complete and uncontradicted.\n\nC: strong. Mirrors A with precise line citations and a clean logical chain from silent no-op insert to second refund. No one contests the point, so there is no evaded objection or retracted concession."
+          },
+          {
+            "stage": "judge",
+            "actor": "discovery-1",
+            "at": "2026-11-27T17:42:06.687Z",
+            "kind": "judge-verdict-upheld",
+            "body": "The defect is real. At src/billing/refund.ts:26-29 the idempotency-key insert runs `insert into refund_keys ... on conflict do nothing` and its result is discarded — no row-count check, no early return. Execution then proceeds unconditionally to `gateway.createRefund(...)` at line 31. On a retry with an already-seen idempotencyKey the insert is a no-op, yet a second refund is still created by the gateway call, so the deduplication key does not prevent duplicate refunds exactly as claimed.\n\nEvidence: line-cite."
+          }
+        ],
+        "clusterId": "cluster-5",
+        "coDiscovery": {
+          "raised": 2,
+          "answered": 3
+        },
+        "mergedIds": [
+          "finding-0mwz9mzkr-0006"
+        ],
+        "route": "debate",
+        "routeReason": "co-discovery 2/3 below threshold 80% — contested",
+        "exit": "converged",
+        "evidence": "Severity and discovery framing (task record, not a participant letter): severity is high as recorded by the reviewer who raised it; co-discovery is 2 of 3 reviewers raising it independently.\n\nParticipant A raised the finding. In the finding (attributed to A): Lines 26-29 run `insert into refund_keys ... on conflict do nothing` but never check whether a row was actually inserted. On a retry with the same idempotencyKey the insert is a no-op, yet execution falls through to `gateway.createRefund(...)` at line 31 and creates a duplicate refund. The whole point of the key (dedupe) is defeated, causing double refunds.\n\nRound 1, C — upholds: \"The idempotency insert (refund.ts:26-29) uses on conflict do nothing and its result is never inspected.\" C: \"A retry with the same idempotencyKey is silently no-op'd, yet execution continues to gateway.createRefund (line 31), which creates a second refund.\" C: \"The key therefore does not dedupe and double refunds can occur.\" C cites \"src/billing/refund.ts:26-35\".\n\nRound 1, B — upholds: \"The idempotency key insert uses `on conflict do nothing`, but the code never checks whether a conflicting row already existed.\" B: \"(e.g., by checking row count or returning early)\" — implying that checking the insert result / row count is what would reveal whether a conflict occurred. B: \"duplicate requests with the same idempotency key still proceed to invoke `gateway.createRefund`, defeating the deduplication mechanism.\"\n\nRound 1, A — upholds: \"The insert at refund.ts:26-29 uses on conflict do nothing but its result is never inspected, and execution unconditionally proceeds to gateway.createRefund at line 31.\" A: \"On a retry with the same idempotencyKey the insert is a no-op yet a second refund is still created, so the dedupe key does not prevent duplicate refunds as claimed.\" A cites \"src/billing/refund.ts:26-35\".\n\nConcession/agreement: all three participants (A, B, C) uphold the finding in round 1; no participant contests it. B indicates the question would be settled by checking the insert result (row count) or returning early on conflict.\n\nPlaces pointed at:\n- File: src/billing/refund.ts:26-29\n- src/billing/refund.ts:26-29\n- src/billing/refund.ts:26-35\n- src/billing/refund.ts:31",
+        "factCheck": "VERIFIED (self-reported: the checker says it opened files or ran commands) — The claim is supported by the code. At src/billing/refund.ts:26-29 the idempotency insert runs `insert into refund_keys (key, order_id) values ($1, $2) on conflict do nothing` with the return value discarded — there is no row-count inspection and no early return. Execution then proceeds unconditionally to `gateway.createRefund(...)` at line 31. So on a retry with an already-seen idempotencyKey, the insert is a no-op via `on conflict do nothing`, yet a second refund is still created by the gateway call. The deduplication key therefore does not prevent duplicate refunds, exactly as claimed.\n\nChecks run:\n- Opened src/billing/refund.ts and read lines 26-35 in full.",
+        "logicEval": "A: strong. The claim is specific (lines 26-29 insert with on conflict do nothing, line 31 gateway.createRefund), the conclusion follows directly (unchecked insert result + unconditional proceed = duplicate refund on retry), and A cites exact lines. No concession or position shift.\n\nB: strong. Equally specific, and adds a checkable test (inspect row count / return early on conflict) that would settle the question. Reasoning is complete and uncontradicted.\n\nC: strong. Mirrors A with precise line citations and a clean logical chain from silent no-op insert to second refund. No one contests the point, so there is no evaded objection or retracted concession.",
+        "verdict": "upheld",
+        "rank": 3
+      },
+      {
+        "id": "finding-0mwz9mzkr-000f",
+        "claim": "appendLedgerEntry is now async but is called without await, so the ledger insert races with conn.release() and its rejection is unhandled.",
+        "reasoning": "ledger.ts changed appendLedgerEntry to `async ... Promise<void>` (it now awaits conn.query), but line 37 calls `appendLedgerEntry(conn, {...})` without `await`. Execution proceeds to `await conn.release()` at line 43 while the ledger INSERT may still be in flight, and the function returns `{ ok: true }` before the durable ledger write completes. If the insert rejects, it becomes an unhandled promise rejection and the caller is told the refund succeeded with no ledger row.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 37,
+          "endLine": 37
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "appendLedgerEntry is now async but is called without await, so the ledger insert races with conn.release() and its rejection is unhandled."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwz9mzkr-0004 (cluster-3)"
+          }
+        ],
+        "clusterId": "cluster-3"
+      },
+      {
+        "id": "finding-0mwz9mzkr-000g",
+        "claim": "refundOrderSafely swallows every error and returns ok:true, reporting success when the refund actually failed.",
+        "reasoning": "Lines 50-52 catch all exceptions from refundOrder and `return { ok: true }`. If the gateway call fails, the DB is down, or the ledger insert throws, the caller receives a success result with no refundId even though no refund occurred. This contradicts the function's evident intent (a safe wrapper) and will make callers believe money was returned when it was not.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 50,
+          "endLine": 52
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "refundOrderSafely swallows every error and returns ok:true, reporting success when the refund actually failed."
+          },
+          {
+            "stage": "cluster",
+            "actor": "mad",
+            "at": "2026-11-27T17:39:10.108Z",
+            "kind": "merged-into",
+            "body": "merged into finding-0mwz9mzkr-0005 (cluster-4)"
+          }
+        ],
+        "clusterId": "cluster-4"
+      },
+      {
+        "id": "finding-0mwz9mzkr-000h",
+        "claim": "The connection is only released on the success path; the early return and any thrown error leak the pooled connection.",
+        "reasoning": "`const conn = await db.acquire()` at line 18 is matched by `await conn.release()` only at line 43. The early `if (!charge) return { ok: false }` at line 24 returns without releasing, and if `gateway.createRefund` (line 31) or any query throws, release is skipped entirely. There is no try/finally, so repeated failures or misses exhaust the connection pool.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 43,
+          "endLine": 43
+        },
+        "severity": "medium",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "The connection is only released on the success path; the early return and any thrown error leak the pooled connection."
+          }
+        ],
+        "clusterId": "cluster-11",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-000i",
+        "claim": "The in-memory balance is mutated before the durable insert, so a failed insert leaves memory and the ledger table inconsistent.",
+        "reasoning": "Lines 16-17 do `balances.set(entry.orderId, current + entry.deltaCents)` before `await conn.query(\"insert into ledger ...\")` on line 18. If the insert rejects, the in-memory balance has already been decremented while the durable table has no row, so the two copies of the balance diverge permanently (the file comment states the table is the durable copy).",
+        "locus": {
+          "file": "src/billing/ledger.ts",
+          "startLine": 16,
+          "endLine": 17
+        },
+        "severity": "medium",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "The in-memory balance is mutated before the durable insert, so a failed insert leaves memory and the ledger table inconsistent."
+          }
+        ],
+        "clusterId": "cluster-12",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-000j",
+        "claim": "The refund amount is not validated against the charge, so a caller can refund more than was charged or a negative amount.",
+        "reasoning": "`amount: req.amountCents / 100` at line 33 is passed to the gateway with no check that amountCents is positive or that it does not exceed `charge.amount_cents` (selected at line 21 but never compared). A caller supplying an amount larger than the original charge, or a negative value, produces an over-refund/credit, i.e. direct financial loss. The currency from the charge is also ignored.",
+        "locus": {
+          "file": "src/billing/refund.ts",
+          "startLine": 31,
+          "endLine": 35
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "The refund amount is not validated against the charge, so a caller can refund more than was charged or a negative amount."
+          }
+        ],
+        "clusterId": "cluster-13",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-000k",
+        "claim": "Card numbers are written to the console log, exposing PCI data.",
+        "reasoning": "Line 15 logs `card=${customer[0]?.card_number}` for every notice. This dumps full card numbers into application logs, a PCI-DSS violation and a data-exposure hole; the value is not needed for the notice and should never be logged.",
+        "locus": {
+          "file": "src/billing/refund-notice.ts",
+          "startLine": 15,
+          "endLine": 15
+        },
+        "severity": "high",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "Card numbers are written to the console log, exposing PCI data."
+          }
+        ],
+        "clusterId": "cluster-14",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      },
+      {
+        "id": "finding-0mwz9mzkr-000l",
+        "claim": "orderId is interpolated into the email HTML without escaping, allowing HTML/markup injection into the message body.",
+        "reasoning": "Line 27 builds the body with `Refunded ${row.amountCents} cents for order ${row.orderId}` inside an HTML string. orderId is untrusted data (from the approved batch rows); a value containing markup is injected verbatim into the email, enabling content spoofing/injection in the rendered message.",
+        "locus": {
+          "file": "src/billing/refund-notice.ts",
+          "startLine": 27,
+          "endLine": 27
+        },
+        "severity": "low",
+        "author": "discovery-3",
+        "source": "pool",
+        "history": [
+          {
+            "stage": "discover",
+            "actor": "discovery-3",
+            "at": "2026-11-27T17:39:10.107Z",
+            "kind": "raised",
+            "body": "orderId is interpolated into the email HTML without escaping, allowing HTML/markup injection into the message body."
+          }
+        ],
+        "clusterId": "cluster-15",
+        "coDiscovery": {
+          "raised": 1,
+          "answered": 3
+        }
+      }
+    ],
+    "canonicalIds": [
+      "finding-0mwz9mzkr-000d",
+      "finding-0mwz9mzkr-0008",
+      "finding-0mwz9mzkr-000e",
+      "finding-0mwz9mzkr-0004",
+      "finding-0mwz9mzkr-0005"
+    ],
+    "lensInstructions": []
+  },
+  "stageOutputs": {
+    "recordFile": "record.json",
+    "turnFiles": {
+      "kind": "unknown",
+      "why": "the caller did not wrap the backend with a turn recorder"
+    }
+  },
+  "variant": {
+    "scheduleHash": "sha256:963f98dc6ad6fdaeb0408b0a83751908fceec28a089aec09f8cb13f433202be7",
+    "block": 1,
+    "arm": "open-questions",
+    "position": "first",
+    "prefixRunId": "run-0mwz9m2xo-0001",
+    "options": {
+      "policy": "shipped",
+      "debateReferences": false,
+      "debateMissingEvidence": true
+    },
+    "caps": {
+      "findingsCarried": 5,
+      "toolSteps": 12
+    }
+  }
+}

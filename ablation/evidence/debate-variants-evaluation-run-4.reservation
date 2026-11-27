@@ -1,0 +1,40 @@
+{
+  "run": 4,
+  "design": "debate-variants",
+  "route": "api-key",
+  "createdAt": "2026-11-27T17:38:26.953Z",
+  "gateTableBlob": "f6c278ddc4a20b10d978a912dbab808b3deb6d43",
+  "protocol": {
+    "id": "PROTOCOL-mad-debate-variants",
+    "version": 3,
+    "hash": "sha256:efa867c6e611022c4f4eb425cb9142521ce3b48c34227d9933cac5a2c02a48f0"
+  },
+  "pins": [
+    "router/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "models": [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "gemini-3.5-flash-lite"
+  ],
+  "providers": [
+    {
+      "id": "router",
+      "url": "https://openrouter.ai/api/v1",
+      "keyEnv": "OPENROUTER_API_KEY",
+      "models": [
+        "nvidia/nemotron-3.5-super-vl:free",
+        "baidu/ernie-5.5-flash-preview:free"
+      ]
+    },
+    {
+      "id": "gemini-api",
+      "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "keyEnv": "GEMINI_API_KEY",
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    }
+  ],
+  "out": "<out>"
+}

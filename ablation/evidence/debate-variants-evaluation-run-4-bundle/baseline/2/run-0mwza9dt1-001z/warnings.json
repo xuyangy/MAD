@@ -1,0 +1,104 @@
+[
+  {
+    "code": "provider-fan-out",
+    "stage": "roster",
+    "message": "This review sends the change to 2 provider(s): router, gemini-api. Models: router/nvidia/nemotron-3.5-super-vl:free, gemini-api/gemini-3.5-flash-lite, router/baidu/ernie-5.5-flash-preview:free.",
+    "detail": {
+      "providers": [
+        "router",
+        "gemini-api"
+      ],
+      "models": [
+        "router/nvidia/nemotron-3.5-super-vl:free",
+        "gemini-api/gemini-3.5-flash-lite",
+        "router/baidu/ernie-5.5-flash-preview:free"
+      ]
+    },
+    "origin": {
+      "runId": "run-0mwza8up0-001e",
+      "warning": 0
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-1",
+      "providerId": "router",
+      "modelId": "nvidia/nemotron-3.5-super-vl:free"
+    },
+    "origin": {
+      "runId": "run-0mwza8up0-001e",
+      "warning": 1
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-3",
+      "providerId": "router",
+      "modelId": "baidu/ernie-5.5-flash-preview:free"
+    },
+    "origin": {
+      "runId": "run-0mwza8up0-001e",
+      "warning": 2
+    }
+  },
+  {
+    "code": "roster-single-lineage",
+    "stage": "roster",
+    "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 1 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), Gemini (Google), baidu/ernie-5.5-flash-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+    "detail": {
+      "requested": 3,
+      "distinctLineages": 1,
+      "lineages": [
+        "gemini"
+      ],
+      "providerConfigKey": "provider"
+    },
+    "origin": {
+      "runId": "run-0mwza8up0-001e",
+      "warning": 3
+    }
+  },
+  {
+    "code": "model-dropped-out",
+    "stage": "judge",
+    "message": "JUDGE TURN LOST: `gemini-api/gemini-3.5-flash-lite` (slot discovery-2) failed twice on the fact-check step and the run continued without it. Any finding it was asked about is decided on what the other steps produced, which is less than it should have been. (StructuredOutputError: Model did not produce structured output)",
+    "detail": {
+      "slot": "discovery-2",
+      "model": "gemini-api/gemini-3.5-flash-lite",
+      "role": "fact-check",
+      "message": "StructuredOutputError: Model did not produce structured output"
+    }
+  },
+  {
+    "code": "model-dropped-out",
+    "stage": "judge",
+    "message": "JUDGE TURN LOST: `router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) failed twice on the fact-check step and the run continued without it. Any finding it was asked about is decided on what the other steps produced, which is less than it should have been. (unchecked: Invalid input: expected array, received string) The payload it returned: object {\"checks\": array(1), \"findings\": string(709), \"unchecked\": string(77)}.",
+    "detail": {
+      "slot": "discovery-1",
+      "model": "router/nvidia/nemotron-3.5-super-vl:free",
+      "role": "fact-check",
+      "message": "unchecked: Invalid input: expected array, received string",
+      "payloadShape": "object {\"checks\": array(1), \"findings\": string(709), \"unchecked\": string(77)}"
+    }
+  },
+  {
+    "code": "blame-unavailable",
+    "stage": "judge",
+    "message": "MAD COULD NOT RUN `git blame`: 5 attempt(s) failed, so no citation was produced for those findings, and any verdict reached on them was reached without the repository's own record of who last changed the lines they cite. THIS IS NOT \"the history contradicts nothing\" — nothing was read either way. A bad path, a line past the end of a file, an uncommitted line and a shallow clone all land here. Failures: src/billing/refund.ts:20-22 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD; src/billing/refund.ts:29-31 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD; src/billing/refund.ts:37-43 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD; src/billing/refund.ts:26-31 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD; src/billing/refund.ts:18-43 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD.",
+    "detail": {
+      "failures": [
+        "src/billing/refund.ts:20-22 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD",
+        "src/billing/refund.ts:29-31 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD",
+        "src/billing/refund.ts:37-43 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD",
+        "src/billing/refund.ts:26-31 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD",
+        "src/billing/refund.ts:18-43 — git blame failed: fatal: no such path 'src/billing/refund.ts' in HEAD"
+      ]
+    }
+  }
+]

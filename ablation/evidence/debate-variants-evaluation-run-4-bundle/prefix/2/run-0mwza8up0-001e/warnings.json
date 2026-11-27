@@ -1,0 +1,51 @@
+[
+  {
+    "code": "provider-fan-out",
+    "stage": "roster",
+    "message": "This review sends the change to 2 provider(s): router, gemini-api. Models: router/nvidia/nemotron-3.5-super-vl:free, gemini-api/gemini-3.5-flash-lite, router/baidu/ernie-5.5-flash-preview:free.",
+    "detail": {
+      "providers": [
+        "router",
+        "gemini-api"
+      ],
+      "models": [
+        "router/nvidia/nemotron-3.5-super-vl:free",
+        "gemini-api/gemini-3.5-flash-lite",
+        "router/baidu/ernie-5.5-flash-preview:free"
+      ]
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/nvidia/nemotron-3.5-super-vl:free` (slot discovery-1) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-1",
+      "providerId": "router",
+      "modelId": "nvidia/nemotron-3.5-super-vl:free"
+    }
+  },
+  {
+    "code": "roster-lineage-unverified",
+    "stage": "roster",
+    "message": "`router/baidu/ernie-5.5-flash-preview:free` (slot discovery-3) is not in MAD's lineage table, so it is reported as unverified and is NOT counted as a distinct lineage. Add a marker to core/domain/lineage.ts if you know its family.",
+    "detail": {
+      "slot": "discovery-3",
+      "providerId": "router",
+      "modelId": "baidu/ernie-5.5-flash-preview:free"
+    }
+  },
+  {
+    "code": "roster-single-lineage",
+    "stage": "roster",
+    "message": "DEGRADED ROSTER: 3 discovery slot(s) requested but only 1 distinct verified lineage(s) available (nvidia/nemotron-3.5-super-vl:free (unverified), Gemini (Google), baidu/ernie-5.5-flash-preview:free (unverified)). Co-discovery over a roster this narrow is a WEAK SIGNAL — models from one lineage share training data and therefore share blind spots. Add a provider from another lineage under the `provider` key in your opencode config to fix this. Temperature variation across one model is not an accepted substitute for a diverse roster.",
+    "detail": {
+      "requested": 3,
+      "distinctLineages": 1,
+      "lineages": [
+        "gemini"
+      ],
+      "providerConfigKey": "provider"
+    }
+  }
+]

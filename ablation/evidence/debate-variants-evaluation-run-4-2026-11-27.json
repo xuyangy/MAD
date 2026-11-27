@@ -1,0 +1,323 @@
+{
+  "kind": "MEASURED RUNTIME CASE — debate-variants run 4 on the api-key route with two providers (OpenRouter :free model ids and Google's gemini-3.5-flash-lite), under protocol v3: all nine slots completed with no halt and no stop; complete",
+  "design": "debate-variants",
+  "run": 4,
+  "status": "COMPLETE: all nine continuations of the three blocks completed, every request settled with usage, no halt and no runner stop; the runner's result read `complete: true`",
+  "authorization": "gate 14, CLOSED at 15c6a66 on the human budget owner's 2026-11-23 authorization of run 4 alone, with the roster router/nvidia/nemotron-3.5-super-vl:free pinned, baidu/ernie-5.5-flash-preview:free on OpenRouter and gemini-3.5-flash-lite on Google via GEMINI_API_KEY, under PROTOCOL-mad-debate-variants v3 (sha256:efa867c6e611022c4f4eb425cb9142521ce3b48c34227d9933cac5a2c02a48f0); the human started the run on 2026-11-27; the launch, at 15c6a66, recorded gate table blob f6c278ddc4a20b10d978a912dbab808b3deb6d43",
+  "reservation": {
+    "path": "ablation/evidence/debate-variants-evaluation-run-4.reservation",
+    "createdAt": "2026-11-27T17:38:26.953Z",
+    "redacted": "its `out` field is `<out>` in the committed file; the launcher wrote the absolute output path there. The file as written had sha256 08792158bcf24322a6f17d5d634d3f6a89d70836180e446b660a81144c6d48d7; every other field is as written"
+  },
+  "codeRevision": "15c6a66173e00279d25209b894f57b98775f12d1, worktree clean",
+  "command": "bun run paired --live --design debate-variants --pin router/nvidia/nemotron-3.5-super-vl:free --provider-id router --provider-url https://openrouter.ai/api/v1 --provider-key-env OPENROUTER_API_KEY --provider-model nvidia/nemotron-3.5-super-vl:free --provider-model baidu/ernie-5.5-flash-preview:free --provider-id gemini-api --provider-url https://generativelanguage.googleapis.com/v1beta/openai --provider-key-env GEMINI_API_KEY --provider-model gemini-3.5-flash-lite --directory <labelled-change> --out <out>",
+  "host": "opencode 1.19.5, binary sha256 feaafead8cd563af0c2dcb386b0757e4355e327ebb6bd1aaad5440fe2f83596c; the relay held both credentials and routed /relay/p/router to https://openrouter.ai/api/v1 and /relay/p/gemini-api to https://generativelanguage.googleapis.com/v1beta/openai, under protocol v3's re-send rule (a listed pre-body status is a known zero re-sent to the same model at most five times), as stage 2 printed",
+  "roster": {
+    "resolved": [
+      "discovery-1 router/nvidia/nemotron-3.5-super-vl:free",
+      "discovery-2 gemini-api/gemini-3.5-flash-lite",
+      "discovery-3 router/baidu/ernie-5.5-flash-preview:free"
+    ],
+    "lineages": "nemotron and ernie unverified in MAD's lineage table, Gemini (Google) verified; roster-single-lineage (DEGRADED ROSTER: 1 distinct verified lineage); provider-fan-out warned that the change goes to two providers"
+  },
+  "schedule": {
+    "hash": "sha256:963f98dc6ad6fdaeb0408b0a83751908fceec28a089aec09f8cb13f433202be7",
+    "draw": 10,
+    "order": {
+      "1": [
+        "open-questions",
+        "references",
+        "baseline"
+      ],
+      "2": [
+        "references",
+        "baseline",
+        "open-questions"
+      ],
+      "3": [
+        "baseline",
+        "open-questions",
+        "references"
+      ]
+    },
+    "startedAt": "2026-11-27T17:38:27.803Z"
+  },
+  "requests": {
+    "journaled": 439,
+    "settledWithUsage": 439,
+    "settledUnknown": 0,
+    "rateLimited": 20,
+    "resent": 20,
+    "resend": "20 requests, all to OpenRouter, were answered HTTP 429 before any body, settled zero and rate-limited; the relay re-sent each to the same model after its planned wait (6.3 to 40.7 s). The 17 chains below each end in a request answered HTTP 200 and settled with usage; three needed two re-sends, none more",
+    "resendChains": [
+      [
+        "request-17",
+        "request-18"
+      ],
+      [
+        "request-38",
+        "request-39"
+      ],
+      [
+        "request-89",
+        "request-90"
+      ],
+      [
+        "request-114",
+        "request-115"
+      ],
+      [
+        "request-132",
+        "request-135"
+      ],
+      [
+        "request-158",
+        "request-159"
+      ],
+      [
+        "request-178",
+        "request-179"
+      ],
+      [
+        "request-220",
+        "request-221"
+      ],
+      [
+        "request-229",
+        "request-232"
+      ],
+      [
+        "request-321",
+        "request-323"
+      ],
+      [
+        "request-322",
+        "request-324"
+      ],
+      [
+        "request-338",
+        "request-339",
+        "request-340"
+      ],
+      [
+        "request-358",
+        "request-361"
+      ],
+      [
+        "request-359",
+        "request-360"
+      ],
+      [
+        "request-390",
+        "request-391",
+        "request-392"
+      ],
+      [
+        "request-399",
+        "request-400"
+      ],
+      [
+        "request-413",
+        "request-414",
+        "request-415"
+      ]
+    ],
+    "byStage": {
+      "discover": 25,
+      "debate": 53,
+      "judge": 361
+    },
+    "bySlot": {
+      "discovery-1": 133,
+      "discovery-2": 57,
+      "discovery-3": 249
+    },
+    "usageTokens": {
+      "input": 1122465,
+      "output": 97980,
+      "reasoning": 164370,
+      "cacheRead": 1619160,
+      "cacheWrite": 0
+    },
+    "usageTokensTotal": 3003975,
+    "byProvider": {
+      "router": 2572496,
+      "gemini-api": 431479
+    },
+    "relay": "439 forwarded, 0 refused",
+    "servedBy": "OpenRouter's responses named Baidu 230 times and Nvidia 132 times; Google's 57 responses and OpenRouter's 20 HTTP 429 answers named no backend",
+    "toolSteps": "no turn forwarded more than 9 tool steps (protocol v3's cap is 12), counted per turn from the relay's events"
+  },
+  "halt": null,
+  "slots": {
+    "completed": [
+      "1 open-questions",
+      "1 references",
+      "1 baseline",
+      "2 references",
+      "2 baseline",
+      "2 open-questions",
+      "3 baseline",
+      "3 open-questions",
+      "3 references"
+    ],
+    "failed": [],
+    "notAttempted": []
+  },
+  "read": {
+    "source": "bun run eval-read --bundle <out> (ablation/evidence/debate-variants-evaluation-run-4-eval-read.txt), run at 3d2d350 on the committed bundle; the archived output has sha256 d426a17c76b816fad13cdb8fb45a003f4867da91a07a513958b0edcce6e7c2ad",
+    "firstRead": "the read run at 15c6a66 right after the run, on the original output directory, could not replay the journal: its replay counted tool steps per attempt number, so the steps of several turns of block 2's references judge slot discovery-3 were added together, and it reported tool step 13 at journal line 348 although no turn of that phase forwarded more than 6 tool steps. Its output, not committed, had sha256 1f76b9277a1d75a4e4fcff6e822f5d1bc1d3e2d157e91921bc37d9ecb123fb14. 3d2d350 changed the reader (the cap is checked per turn from the relay's events), not the evidence",
+    "summary": "all nine arms comparable (protocol, fixture, change and code revision equal) and complete; every contrast eligible; recall equal across the three arms of each block (block 1 4/13, block 2 4/13, block 3 5/13), 0 findings unresolved and 5 upheld in every continuation; executed-here tokens per block: block 1 prefix 46,646, open-questions 271,178, references 264,249, baseline 244,339; block 2 prefix 103,597, references 285,879, baseline 292,508, open-questions 309,445; block 3 prefix 42,563, baseline 419,329, open-questions 375,859, references 348,383; both variants NOT PROMOTED: recall FAIL (equal in every block and fewer unresolved in no block), precision FAIL (no adjudication sheet), coverage, cost and unknown-usage pass"
+  },
+  "postStop": "the managed host exited with status 143 after SIGTERM; the relay stopped after 439 forwarded and 0 refused requests and wrote its 439 events to relay-events.jsonl; 0 late usage lines persisted. The launcher reported that the host's plugin install left @opencode-ai/plugin 1.19.5 in its config directory",
+  "duration": "the start marker is 2026-11-27T17:38:27.803Z and the last slot completed at 18:10:43.450Z: about 32 minutes for 439 requests, 189 of them tool steps",
+  "billing": "the router's model ids were :free ids; gemini-3.5-flash-lite is not a free model and is charged at Google's pricing. MAD's ledger counted 431,479 tokens on the gemini-api route; that is an accounting figure, not a charge: no invoice or charge record was checked, so what Google actually charged is not established",
+  "bundle": {
+    "committed": "ablation/evidence/debate-variants-evaluation-run-4-bundle, a copy of <out> without its paired.lock, with SHA256SUMS over the committed files",
+    "changed": {
+      "rule": "absolute paths are replaced: the labelled change's directory, in both spellings the run recorded (as given and with the system's resolved temporary-directory prefix), by `<labelled-change>` (the models cited files under it in findings and reports) and the output directory by `<out>`; every other byte of these files, and every other file, is as written",
+      "files": {
+        "baseline/0/run-0mwz9mzkt-000o/manifest.json": {
+          "originalSha256": "4ec9ffab7159af109af2c99e290564e46c02899a106aa08453e68f604127017d",
+          "outPaths": 0,
+          "worktreePaths": 6
+        },
+        "baseline/0/run-0mwz9mzkt-000o/record.json": {
+          "originalSha256": "272048fb70d8b0b241dbeefc62270ac21462f44bdcfa111f0e54c8b3721d24e8",
+          "outPaths": 0,
+          "worktreePaths": 12
+        },
+        "baseline/0/run-0mwz9mzkt-000o/report.txt": {
+          "originalSha256": "0a302fa32f0517263cee665227d1a7ec91294fde77650e94d2f5868655baf03d",
+          "outPaths": 0,
+          "worktreePaths": 3
+        },
+        "baseline/1/run-0mwz9z5s0-001c/manifest.json": {
+          "originalSha256": "eb181bfbe96995068419fed332b2e812b75eaee2262a069ddb7574dd715b9c28",
+          "outPaths": 0,
+          "worktreePaths": 10
+        },
+        "baseline/1/run-0mwz9z5s0-001c/record.json": {
+          "originalSha256": "8c8337c037cbcd432103a936cc4866b41926fad150f804b703150da493638c97",
+          "outPaths": 0,
+          "worktreePaths": 20
+        },
+        "baseline/1/run-0mwz9z5s0-001c/report.txt": {
+          "originalSha256": "d025cd6708eb4355ef3744afc5da128fe65942227b8c00dc6a3a004e5c16396a",
+          "outPaths": 0,
+          "worktreePaths": 5
+        },
+        "baseline/2/run-0mwza9dt1-001z/manifest.json": {
+          "originalSha256": "2da9beb4df0a457ceec3fe5b1d944f4779c2050a95e17e765aa155ccc76255f5",
+          "outPaths": 0,
+          "worktreePaths": 4
+        },
+        "baseline/2/run-0mwza9dt1-001z/record.json": {
+          "originalSha256": "fdc6a0a176b19368604bd840236d2128ac65a3ec1a2672991403a5a069397eab",
+          "outPaths": 0,
+          "worktreePaths": 8
+        },
+        "baseline/2/run-0mwza9dt1-001z/report.txt": {
+          "originalSha256": "90cddace32fb06f038ec3be745b52f7fe593a2b241cacde410ea7aae6b20d98a",
+          "outPaths": 0,
+          "worktreePaths": 2
+        },
+        "open-questions/1/run-0mwz9z5s0-001d/manifest.json": {
+          "originalSha256": "2e101028bce3dbf8c3ec33f776fe72380a97fe8c8aa7c3fe341a85e51e0c44a4",
+          "outPaths": 0,
+          "worktreePaths": 2
+        },
+        "open-questions/1/run-0mwz9z5s0-001d/record.json": {
+          "originalSha256": "81a901a583f89668b9c526f46c6db60f4ac446685798cfaecb4c662529f39e59",
+          "outPaths": 0,
+          "worktreePaths": 4
+        },
+        "open-questions/1/run-0mwz9z5s0-001d/report.txt": {
+          "originalSha256": "298e6c3811d7d6745f3b8074995fb7b6f59d21835b1c52a5f0f13bbb84141087",
+          "outPaths": 0,
+          "worktreePaths": 1
+        },
+        "open-questions/2/run-0mwza9dt1-0020/manifest.json": {
+          "originalSha256": "7c3e19cb691c233ca2d079c64890101ca09666963dece24f883b12407088a0a3",
+          "outPaths": 0,
+          "worktreePaths": 12
+        },
+        "open-questions/2/run-0mwza9dt1-0020/record.json": {
+          "originalSha256": "d73b88a1673d3769f86ceda7bf42e51fd2993ed980354e2876ae16a8bc1412d4",
+          "outPaths": 0,
+          "worktreePaths": 24
+        },
+        "open-questions/2/run-0mwza9dt1-0020/report.txt": {
+          "originalSha256": "59cc08f6dc4b6b18acda460302a9d3a3d03004c22216b463f2e7fe57dee7768a",
+          "outPaths": 0,
+          "worktreePaths": 6
+        },
+        "prefix/0/prefix.json": {
+          "originalSha256": "81777c9970e3653abf4264da973480803b10f2aee84c1ed1cc5f811e4461200a",
+          "outPaths": 1,
+          "worktreePaths": 0
+        },
+        "prefix/1/prefix.json": {
+          "originalSha256": "e07027053b68f9578740cb2149345a3fff74da6d4a5d3529315f9422588107a9",
+          "outPaths": 1,
+          "worktreePaths": 0
+        },
+        "prefix/2/prefix.json": {
+          "originalSha256": "483cd6a078907cc1efe17e5b384fc0b727a0e61e566a12992895ffccd2ebeba5",
+          "outPaths": 1,
+          "worktreePaths": 0
+        },
+        "references/0/run-0mwz9mzkt-000n/manifest.json": {
+          "originalSha256": "1fa19726826e728bd540717b491c5a7213c740bf146d56be5fe50b84519c17b6",
+          "outPaths": 0,
+          "worktreePaths": 2
+        },
+        "references/0/run-0mwz9mzkt-000n/record.json": {
+          "originalSha256": "00bdf051073cbac7b68feacf8efc6cceddc85320e21c49095a3f37697e242c64",
+          "outPaths": 0,
+          "worktreePaths": 4
+        },
+        "references/0/run-0mwz9mzkt-000n/report.txt": {
+          "originalSha256": "ef5a31ea5421fb97672c1f05babbfc709da0741f9ce610066c7151bb5e763edf",
+          "outPaths": 0,
+          "worktreePaths": 1
+        },
+        "references/1/run-0mwz9z5s0-001b/manifest.json": {
+          "originalSha256": "e6e1f264951616e5b22a1ce861ac9f5210b87b7c709f9ca9f283f26a640566bc",
+          "outPaths": 0,
+          "worktreePaths": 10
+        },
+        "references/1/run-0mwz9z5s0-001b/record.json": {
+          "originalSha256": "75751d3fdc93b963dab4a1c687a2a0118a9299c7bafc13de841d4e3f03ef8631",
+          "outPaths": 0,
+          "worktreePaths": 20
+        },
+        "references/1/run-0mwz9z5s0-001b/report.txt": {
+          "originalSha256": "3b3db962c701617bcad082ac21b5be9f54c76e180394763b9d63688ba049c42a",
+          "outPaths": 0,
+          "worktreePaths": 5
+        },
+        "references/2/run-0mwza9dt1-0021/manifest.json": {
+          "originalSha256": "6831e52d7051258acbdadfd6c8cad4ae3afcfe9e633af4b862ac6ef4346957b8",
+          "outPaths": 0,
+          "worktreePaths": 4
+        },
+        "references/2/run-0mwza9dt1-0021/record.json": {
+          "originalSha256": "0e2cd270b9038c3dc2ead944523c1327c3fa3ce907f1c4c528790bc65b0a7a46",
+          "outPaths": 0,
+          "worktreePaths": 8
+        },
+        "references/2/run-0mwza9dt1-0021/report.txt": {
+          "originalSha256": "352b0216d5f29c9d18b5c16ca7c6187c6bd25d820cd92935d9f46592264c5f97",
+          "outPaths": 0,
+          "worktreePaths": 2
+        }
+      }
+    }
+  },
+  "console": {
+    "path": "ablation/evidence/debate-variants-evaluation-run-4-console.txt",
+    "redacted": "the launcher's output with paths replaced by placeholders: the labelled change's and the output directory by the bundle's rule, and the measured host binary's path by `<opencode binary>`, as in run 3's; as written it had sha256 af1b6282c9a5f97a7ad569db5167fcaa0761d2ebaffa2beb6ed86d69fa2a5601"
+  },
+  "wording": "within each block the three arms recalled the same planted defects (block 1 4/13, block 2 4/13, block 3 5/13) and left 0 findings unresolved, with 5 upheld in every continuation; precision was not adjudicated (no adjudication sheet); executed-here tokens differed between arms; neither variant met the promotion gates (recall FAIL, precision FAIL). The run shows that protocol v3 ran a full nine-slot schedule live on two providers through the relay's routes, with every request counted to its provider and settled with usage, 20 rate limits re-sent and answered, and no turn past the tool-step cap"
+}
