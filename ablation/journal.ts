@@ -1251,8 +1251,8 @@ export interface ResendRules {
   /** The request settled unknown that latches the halt, counted across the journal. */
   readonly unknownsToHalt: number
   /**
-   * Protocol v3 (D5b): the most tool steps one attempt forwards after its first request. A re-send (`retryOf`) is
-   * not a tool step. Absent, no step cap applies.
+   * Protocol v3 (D5b): the most tool steps one admitted turn forwards after its first request, enforced live by
+   * the turn's `admitStep` and not on replay. A re-send (`retryOf`) is not a tool step. Absent, no step cap applies.
    */
   readonly toolSteps?: number
 }
@@ -1324,13 +1324,17 @@ function resendDepth(requests: ReadonlyMap<string, { retryOf?: string }>, physic
  * same attempt (run, category, block, phase, stage, slot and attempt); no parent
  * has two re-sends; no chain holds more than the rules' `maxResends`; and, under
  * protocol v2, the last re-send a chain allows never settles rate-limited, because
- * a 429 to it is settled `unknown` (under v3 it stays a known zero). Under rules
- * with `toolSteps` (v3, D5b), no attempt issues more tool steps than that.
+ * a 429 to it is settled `unknown` (under v3 it stays a known zero).
+ *
+ * The replay does not check protocol v3's tool-step cap (D5b). Several turns of
+ * one stage and slot share an attempt number and may run at once, and an issued
+ * line does not name its turn, so the journal cannot say which turn a step
+ * belongs to. The cap is enforced live, per turn, by the admitted turn's
+ * `admitStep`, and a bundle's relay events, which name each step's turn, are
+ * checked against it by `ablation/variant-read.ts`.
  */
 function retryLineageProblem(lines: readonly JournalLine[], rules: ResendRules): string | null {
   const issued = new Map<string, { line: IssuedLine; depth: number }>()
-  /** Protocol v3 (D5b): the tool steps (step lines that re-send nothing) issued per attempt. */
-  const toolSteps = new Map<string, number>()
   const rateLimited = new Set<string>()
   const resent = new Set<string>()
   for (const [position, line] of lines.entries()) {
@@ -1345,14 +1349,6 @@ function retryLineageProblem(lines: readonly JournalLine[], rules: ResendRules):
       continue
     }
     if (line.type !== "issued") continue
-    if (rules.toolSteps !== undefined && line.step !== undefined && line.retryOf === undefined) {
-      const key = JSON.stringify([line.runId, line.category, line.block, line.phase, line.stage, line.slot, line.attempt])
-      const count = (toolSteps.get(key) ?? 0) + 1
-      if (count > rules.toolSteps) {
-        return `line ${position + 1} issues tool step ${count} of an attempt, past the ${rules.toolSteps} protocol v${rules.protocol} forwards in one attempt`
-      }
-      toolSteps.set(key, count)
-    }
     let depth = 0
     if (line.retryOf !== undefined) {
       const parent = issued.get(line.retryOf)

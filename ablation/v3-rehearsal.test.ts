@@ -50,7 +50,9 @@ import { known } from "./manifest.ts"
 import type { PairedPhaseContext } from "./paired.ts"
 import { PROTOCOL_V3_RESEND, RELAY_EVENTS_FILE, startRequestMeter, type RequestMeter } from "./request-meter.ts"
 import { sha256 } from "./schedule.ts"
+import { evaluatePromotion, readVariantPrecision } from "./variant-promotion.ts"
 import { readVariantBundle } from "./variant-read.ts"
+import { renderVariantReport } from "./variant-render.ts"
 import { runVariantBlocks } from "./variant-runner.ts"
 import { createVariantSchedule } from "./variant-schedule.ts"
 import { VARIANT_PROTOCOL_ID, variantProtocolRules } from "./variants.ts"
@@ -240,6 +242,9 @@ describe("the protocol v3 fault-injection rehearsal", () => {
       if (at(1, arm(1, 0), "judge")) return { fault: { kind: "no-usage" } }
       if (at(1, arm(1, 1), "judge")) return { fault: { kind: "additive" } }
       if (at(1, arm(1, 2), "judge")) return { fault: { kind: "ok" }, toolSteps: 13 }
+      // A later turn of the same judge slot (call 1 is the capped turn's retry, attempt 2) forwards one tool step: a
+      // sibling of the capped turn under its attempt number.
+      if (call.block === 1 && call.phase === arm(1, 2) && call.stage === "judge" && call.call === 2) return { fault: { kind: "ok" }, toolSteps: 1 }
       if (at(2, "prefix", "discover") && call.slot === "discovery-1") return { fault: { kind: "break" } }
       if (at(3, "prefix", "discover") && call.slot === "discovery-1") return { fault: { kind: "status", status: 529, times: 6 } }
       if (at(3, arm(3, 0), "judge")) return { fault: { kind: "bad-then-good" } }
@@ -325,12 +330,12 @@ describe("the protocol v3 fault-injection rehearsal", () => {
     if (timed.kind !== "read") throw new Error(timed.reason)
     const timedOne = timed.blocks[0]!
     const timedCont = (position: number) => timedOne.continuations.find((entry) => entry.slot.arm === arm(1, position))!
-    expect(timedCont(2).measures!.toolSteps).toEqual({ kind: "measured", value: 12 })
+    expect(timedCont(2).measures!.toolSteps).toEqual({ kind: "measured", value: { most: 12, cap: 12, overCap: [] } })
     // Its stopped attempt forwarded 13 requests in a row: 12 × 10 ms apart plus the last one's 5 ms.
     expect(timedCont(2).measures!.timings).toEqual({ kind: "measured", value: { longestAttemptMs: 125, longestRequestMs: 5 } })
-    for (const position of [0, 1]) expect(timedCont(position).measures!.toolSteps).toEqual({ kind: "measured", value: 0 })
+    for (const position of [0, 1]) expect(timedCont(position).measures!.toolSteps).toEqual({ kind: "measured", value: { most: 0, cap: 12, overCap: [] } })
     // Re-sends are not tool steps: block 1's prefix re-sent twice and forwarded none.
-    expect(timedOne.prefix.toolSteps).toEqual({ kind: "measured", value: 0 })
+    expect(timedOne.prefix.toolSteps).toEqual({ kind: "measured", value: { most: 0, cap: 12, overCap: [] } })
     // Backends, as each response named them: the second arm met Backend-B once; error answers named none.
     const served = (measure: (typeof timedOne.prefix)["servedBy"]) => {
       if (measure.kind !== "measured") throw new Error(JSON.stringify(measure))
@@ -351,7 +356,72 @@ describe("the protocol v3 fault-injection rehearsal", () => {
     const oddCounts = served(oddRead.blocks[0]!.continuations.find((entry) => entry.slot.arm === arm(1, 1))!.measures!.servedBy)
     expect(Object.keys(oddCounts).sort()).toEqual(["__proto__", "constructor"])
     expect(Object.values(oddCounts).every((n) => Number.isInteger(n) && n > 0)).toBe(true)
+    // ---- the tool-step cap (D5b), checked per turn as the relay's events name turns ----
+    // Block 1's arm(1, 2) judge slot holds the capped turn (12 tool steps) and, after it, a sibling turn of the same
+    // stage, slot and attempt number with one tool step of its own.
+    const journalFile = join(root, JOURNAL_FILE)
+    const journalText = await readFile(journalFile, "utf8")
+    type Issued = { type: string; physicalId: string; phase: string | null; stage: string; slot: string; attempt: number; step?: number; retryOf?: string }
+    const issuedRows = new Map(
+      journalText
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Issued)
+        .filter((row) => row.type === "issued")
+        .map((row) => [row.physicalId, row]),
+    )
+    type Event = { outcome: string; request?: string; attempt?: string; session?: string; step?: number; retryOf?: number; at?: number }
+    const parsedEvents = written.map((line) => JSON.parse(line) as Event)
+    const isToolStep = (event: Event) => event.outcome === "forwarded" && (event.step ?? 1) > 1 && event.retryOf === undefined
+    const stepsPerTurn = new Map<string, number>()
+    for (const event of parsedEvents.filter(isToolStep)) stepsPerTurn.set(event.attempt!, (stepsPerTurn.get(event.attempt!) ?? 0) + 1)
+    const capped = [...stepsPerTurn].find(([turn, steps]) => steps === 12 && issuedRows.get(turn)!.phase === arm(1, 2))![0]
+    const cappedRow = issuedRows.get(capped)!
+    const sibling = parsedEvents.findIndex((event) => {
+      const row = isToolStep(event) && event.attempt !== capped ? issuedRows.get(event.request!) : undefined
+      return row !== undefined && row.phase === cappedRow.phase && row.stage === cappedRow.stage && row.slot === cappedRow.slot && row.attempt === cappedRow.attempt
+    })
+    expect(sibling).toBeGreaterThanOrEqual(0)
+    const cappedLast = parsedEvents.filter((event) => event.attempt === capped).at(-1)!
+    expect(cappedLast.step).toBe(13)
+    const lastAt = Math.max(...parsedEvents.map((event) => event.at ?? 0))
+    const toolStepsOfArm = async () => {
+      const read = await readVariantBundle(root)
+      if (read.kind !== "read") throw new Error(read.reason)
+      return { read, measure: read.blocks[0]!.continuations.find((entry) => entry.slot.arm === arm(1, 2))!.measures!.toolSteps }
+    }
+    // A 13th tool step of the capped turn, recorded consistently in both files after the sibling turn started: the next
+    // step of the turn's own session, issued and settled in the journal under the turn's own attempt.
+    const extraRow = { ...cappedRow, physicalId: "request-extra", step: 14 }
+    await writeFile(journalFile, `${journalText}${JSON.stringify(extraRow)}\n${JSON.stringify({ type: "settled", physicalId: "request-extra", settlement: { kind: "usage", tokens: { input: 1, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 } } })}\n`)
+    const extraEvent = { ...cappedLast, request: "request-extra", step: 14, at: lastAt + 10, respondedAt: lastAt + 11, settledAt: lastAt + 15 }
+    await writeFile(eventsFile, `${written.join("")}${JSON.stringify(extraEvent)}\n`)
+    const breached = await toolStepsOfArm()
+    expect(breached.measure).toEqual({ kind: "measured", value: { most: 13, cap: 12, overCap: [{ turn: capped, steps: 13 }] } })
+    const breachedPrecision = await readVariantPrecision(breached.read)
+    const breachText = renderVariantReport(breached.read, breachedPrecision, evaluatePromotion(breached.read, breachedPrecision))
+    expect(breachText).toContain(`work: most tool steps in one turn 13; PAST THE 12-STEP CAP (D5b): turn \`${capped}\` forwarded 13;`)
+    // The same forward in the relay's events alone, with no journal row: the cap is unverified, not passed.
+    await writeFile(journalFile, journalText)
+    const unjournaled = await toolStepsOfArm()
+    expect(unjournaled.measure).toEqual({ kind: "missing", reason: `the relay forwarded \`request-extra\` for turn \`${capped}\`, which the journal does not hold as issued in this phase` })
+    // A sibling's step claimed for the capped turn: its session is the sibling's, then (given the turn's session) its
+    // step is one the turn already forwarded. Either contradiction leaves the cap unverified.
+    const claimed = (change: Partial<Event>) => written.map((line, index) => (index === sibling ? `${JSON.stringify({ ...parsedEvents[index], attempt: capped, ...change })}\n` : line)).join("")
+    await writeFile(eventsFile, claimed({}))
+    expect((await toolStepsOfArm()).measure).toEqual({ kind: "missing", reason: `journal row \`${parsedEvents[sibling]!.request}\` was forwarded for another session than its turn \`${capped}\`'s first request` })
+    await writeFile(eventsFile, claimed({ session: cappedLast.session }))
+    expect((await toolStepsOfArm()).measure).toEqual({ kind: "missing", reason: `turn \`${capped}\` forwarded step ${parsedEvents[sibling]!.step} twice` })
+    // A re-send must re-send its journal parent's step, in its own turn: block 3's prefix chain re-sends step 5 as step 6.
+    const resend = parsedEvents.findIndex((event) => event.retryOf !== undefined && event.step! >= 3)
+    expect(resend).toBeGreaterThanOrEqual(0)
+    await writeFile(eventsFile, written.map((line, index) => (index === resend ? `${JSON.stringify({ ...parsedEvents[index], retryOf: parsedEvents[index]!.retryOf! - 1 })}\n` : line)).join(""))
+    const misparented = await readVariantBundle(root)
+    if (misparented.kind !== "read") throw new Error(misparented.reason)
+    const resendPhase = misparented.blocks.flatMap((block) => [block.prefix.toolSteps, ...block.continuations.flatMap((entry) => (entry.measures === undefined ? [] : [entry.measures.toolSteps]))])
+    expect(resendPhase.some((measure) => measure.kind === "missing" && measure.reason.startsWith(`the re-send \`${parsedEvents[resend]!.request}\` does not re-send a step of its own turn`))).toBe(true)
     await writeFile(eventsFile, written.join(""))
+    expect((await toolStepsOfArm()).measure).toEqual({ kind: "measured", value: { most: 12, cap: 12, overCap: [] } })
     for (const measure of [timedOne.prefix.timings, ...timedOne.continuations.map((entry) => entry.measures!.timings), timed.blocks[2]!.prefix.timings]) {
       if (measure.kind !== "measured") throw new Error(JSON.stringify(measure))
       expect(measure.value.longestAttemptMs).toBeGreaterThanOrEqual(measure.value.longestRequestMs)
@@ -373,22 +443,32 @@ describe("the protocol v3 fault-injection rehearsal", () => {
     /** The written events with block 1's prefix's first forwarded event changed by `change`. */
     const rewrite = (change: (event: { at: number; step: number; [key: string]: unknown }) => Record<string, unknown>) =>
       written.map((line, index) => (index === firstForwarded ? `${JSON.stringify(change(JSON.parse(line)))}\n` : line))
+    const firstToolStep = written.findIndex((line) => {
+      const event = JSON.parse(line) as { outcome: string; step?: number; retryOf?: number }
+      return event.outcome === "forwarded" && (event.step ?? 1) > 1 && event.retryOf === undefined
+    })
     const cases: [string[], string][] = [
       [written.filter((_, index) => index !== firstForwarded), "has no relay event"],
       [[...written, written[firstForwarded]!], "repeats journal request"],
       [[...written, "{not json\n"], "is not JSON"],
       [rewrite((event) => ({ ...event, settledAt: event.at - 1 })), "records times out of order"],
       [rewrite((event) => ({ ...event, respondedAt: event.at - 1 })), "records times out of order"],
-      [rewrite((event) => ({ ...event, respondedAt: "late" })), "without its journal id, attempt, step or times"],
+      [rewrite((event) => ({ ...event, respondedAt: "late" })), "without its journal id, attempt, session, step or times"],
       [rewrite((event) => ({ ...event, step: event.step + 1 })), "disagrees with it on its step, its re-send or its attempt"],
-      [rewrite((event) => ({ ...event, retryOf: 1 })), "disagrees with it on its step, its re-send or its attempt"],
+      // A first request cannot re-send a step; a tool step marked as a re-send disagrees with its journal row.
+      [rewrite((event) => ({ ...event, retryOf: 1 })), "without its journal id, attempt, session, step or times"],
+      [
+        written.map((line, index) => (index === firstToolStep ? `${JSON.stringify({ ...JSON.parse(line), retryOf: 1 })}\n` : line)),
+        "disagrees with it on its step, its re-send or its attempt",
+      ],
       [rewrite((event) => ({ ...event, attempt: "request-9999" })), "disagrees with it on its step, its re-send or its attempt"],
       [rewrite((event) => ({ ...event, respondedAt: event.at + 3, settledAt: event.at + 1 })), "records times out of order"],
       [stepNamingOtherAttempt(), "disagrees with it on its step, its re-send or its attempt"],
-      [rewrite((event) => ({ ...event, servedBy: "" })), "without its journal id, attempt, step or times"],
-      [rewrite((event) => ({ ...event, servedBy: "(unnamed)" })), "without its journal id, attempt, step or times"],
-      [rewrite((event) => ({ ...event, servedBy: " Backend-A" })), "without its journal id, attempt, step or times"],
-      [rewrite((event) => ({ ...event, servedBy: "x".repeat(201) })), "without its journal id, attempt, step or times"],
+      [rewrite((event) => ({ ...event, session: undefined })), "without its journal id, attempt, session, step or times"],
+      [rewrite((event) => ({ ...event, servedBy: "" })), "without its journal id, attempt, session, step or times"],
+      [rewrite((event) => ({ ...event, servedBy: "(unnamed)" })), "without its journal id, attempt, session, step or times"],
+      [rewrite((event) => ({ ...event, servedBy: " Backend-A" })), "without its journal id, attempt, session, step or times"],
+      [rewrite((event) => ({ ...event, servedBy: "x".repeat(201) })), "without its journal id, attempt, session, step or times"],
     ]
     for (const [lines, reason] of cases) {
       await writeFile(eventsFile, lines.join(""))

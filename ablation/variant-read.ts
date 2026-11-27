@@ -72,8 +72,10 @@
  * - **Recorded work** (protocol v3, D6), not applicable before version 3: per
  *   prefix and continuation, each issued journal row joined to its own relay event
  *   in `relay-events.jsonl` by its journal id; from them, the most tool steps any
- *   one attempt forwarded (re-sends not counted), the longest attempt and the
- *   longest physical request. A row with no event, or an event that disagrees with
+ *   one turn forwarded (re-sends not counted), each turn past the sealed tool-step
+ *   cap (a breach of D5b, named by its first request), the longest attempt and
+ *   the longest physical request. The journal's replay does not check the cap:
+ *   only the events name the turn each step belongs to. A row with no event, or an event that disagrees with
  *   its row on step, re-send or attempt, makes both missing; times out of order
  *   make the file unreadable; a request the relay never settled makes the
  *   timings missing. From the same join, how many
@@ -142,8 +144,8 @@ export interface ContinuationMeasures {
   notCarried: Measure<number>
   /** Protocol v3 (D5b): the tool steps the step cap stopped in this run's own turns; not applicable before version 3. */
   stepCapStops: Measure<StepCapCounts>
-  /** Protocol v3 (D6, recorded): the most tool steps any one attempt of this phase forwarded; not applicable before version 3. */
-  toolSteps: Measure<number>
+  /** Protocol v3 (D5b, D6): the most tool steps any one turn of this phase forwarded, and the turns past the cap; not applicable before version 3. */
+  toolSteps: Measure<ToolStepCounts>
   /** Protocol v3 (D6, recorded): this phase's longest attempt and longest physical request; not applicable before version 3. */
   timings: Measure<PhaseTimings>
   /** Protocol v3 (D6, recorded): how many of this phase's requests each backend served (`servedBy`), unnamed ones under `null`'s key; not applicable before version 3. */
@@ -162,6 +164,19 @@ export interface PhaseTimings {
   longestAttemptMs: number
   /** Sent to settled, over the phase's physical requests. */
   longestRequestMs: number
+}
+
+/**
+ * Protocol v3 (D5b, D6): from the relay's events, the tool steps (forwarded steps
+ * that re-send nothing) of each turn, a turn being the requests whose events name
+ * the same first request (`attempt`). `overCap` lists every turn that forwarded
+ * more than the sealed `cap`, by its first request: a breach of D5b, which the
+ * live admission refuses.
+ */
+export interface ToolStepCounts {
+  most: number
+  cap: number
+  overCap: { turn: string; steps: number }[]
 }
 
 /** Protocol v3 (D5b): one run's own step-cap stops, and those whose turn was left without an answer. */
@@ -208,8 +223,8 @@ export interface PrefixRead {
   rateLimits: Measure<RateLimitCounts>
   /** Protocol v3 (D5b): the prefix's own step-cap stops; not applicable before version 3. */
   stepCapStops: Measure<StepCapCounts>
-  /** Protocol v3 (D6, recorded): as `ContinuationMeasures.toolSteps`, for the prefix. */
-  toolSteps: Measure<number>
+  /** Protocol v3 (D5b, D6): as `ContinuationMeasures.toolSteps`, for the prefix. */
+  toolSteps: Measure<ToolStepCounts>
   /** Protocol v3 (D6, recorded): as `ContinuationMeasures.timings`, for the prefix. */
   timings: Measure<PhaseTimings>
   /** Protocol v3 (D6, recorded): as `ContinuationMeasures.servedBy`, for the prefix. */
@@ -428,8 +443,12 @@ type JournalRows = ({ ok: true; requests: BilledRequest[] } | { ok: false; reaso
  */
 interface RelayRequest {
   attempt: string
+  /** The host session the relay forwarded it for: every request of one turn shares its first request's. */
+  session: string
   step: number
   retry: boolean
+  /** For a re-send, the step it re-sends. */
+  retryOf?: number
   at: number
   settledAt?: number
   servedBy?: string
@@ -442,7 +461,8 @@ type RelayEvents =
 /**
  * The bundle root's `relay-events.jsonl`, held to the root: every line an object
  * with an `outcome`, and every forwarded one naming its own journal id, its
- * attempt, its step and its sending time, each journal id at most once.
+ * attempt, its session, its step and its sending time (and a re-send the step it
+ * re-sends), each journal id at most once.
  */
 async function relayEventsOf(root: string): Promise<RelayEvents> {
   const file = join(root, RELAY_EVENTS_FILE)
@@ -471,15 +491,17 @@ async function relayEventsOf(root: string): Promise<RelayEvents> {
     if (
       typeof event.request !== "string" ||
       typeof event.attempt !== "string" ||
+      typeof event.session !== "string" ||
       !Number.isSafeInteger(event.step) ||
       (event.step as number) < 1 ||
+      (event.retryOf !== undefined && (!Number.isSafeInteger(event.retryOf) || (event.retryOf as number) < 1 || (event.retryOf as number) >= (event.step as number))) ||
       !finite(event.at) ||
       (event.respondedAt !== undefined && !finite(event.respondedAt)) ||
       // A recorded name must be one the relay could have recorded: `servedByOf`'s rule, applied to it again.
       (event.servedBy !== undefined && servedByOf({ provider: event.servedBy }) !== event.servedBy) ||
       (event.settledAt !== undefined && !finite(event.settledAt))
     ) {
-      return { ok: false, reason: `line ${index + 1} of \`${file}\` is a forwarded request without its journal id, attempt, step or times` }
+      return { ok: false, reason: `line ${index + 1} of \`${file}\` is a forwarded request without its journal id, attempt, session, step or times` }
     }
     // Sent, then answered, then settled: times out of that order are not a record of one request.
     const answered = (event.respondedAt ?? event.at) as number
@@ -489,8 +511,10 @@ async function relayEventsOf(root: string): Promise<RelayEvents> {
     if (byRequest.has(event.request)) return { ok: false, reason: `line ${index + 1} of \`${file}\` repeats journal request \`${event.request}\`` }
     byRequest.set(event.request, {
       attempt: event.attempt,
+      session: event.session,
       step: event.step as number,
       retry: event.retryOf !== undefined,
+      ...(event.retryOf === undefined ? {} : { retryOf: event.retryOf as number }),
       at: event.at as number,
       ...(event.settledAt === undefined ? {} : { settledAt: event.settledAt as number }),
       ...(event.servedBy === undefined ? {} : { servedBy: event.servedBy as string }),
@@ -501,7 +525,14 @@ async function relayEventsOf(root: string): Promise<RelayEvents> {
 
 /**
  * A phase's issued journal rows, each joined to its own relay event, or why
- * they cannot be: the events unreadable, or a row with no event.
+ * they cannot be: the events unreadable, a row with no event or one that
+ * disagrees with it, or events that do not hold together as turns. A turn is the
+ * requests whose events name the same first request; every forwarded event that
+ * names a first request of this phase must be one of the phase's issued rows,
+ * every request of a turn must be forwarded for its first request's session, no
+ * two of a turn's requests may share a step, and a re-send must re-send a step of
+ * its own turn, the step of its journal parent. So a step cannot be moved to
+ * another turn, or added to one, without the read saying so.
  */
 function phaseEvents(journal: JournalRows, block: number, phase: string, runId: string | undefined) {
   const rows = phaseRows(journal, block, phase, runId)
@@ -523,6 +554,32 @@ function phaseEvents(journal: JournalRows, block: number, phase: string, runId: 
     }
     joined.push({ row, event })
   }
+  const joinedIds = new Set(joined.map(({ row }) => row.physicalId))
+  for (const [request, event] of journal.relay.byRequest) {
+    if (firstRows.has(event.attempt) && !joinedIds.has(request)) {
+      return missing(`the relay forwarded \`${request}\` for turn \`${event.attempt}\`, which the journal does not hold as issued in this phase`)
+    }
+  }
+  const eventOf = new Map(joined.map(({ row, event }) => [row.physicalId, event]))
+  const turns = new Map<string, { session: string; steps: Set<number> }>()
+  for (const { row, event } of joined) {
+    const first = eventOf.get(event.attempt)
+    if (first === undefined) return missing(`turn \`${event.attempt}\` of journal row \`${row.physicalId}\` has no forwarded first request in this phase`)
+    if (event.session !== first.session) {
+      return missing(`journal row \`${row.physicalId}\` was forwarded for another session than its turn \`${event.attempt}\`'s first request`)
+    }
+    const turn = turns.get(event.attempt) ?? { session: first.session, steps: new Set<number>() }
+    if (turn.steps.has(event.step)) return missing(`turn \`${event.attempt}\` forwarded step ${event.step} twice`)
+    turn.steps.add(event.step)
+    turns.set(event.attempt, turn)
+  }
+  for (const { row, event } of joined) {
+    if (row.retryOf === undefined) continue
+    const parent = eventOf.get(row.retryOf)
+    if (parent === undefined || parent.attempt !== event.attempt || parent.step !== event.retryOf) {
+      return missing(`the re-send \`${row.physicalId}\` does not re-send a step of its own turn \`${event.attempt}\`, its journal parent \`${row.retryOf}\``)
+    }
+  }
   return joined
 }
 
@@ -539,15 +596,24 @@ function servedByOfPhase(journal: JournalRows, block: number, phase: string, run
   return measured(Object.fromEntries(counts))
 }
 
-/** Protocol v3 (D6): the most tool steps (forwarded steps that re-send nothing) any one attempt of a phase forwarded. */
-function toolStepsOf(journal: JournalRows, block: number, phase: string, runId: string | undefined): Measure<number> {
+/**
+ * Protocol v3 (D5b, D6): the tool steps (forwarded steps that re-send nothing)
+ * of each turn of a phase, grouped by the turn the relay's events name, and the
+ * turns past the sealed cap. The journal cannot group them: turns of one stage
+ * and slot share an attempt number and may run at once. Missing when the
+ * events cannot be joined to the journal, so the cap is then unverified.
+ */
+function toolStepsOf(journal: JournalRows, schedule: VariantSchedule, block: number, phase: string, runId: string | undefined): Measure<ToolStepCounts> {
+  const cap = capsOf(schedule)?.toolSteps
+  if (cap === undefined) return notApplicable("the sealed protocol sets no work caps (D5b is version 3's)")
   const joined = phaseEvents(journal, block, phase, runId)
   if (!Array.isArray(joined)) return joined
-  const perAttempt = new Map<string, number>()
+  const perTurn = new Map<string, number>()
   for (const { event } of joined) {
-    perAttempt.set(event.attempt, (perAttempt.get(event.attempt) ?? 0) + (event.step > 1 && !event.retry ? 1 : 0))
+    perTurn.set(event.attempt, (perTurn.get(event.attempt) ?? 0) + (event.step > 1 && !event.retry ? 1 : 0))
   }
-  return measured(Math.max(0, ...perAttempt.values()))
+  const overCap = [...perTurn].filter(([, steps]) => steps > cap).map(([turn, steps]) => ({ turn, steps }))
+  return measured({ most: Math.max(0, ...perTurn.values()), cap, overCap })
 }
 
 /**
@@ -802,7 +868,7 @@ async function readPrefix(
   const attempts = attemptsOf(journal, block, "prefix", runId)
   const rateLimits = rateLimitsOf(journal, block, "prefix", runId)
   const work = {
-    toolSteps: capsOr(schedule, toolStepsOf(journal, block, "prefix", runId)),
+    toolSteps: capsOr(schedule, toolStepsOf(journal, schedule, block, "prefix", runId)),
     timings: capsOr(schedule, timingsOf(journal, block, "prefix", runId)),
     servedBy: capsOr(schedule, servedByOfPhase(journal, block, "prefix", runId)),
   }
@@ -923,7 +989,7 @@ async function readContinuation(
     measures: {
       ...measuresOf(slot.arm, row.findings, record.ledger, journal, slot.block, runId, sealProblem, matcher),
       notCarried: notCarriedOf(record.raw, schedule, row.manifest.findings.canonicalIds, choice),
-      toolSteps: capsOr(schedule, toolStepsOf(journal, slot.block, slot.arm, runId)),
+      toolSteps: capsOr(schedule, toolStepsOf(journal, schedule, slot.block, slot.arm, runId)),
       timings: capsOr(schedule, timingsOf(journal, slot.block, slot.arm, runId)),
       servedBy: capsOr(schedule, servedByOfPhase(journal, slot.block, slot.arm, runId)),
       stepCapStops: stepCapStopsOf(record.raw, schedule, prefixRunId ?? null),

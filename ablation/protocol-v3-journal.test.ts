@@ -299,7 +299,34 @@ describe("the tool-step cap under protocol v3 (D5b)", () => {
     await journal.close()
   })
 
-  test("on replay under v3 an attempt holding thirteen tool steps is refused; under v2 it reads", async () => {
+  test("turns of one stage and slot that share an attempt number and overlap are capped apart live, and their journal replays", async () => {
+    // Debate-variants run 4's shape (block 2, references judge, discovery-3): a second turn starts while the first is
+    // open, both journaled as attempt 1, and the first turn's later steps follow the second's start.
+    const { root, journal } = await journalIn(V3)
+    const one = await admitted(journal, 1)
+    await one.turn.settleFirst(usage(1))
+    const stepOf = async (turn: (typeof one)["turn"]) => {
+      const decision = await turn.admitStep()
+      if (!decision.ok) throw new Error(decision.reason)
+      await decision.settle(usage(1))
+    }
+    for (let step = 0; step < 7; step += 1) await stepOf(one.turn)
+    const two = await admitted(journal, 1)
+    await two.turn.settleFirst(usage(1))
+    for (let step = 0; step < VARIANT_V3_TOOL_STEPS; step += 1) {
+      await stepOf(two.turn)
+      if (step < 5) await stepOf(one.turn)
+    }
+    // Each turn reached the cap on its own; together they forwarded 24 tool steps under one attempt number.
+    for (const { turn } of [one, two]) expect(await turn.admitStep()).toMatchObject({ ok: false, cause: "step-cap" })
+    expect(journal.bill().requests).toHaveLength(2 + 2 * VARIANT_V3_TOOL_STEPS)
+    await journal.close()
+    expect((await replayPersistedJournal(join(root, JOURNAL_FILE), "tokens", "debate-variants", undefined, V3)).ok).toBe(true)
+  })
+
+  test("on replay no tool-step count is asserted: thirteen steps under one attempt number read under v3 and v2", async () => {
+    // An issued line does not name its turn, so the journal cannot tell one turn's thirteenth step from two turns'
+    // steps; the relay's events are where the cap is checked (ablation/variant-read.ts).
     const rows = [
       JSON.stringify({ type: "issued", physicalId: "request-1", category: "blocks", block: 1, phase: "prefix", stage: "discover", slot: "discovery-2", attempt: 1, runId: "run-1", scope: "debate-variants" }),
       JSON.stringify({ type: "settled", physicalId: "request-1", settlement: usage(1) }),
@@ -310,12 +337,7 @@ describe("the tool-step cap under protocol v3 (D5b)", () => {
     ]
     const file = join(await tempDir(), JOURNAL_FILE)
     await writeFile(file, `${rows.join("\n")}\n`)
-    const underV3 = await replayPersistedJournal(file, "tokens", "debate-variants", undefined, V3)
-    expect(underV3.ok).toBe(false)
-    if (!underV3.ok) expect(underV3.reason).toContain("line 27 issues tool step 13 of an attempt, past the 12 protocol v3 forwards in one attempt")
-    const twelve = join(await tempDir(), JOURNAL_FILE)
-    await writeFile(twelve, `${rows.slice(0, -2).join("\n")}\n`)
-    expect((await replayPersistedJournal(twelve, "tokens", "debate-variants", undefined, V3)).ok).toBe(true)
+    expect((await replayPersistedJournal(file, "tokens", "debate-variants", undefined, V3)).ok).toBe(true)
     expect((await replayPersistedJournal(file, "tokens", "debate-variants", undefined, V2)).ok).toBe(true)
   })
 })

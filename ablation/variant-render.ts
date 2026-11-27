@@ -13,7 +13,7 @@
  */
 
 import type { BlockPrecision, GateResult, PrecisionInterval, PrecisionRead, VariantPromotion } from "./variant-promotion.ts"
-import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, PhaseTimings, RateLimitCounts, ServedByCounts, StepCapCounts, VariantReadOutcome } from "./variant-read.ts"
+import type { ContinuationMeasures, ContinuationRead, Measure, PrefixRead, PhaseTimings, RateLimitCounts, ServedByCounts, StepCapCounts, ToolStepCounts, VariantReadOutcome } from "./variant-read.ts"
 
 type VariantRead = Extract<VariantReadOutcome, { kind: "read" }>
 
@@ -71,6 +71,10 @@ function measureText<T>(measure: Measure<T> | undefined, show: (value: T) => str
 const tokensText = (value: { executedHere: number; floor: boolean }) =>
   `${value.executedHere}${value.floor ? " (a floor: usage is not completely known)" : ""}`
 const count = (value: number) => String(value)
+const toolStepsText = (value: ToolStepCounts) =>
+  value.overCap.length === 0
+    ? String(value.most)
+    : `${value.most}; PAST THE ${value.cap}-STEP CAP (D5b): ${value.overCap.map((entry) => `turn \`${entry.turn}\` forwarded ${entry.steps}`).join(", ")}`
 const rateLimitText = (value: RateLimitCounts) =>
   `rate-limited ${value.rateLimited}, re-sent ${value.resent}, re-sends not issued ${value.resendsNotIssued}`
 
@@ -82,10 +86,10 @@ const secondsText = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 const timingsText = (value: PhaseTimings) => `longest attempt ${secondsText(value.longestAttemptMs)}, longest request ${secondsText(value.longestRequestMs)}`
 
 /** The recorded-work row (protocol v3, D6), printed only when it applies. */
-const workLines = (indent: string, toolSteps: Measure<number>, timings: Measure<PhaseTimings>): string[] =>
+const workLines = (indent: string, toolSteps: Measure<ToolStepCounts>, timings: Measure<PhaseTimings>): string[] =>
   toolSteps.kind === "not-applicable" && timings.kind === "not-applicable"
     ? []
-    : [`${indent}work: most tool steps in one attempt ${measureText(toolSteps, count)}; ${measureText(timings, timingsText)}`]
+    : [`${indent}work: most tool steps in one turn ${measureText(toolSteps, toolStepsText)}; ${measureText(timings, timingsText)}`]
 
 const servedByText = (value: ServedByCounts) =>
   Object.keys(value).length === 0 ? "no request" : Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, n]) => `${name} ${n}`).join(", ")

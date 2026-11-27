@@ -114,7 +114,7 @@ describe("renderVariantReport", () => {
       expect(text.includes("    step-cap stops 0 stopped, 0 left without an answer"), String(version)).toBe(shown)
       expect(text.split("    labels matched by the pool ").length - 1, String(version)).toBe(shown ? 3 : 0)
       // The recorded-work row, once per prefix and continuation; this bundle holds no relay events, so its timings are missing.
-      expect(text.split("    work: most tool steps in one attempt ").length - 1, String(version)).toBe(shown ? 12 : 0)
+      expect(text.split("    work: most tool steps in one turn ").length - 1, String(version)).toBe(shown ? 12 : 0)
       if (shown) expect(text).toContain("the relay's events cannot be read")
       expect(text.split("    served by ").length - 1, String(version)).toBe(shown ? 12 : 0)
       // Once per prefix and per continuation: three blocks of one prefix and three arms.
