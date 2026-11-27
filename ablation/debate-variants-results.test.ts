@@ -182,9 +182,11 @@ describe("DEBATE-VARIANTS-RESULTS.md, run 4", () => {
     )
   })
 
-  test("it says what it is: run 4 only, no final outcome, no default changed, and DEBATE-VARIANTS.md links it", async () => {
+  test("it says what it is: run 4 only, accepted by the budget owner as the outcome with no run 5 and no adjudication, no default changed, and DEBATE-VARIANTS.md links it", async () => {
     const text = (await readFile(RESULTS, "utf8")).replace(/\s+/g, " ")
-    expect(text).toContain("It is not a selection of a final outcome")
+    // The budget owner's disposition, quoted: run 4 accepted, no run 5, no adjudication.
+    expect(text).toContain('On 2026-11-27 the human budget owner chose "Accept run 4, stop" and "No adjudication": "accept run 4, no run 5, no adjudication".')
+    expect(text).toContain("Run 4 is the debate-variants evaluation's outcome: both variants stay opt-in, no run 5 is defined, and precision stays unavailable.")
     expect(text).toContain("Nothing here changes a default.")
     expect(text).toContain("none of their figures is pooled with run 4's")
     expect(text).toContain("`bun run eval-read` at `3d2d350` on the committed bundle")

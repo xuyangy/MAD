@@ -2,9 +2,14 @@
 
 This reports debate-variants run 4, the comparison [`DEBATE-VARIANTS.md`](DEBATE-VARIANTS.md) fixes,
 with every block's figures, as that document requires whatever the result. It is the first
-debate-variants run whose three blocks all completed. It is not a selection of a final outcome:
-whether there is a further run, and what to make of this one, is the budget owner's decision.
-Nothing here changes a default.
+debate-variants run whose three blocks all completed. The budget owner accepted it as the
+evaluation's outcome (see "Disposition" below). Nothing here changes a default.
+
+## Disposition
+
+On 2026-11-27 the human budget owner chose "Accept run 4, stop" and "No adjudication": "accept run 4,
+no run 5, no adjudication". Run 4 is the debate-variants evaluation's outcome: both variants stay
+opt-in, no run 5 is defined, and precision stays unavailable.
 
 ## Summary
 
