@@ -379,6 +379,20 @@ function scriptedMeter(events: RelayEvent[] = []) {
   }
 }
 
+/** A relay log for a run interrupted in stage 4: two forwarded requests, the second still unsettled. */
+const INTERRUPTED_RELAY_EVENTS: RelayEvent[] = [
+  { at: 1, session: "ses-1", path: "/chat/completions", outcome: "forwarded", step: 1, status: 200 },
+  { at: 2, session: "ses-1", path: "/chat/completions", outcome: "forwarded", step: 2 },
+]
+
+/** The relay's events as the launcher wrote them to the bundle root. */
+async function relayEventsWritten(out: string): Promise<RelayEvent[]> {
+  return (await readFile(join(out, RELAY_EVENTS_FILE), "utf8"))
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as RelayEvent)
+}
+
 /** A HEAD that holds every earlier debate-variants run's reservation and evidence, and nothing else the guard asks about. */
 const variantPriorRunsOnly = async (relative: string) => VARIANT_EVALUATION_RUN.prior.some((prior) => prior.reservation === relative || prior.evidence === relative)
 
@@ -1492,9 +1506,12 @@ function fakeSignals() {
 }
 
 describe("operator interrupts", () => {
-  test("SIGINT during the run aborts it through the runner's signal, and the handlers are removed", async () => {
+  test("SIGINT during a stage-4 backend turn aborts the run through the runner's signal, stops the managed host and the relay once each, keeps the relay's events and the start marker, and removes the handlers", async () => {
+    // Test doubles only: the signal source, the managed host and the relay are fakes, so this pins the launcher's
+    // own handling, not an OS signal's delivery or a real host's exit.
     const env = await setup()
     const signals = fakeSignals()
+    const exits: number[] = []
     let fired = false
     const backend = scripted(() => {
       if (!fired) {
@@ -1502,16 +1519,31 @@ describe("operator interrupts", () => {
         signals.fire("SIGINT")
       }
     })
+    const host = scriptedHost()
+    const relayed = scriptedMeter(INTERRUPTED_RELAY_EVENTS)
     const { overrides } = overridesFor(env, {
       gates: closedGates,
       signals: signals.source,
+      startHost: host.startHost,
+      startMeter: relayed.startMeter,
+      exit: (code) => {
+        exits.push(code)
+      },
       backendFor: (context, lateUsage) => backend.backendFor(context, lateUsage),
     })
     const result = await captured(() => main(argvFor(env.directory, env.out), overrides))
     expect(result.code).toBe(1)
+    expect(exits).toEqual([])
     expect(result.text).toContain("INTERRUPTED — aborting the run through its signal")
-    expect(result.text).toContain("The run is INCOMPLETE")
+    expect(result.text).toContain("The run is INCOMPLETE (`complete: false`)")
+    expect(result.text).not.toContain("INCOMPLETE — stage 4 threw")
     expect(backend.calls.some((call) => call.block > 1)).toBe(false)
+    expect(existsSync(join(env.out, START_MARKER_FILE))).toBe(true)
+    expect(host.stops()).toBe(1)
+    expect(result.text).toContain("Managed host stopped: process 777")
+    expect(relayed.stops()).toBe(1)
+    expect(await relayEventsWritten(env.out)).toEqual(INTERRUPTED_RELAY_EVENTS)
+    expect(result.text).toContain(`Relay events written: ${join(env.out, RELAY_EVENTS_FILE)} (${INTERRUPTED_RELAY_EVENTS.length})`)
     expect(signals.count()).toBe(0)
   })
 
@@ -3357,6 +3389,51 @@ describe("--design debate-variants", () => {
     const written = (await readFile(join(env.out, RELAY_EVENTS_FILE), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as RelayEvent)
     expect(written).toEqual(relayed.startMeter({} as RequestMeterOptions).events())
     expect(result.text).toContain(`Relay events written: ${join(env.out, RELAY_EVENTS_FILE)} (2)`)
+  })
+
+  test("SIGTERM during a stage-4 backend turn aborts the debate-variants run through the runner's signal, stops the managed host and the relay once each, keeps the relay's events and the start marker, and removes the handlers", async () => {
+    // Test doubles only, as the routing case above: no OS signal, real host or provider is involved.
+    const env = await setup()
+    const protocol = await frozenVariantProtocol(3)
+    const signals = fakeSignals()
+    const exits: number[] = []
+    let fired = false
+    const backend = scripted(() => {
+      if (!fired) {
+        fired = true
+        signals.fire("SIGTERM")
+      }
+    })
+    const host = scriptedHost()
+    const relayed = scriptedMeter(INTERRUPTED_RELAY_EVENTS)
+    const { overrides } = overridesFor(env, {
+      gates: closedGates,
+      variantProtocolFile: protocol.file,
+      variantProtocol: protocol.pin,
+      signals: signals.source,
+      startHost: host.startHost,
+      startMeter: relayed.startMeter,
+      exit: (code) => {
+        exits.push(code)
+      },
+      backendFor: (context, lateUsage) => backend.backendFor(context, lateUsage),
+    })
+    const result = await captured(() => main(variantArgv(env), overrides))
+    expect(result.code, result.text).toBe(1)
+    expect(exits).toEqual([])
+    expect(result.text).toContain("stage 4 of 4: createVariantSchedule, then runVariantBlocks")
+    expect(result.text).toContain("INTERRUPTED — aborting the run through its signal")
+    // The runner returned its normal incomplete result: the cancellation completed, not a stage-4 exception.
+    expect(result.text).toContain("The run is INCOMPLETE (`complete: false`)")
+    expect(result.text).not.toContain("INCOMPLETE — stage 4 threw")
+    expect(backend.calls.some((call) => call.block > 1)).toBe(false)
+    expect(existsSync(join(env.out, START_MARKER_FILE))).toBe(true)
+    expect(host.stops()).toBe(1)
+    expect(result.text).toContain("Managed host stopped: process 777")
+    expect(relayed.stops()).toBe(1)
+    expect(await relayEventsWritten(env.out)).toEqual(INTERRUPTED_RELAY_EVENTS)
+    expect(result.text).toContain(`Relay events written: ${join(env.out, RELAY_EVENTS_FILE)} (${INTERRUPTED_RELAY_EVENTS.length})`)
+    expect(signals.count()).toBe(0)
   })
 
   test("under version 2 every phase backend keeps the adapter's own turn deadline", async () => {
