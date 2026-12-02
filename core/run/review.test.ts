@@ -2915,6 +2915,60 @@ describe("forkPreparedReview — one checkpoint, independent branches (story 2.5
     }
   })
 
+  test("A RE-FORK cannot mint a run id the source retains: its forkedFrom, or an origin only its inherited evidence names", async () => {
+    // The clock collides on branch 1 only, then mints fresh ids, so the refusal is the retained-id check and not the
+    // check between sibling branches.
+    const collidingOnce = (taken: string): Clock => {
+      let calls = 0
+      return {
+        now: () => "2026-09-11T00:00:00.000Z",
+        id: (prefix) => {
+          calls += 1
+          return calls === 1 ? taken : `${prefix}-refork-${calls}`
+        },
+      }
+    }
+    const refused = (prepared: Parameters<typeof forkPreparedReview>[0], taken: string) => {
+      let caught: unknown
+      try {
+        forkPreparedReview(prepared, collidingOnce(taken), 2)
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toBeInstanceOf(CheckpointForkError)
+      expect((caught as Error).message).toContain(`the clock returned run id ${JSON.stringify(taken)} for branch 1`)
+      expect((caught as Error).message).toContain("not distinct from the run ids the source retains")
+    }
+    const { deps } = criticalRun()
+    const root = await prepareReview(deps)
+    const rootId = root.record.runId
+    const [branch] = forkPreparedReview(root, deps.clock, 2)
+    expect(branch!.record.forkedFrom).toBe(rootId)
+
+    // Directly: the branch's forkedFrom is the root's id.
+    refused(branch!, rootId)
+    // And when forkedFrom is the only place the record retains it: a branch whose evidence names no origin.
+    const other = criticalRun()
+    const otherRoot = await prepareReview(other.deps)
+    const [bare] = forkPreparedReview(otherRoot, other.deps.clock, 2)
+    Object.assign(bare!.record, { warnings: [] })
+    Object.assign(bare!.record.ledger, { entries: [], unknownUsage: [], stepCapStops: undefined })
+    expect(bare!.record.forkedFrom).toBe(otherRoot.record.runId)
+    refused(bare!, otherRoot.record.runId)
+    // Deeper: in a branch of the branch the root's id is neither its runId nor its forkedFrom, only its evidence's origin.
+    const [grandchild] = forkPreparedReview(branch!, deps.clock, 2)
+    expect(grandchild!.record.forkedFrom).toBe(branch!.record.runId)
+    expect(grandchild!.record.ledger.entries.length).toBeGreaterThan(0)
+    expect(grandchild!.record.ledger.entries.every((entry) => entry.origin?.runId === rootId)).toBe(true)
+    refused(grandchild!, rootId)
+
+    // Refused, the source is still unused: a normal clock forks it, and its inherited origins survive unchanged.
+    const [next] = forkPreparedReview(grandchild!, deps.clock, 2)
+    expect(next!.record.forkedFrom).toBe(grandchild!.record.runId)
+    expect(next!.record.ledger.entries.map((entry) => entry.origin)).toEqual(grandchild!.record.ledger.entries.map((entry) => entry.origin))
+    expect(next!.record.warnings.map((warning) => warning.origin)).toEqual(grandchild!.record.warnings.map((warning) => warning.origin))
+  })
+
   test("SINGLE USE: continued or forked, a source and its shallow wrapper are refused", async () => {
     const first = criticalRun()
     const continuedSource = await prepareReview(first.deps)

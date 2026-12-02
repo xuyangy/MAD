@@ -1020,7 +1020,13 @@ export const MAX_FORK_BRANCHES = 64
  * `CheckpointForkError`, with the underlying error as its `cause` where there is
  * one, and leaves the source unconsumed, so it can still be forked or continued.
  * Run ids the clock already issued for earlier branches are spent, not rolled
- * back: a retried fork mints new ones. Once forked, the source cannot be forked
+ * back: a retried fork mints new ones. A branch's id must differ from the other
+ * branches' and from every run id the source record retains: its own, its
+ * `forkedFrom`, and each `origin.runId` its ledger entries, unknown-usage entries,
+ * step-cap stops and warnings carry. Those are read from the first copy, so a
+ * re-forked branch cannot be given an id its inherited evidence already names.
+ * The record holds no further ancestry, so ids it does not retain (an older
+ * ancestor's, a sibling fork's) are not checked. Once forked, the source cannot be forked
  * or continued again, for the reason `PreparedReview` gives for single use.
  *
  * A value `structuredClone` cannot copy, such as a function in a caller's
@@ -1054,10 +1060,12 @@ export function forkPreparedReview(
     )
   }
 
-  const ids = new Set<string>([source.runId])
+  // Filled from the first copy, so reading the record stays inside the clone's own failure contract.
+  const ids = new Set<string>()
   const forks: PreparedReview[] = []
   for (let branch = 1; branch <= branches; branch += 1) {
     const copy = cloneCheckpoint(prepared)
+    if (branch === 1) for (const retained of retainedRunIds(copy.record)) ids.add(retained)
     let runId: string
     try {
       runId = clock.id("run")
@@ -1075,7 +1083,7 @@ export function forkPreparedReview(
     if (typeof runId !== "string" || runId.length === 0 || ids.has(runId)) {
       throw new CheckpointForkError(
         `the clock returned run id ${JSON.stringify(runId)} for branch ${branch}, which is empty or not ` +
-          `distinct from the source and the other branches. Branches must be separate runs, so nothing ` +
+          `distinct from the run ids the source retains and from the other branches. Branches must be separate runs, so nothing ` +
           `was forked and the prepared review is still unused.`,
       )
     }
@@ -1108,6 +1116,20 @@ export function forkPreparedReview(
 
   continued.add(source)
   return forks
+}
+
+/** Every run id a record retains: its own, its `forkedFrom`, and the `origin.runId` its evidence carries. */
+function retainedRunIds(record: RunRecord): Set<string> {
+  const retained = new Set<string>([record.runId])
+  if (record.forkedFrom !== undefined) retained.add(record.forkedFrom)
+  const origins = [
+    ...record.ledger.entries.map((entry) => entry.origin),
+    ...record.ledger.unknownUsage.map((entry) => entry.origin),
+    ...(record.ledger.stepCapStops ?? []).map((stop) => stop.origin),
+    ...record.warnings.map((warning) => warning.origin),
+  ]
+  for (const origin of origins) if (origin !== undefined) retained.add(origin.runId)
+  return retained
 }
 
 function cloneCheckpoint(
