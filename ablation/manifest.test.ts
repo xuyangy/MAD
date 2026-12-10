@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { spentTokens } from "../core/budget/ledger.ts"
 import { CUMULATIVE_SHARE } from "../core/budget/presets.ts"
 import type { Finding } from "../core/domain/finding.ts"
 import type { RunRecord } from "../core/domain/run-record.ts"
@@ -492,6 +493,11 @@ describe("ledger provenance in the manifest (story 2.5A, 2-5b)", () => {
     expect(manifest.spend.origin.inherited).toEqual({ tokens: manifest.spend.total, turns: 1, unknown: 1 })
     expect(manifest.spend.origin.executedHere).toEqual({ tokens: emptyTokenUsage(), turns: 0, unknown: 0 })
     expect(manifest.spend.unknownUsage[0]!.origin).toEqual({ runId: "run-P" })
+    // perStage is attributed and unsplit: the inherited row is in its stage's figure, though nothing executed here.
+    const inheritedStage = base.ledger.entries[0]!.stage
+    const stageRow = manifest.spend.perStage.find((row) => row.stage === inheritedStage)!
+    expect(stageRow.spent).toBeGreaterThan(0)
+    expect(manifest.spend.perStage.reduce((sum, row) => sum + row.spent, 0)).toBe(spentTokens(manifest.spend.total))
   })
 
   test("A RECORD WITH NO UNKNOWN-USAGE COLLECTION still writes a split that agrees with its audit", () => {

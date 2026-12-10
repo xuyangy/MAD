@@ -466,7 +466,14 @@ export interface RunManifest {
      * MAD's own ledger.
      */
     source?: "host-reported-unverified"
-    /** From `budgetReport` — the accountant's own arithmetic, never a second copy. */
+    /**
+     * From `budgetReport` — the accountant's own arithmetic, never a second copy.
+     * ATTRIBUTED, like `total`: each stage's `spent` sums every ledger row of that
+     * stage, inherited rows included, so a forked arm's `discover` figure holds the
+     * prefix's discovery. It carries no origin split, and `spend.origin` does not
+     * split it either: a reader can see that a run inherited a prefix, and how
+     * much in total, but not which stage's spend the prefix was.
+     */
     perStage: StageSpend[]
     /**
      * OBSERVED spend (story 2.3). It is the sum of the turns MAD could count and
@@ -513,7 +520,8 @@ export interface RunManifest {
      * `inherited` is what earlier runs issued before this one was forked from
      * them. ALWAYS WRITTEN; `inherited` is zero on a run that was never forked.
      * When any arm inherited, arms' `total`s are not a bill and must not be
-     * added together.
+     * added together. It splits the totals only: `perStage` stays attributed and
+     * unsplit.
      */
     origin: UsageByOrigin
   }
