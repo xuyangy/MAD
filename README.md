@@ -1,20 +1,114 @@
 # MAD — multi-agent debate code review for OpenCode
 
-MAD reviews a code change with several models at once. Each model reviews the change on its own. Findings that several models raise independently carry a co-discovery fraction. Contested findings are debated, and a judge checks each finding against the code, including a `git blame` MAD runs itself. The report ranks the findings and says every way the run was degraded, stopped or left incomplete.
+MAD adds the `mad_review` tool to OpenCode. Several models review your Git changes independently, debate disputed findings, and send them to a judge. You get a ranked report showing what the reviewers found, how many answered, and what they left unresolved. MAD leaves your repository unchanged.
+
+**Compatibility** — MAD targets OpenCode 1.19.5. The [live checks](EVIDENCE.md) covered the TUI and `opencode run` before the [v1.1.0 runtime changes](RELEASE-NOTES.md). Those changes have only been checked offline.
+
+## Quick start
+
+You'll need Git, Bun 1.4.3, and OpenCode 1.19.5 with a provider already configured. At least one available model must be able to call tools and return structured answers.
+
+### Installation
+
+1. **Clone MAD somewhere you can keep it**, outside the repository you want to review. Install dependencies with Bun 1.4.3, the version CI uses. The last command prints the plugin URL to copy.
+
+   ```sh
+   git clone https://github.com/xuyangy/MAD.git
+   cd MAD
+   bun install --frozen-lockfile
+   bun -e 'console.log(require("node:url").pathToFileURL(process.cwd()).href)'
+   ```
+
+2. **Enable the plugin.** To register it with OpenCode 1.19.5 for all projects, open or create `~/.config/opencode/opencode.json` (or `$XDG_CONFIG_HOME/opencode/opencode.json` if set). Replace the example URL with the one you copied. If you already have a `plugin` array, append the URL and keep your other entries and settings.
+
+   ```json
+   { "plugin": ["file:///absolute/path/to/MAD"] }
+   ```
+
+   For a single project, use that project's `opencode.json` or `.opencode/opencode.json` instead. You can also use the config file named by `OPENCODE_CONFIG`.
+
+3. **Restart OpenCode** in the repository you want to review. OpenCode loads MAD directly from the checkout, so keep it at the registered path.
+
+### Run your first review
+
+**Before you start**, run `git status --short` in your project. The default review includes staged changes, unstaged edits and **untracked files**. MAD sends the change to the models it selects from your configured providers. Check for sensitive files and expect possible provider charges. The [token budget](#what-the-cost-figures-mean) can be exceeded.
+
+In the OpenCode terminal interface (TUI), ask the agent to run the review.
+
+> Use mad_review to review my uncommitted changes with the quick preset. Show me the report.
+
+You can also run the same request from your project's terminal.
+
+```sh
+opencode run "Use mad_review to review my uncommitted changes with the quick preset. Show me the report."
+```
+
+Look for a `mad_review` tool call. The plugin returns the report when it finishes, with no live progress display. If the tool is missing or the review stops, see [Troubleshooting](#troubleshooting).
+
+### Read the result
+
+If three reviewers answer and find nothing, the report includes this line.
+
+```text
+No findings were raised by the 3 model(s) that answered.
+```
+
+Check how many models answered before relying on the result. If only one answered, that model may also have judged its own findings. For a report with findings, start with the highest-ranked claims and their verdicts. Check `UNRESOLVED` for claims the judge couldn't decide.
+
+## Common requests
+
+Ask your OpenCode agent to call `mad_review`. Each example gives the tool arguments for one request.
+
+| Goal | Prompt |
+|------|--------|
+| Review committed changes on your branch | Call `mad_review` with `{"target":"main...HEAD"}`. |
+| Request two reviewers with a smaller budget | Call `mad_review` with `{"slots":2,"budget":200000}`. |
+| Add a security review | Call `mad_review` with `{"lenses":["security"]}`. |
+| Skip a model that refuses requests | Call `mad_review` with `{"exclude":["anthropic/claude-opus-5-5"]}`. |
+| Get a machine-readable report | Call `mad_review` with `{"format":"json"}`. |
+
+Replace `main` with your base branch. The three-dot range compares the common ancestor with `HEAD` and leaves out uncommitted work.
+
+## Presets and costs
+
+MAD requests three reviewers by default. Choose `quick` to send more findings straight to the judge, `normal` for the default review, or `paranoid` for three additional focused reviews. A lens gives a reviewer a specific topic to investigate.
+
+| Preset | Co-discovery threshold | Lenses | Peak concurrent turns | Default budget (tokens) |
+|--------|------------------------|--------|-----------------------|-------------------------|
+| `quick` | 0.5 | none | 4 | 400000 |
+| `normal` | 0.8 | none | 4 | 450000 |
+| `paranoid` | 1 | `security`, `reliability`, `outsider` | 6 | 650000 |
+
+A finding raised by at least the threshold fraction of the models that answered goes straight to the judge. Below it, the finding is debated. A critical finding is debated at any threshold. Each lens is another discovery turn, so `paranoid` with the default 3 slots runs 6 discovery turns rather than 3.
+
+## What the cost figures mean
+
+- **Tokens, not money.** MAD counts tokens. What a token costs is your host's and provider's business, and MAD makes no promise about your bill, a quota, latency, or whether the review will be useful.
+- **The budget is an admission budget.** It is an admission budget, not a hard bill or quota ceiling. MAD checks it when it admits work: each discovery attempt, each debate round as a whole, each judge step. Work already admitted, a debate round's retries included, can take the total past it. A stage marked OVER in the report shows that overshoot.
+- **MAD starts a review it may not be able to finish.** It never refuses up front for cost. When the budget runs out, the report says where the review stopped and lists each undecided finding, with its cause, under UNRESOLVED.
+- **Unreported usage may have been billed.** When the host reports no usage for a turn MAD issued, the turn is not counted as free. The report calls the total OBSERVED spend and a floor, says how many turns have unknown usage, and says they may have been billed.
+- **Host activity MAD does not see.** MAD does not meter all host retries and tool steps, so the host may bill more than the TOKENS figure.
+
+Every returned review ends with a note, outside the report, naming the budget it ran under and repeating these limits.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---------|---------------|
+| OpenCode can't find `mad_review` | Check that the plugin URL points to the MAD directory containing `package.json`. Confirm you installed dependencies there and restarted OpenCode. The first launch may take about 30 seconds while OpenCode fetches its plugin dependency. |
+| Nothing to review | Check the current repository and `git status --short`. If you already committed your work, use a range such as `main...HEAD`. |
+| No eligible models or fewer answers than expected | Check your providers' credentials, quota and tool-calling capabilities. Read the report for failed models. You can [exclude a model](#using-mad_review) that rejects structured answers. |
+| MAD refuses a Git filter | Run `git config --show-origin --get-regexp '^filter\.'` to locate executable filters. Global Git LFS filters can affect every repository. |
+| MAD refuses its config file | Check the [optional MAD config](#user-config-file) for invalid keys and make sure it lives outside the repository under review. |
+
+## Compatibility and registration details
+
+See [live compatibility evidence](EVIDENCE.md) for the recorded runs and limitations.
+
+<details>
+<summary>Host versions, plugin loading and live review results</summary>
 
 **Status: checked offline; reviewed live on one host version, before v1.1.0's runtime changes.** The behaviour this README describes is checked by an offline test suite with a scripted fake host and fake models (`bun test`). No test here runs against a real OpenCode host. On opencode-ai 1.19.5, two reviews were run by hand, and authorized reviews were run and recorded on each route from 2026-11-12 to 2026-11-18, all on runtime code from before the changes v1.1.0 lists in `RELEASE-NOTES.md`, which no recorded live compatibility run through the TUI or `opencode run` covers; *What a live review showed* and *Target host* below say what they did and did not show. Whether MAD is useful on your changes is a separate, later question.
-
-## Design strengths
-
-Compared to an ad-hoc multi-model review prompt, MAD enforces its review pipeline, safety boundaries and failure accounting in TypeScript:
-
-- **Anti-bias and independence.** Discovery prefers distinct model lineages (`core/roster/select.ts`). Optional persona lenses add coverage without counting toward unprompted co-discovery (`core/stages/cluster.ts`). Before judging, debate speakers are anonymized and their order is randomized per finding (`core/judge/anonymize.ts`), and model-authored prose is fenced as untrusted material separate from MAD-computed facts (`core/stages/judge.ts`).
-- **Cost-aware routing and sparse debate.** Findings meeting the preset's co-discovery threshold skip debate and go to a single `verify-independently` judge turn; only contested or `critical` findings are debated (`core/stages/route.ts`). Debate rooms are sparse (author, co-finders and one non-author), batch all of a model's rooms into one call per round, exit early on `converged` or `stalled`, and treat silent slots as abstentions rather than blocking the round (`core/stages/debate.ts`).
-- **Decomposed, evidence-grounded judging.** Contested findings go through Extract, parallel Fact-Check and Logic-Evaluate, and Aggregate (`core/stages/judge.ts`). Fact outranks logic (the logic evaluation is advisory), the Fact-Checker receives read-only `git blame` output that MAD runs itself (`core/judge/blame.ts`), and rejected claims remain in the report as `judge-ruled-invalid`.
-- **Hard read-only host and git isolation.** Review sessions deny every host tool except `StructuredOutput`, checked before prompting and on every tool call. Git runs read-only with pagers, external diff drivers and network transport disabled; executable git filter drivers and `U+FFFD` filenames are refused (`adapters/opencode/change-input.ts`), and a timed-out git process is sent `SIGKILL` and its worktree quarantined if MAD cannot confirm it ended.
-- **Explicit budget and degradation reporting.** Calls are admitted against a token budget (`core/budget/ledger.ts`, `core/budget/limiter.ts`), refusals are classified and unpinned refused slots replaced once (`adapters/opencode/refusal.ts`), and the report discloses every drop-out, lineage shortfall, unresolved item, budget overshoot and observed-floor token total.
-
-These are architectural guarantees verified by the offline suite (`bun test`); slot replacement, debate/judge refusals and multi-model co-discovery/debate have not been exercised in live runs (see *Target host* and `EVIDENCE.md`).
 
 ## Target host
 
@@ -38,6 +132,8 @@ These are the host facts MAD relies on, and the evidence for each on 1.19.5:
 
 ## Registration
 
+For setup instructions, see [Installation](#installation).
+
 MAD is a TypeScript checkout. It is not published to npm: `package.json` marks it `private`, which only keeps it off the npm registry. Its source repository is public.
 
 | What | Where |
@@ -50,20 +146,6 @@ MAD is a TypeScript checkout. It is not published to npm: `package.json` marks i
 
 The entry module exports only the plugin because the host calls every export of a plugin module as a plugin. MAD's own code imports from `adapters/opencode/plugin.ts`. The `./core` export is MAD's core `review` entry point, used by MAD's own evaluation scripts. OpenCode does not load it as a plugin, and it is not a promised stable public API.
 
-To register it with OpenCode 1.19.5, a person (not MAD) would do two things:
-
-1. Install the checkout's dependencies, from the checkout's root, with Bun 1.4.3, the version CI uses. `--frozen-lockfile` installs exactly the versions in the committed `bun.lock` and stops if it would change them:
-
-   ```sh
-   bun install --frozen-lockfile
-   ```
-
-2. Add the checkout's absolute path to the `plugin` list of an OpenCode config file. That is either the global `~/.config/opencode/opencode.json` (under `$XDG_CONFIG_HOME` when it is set), a project's `opencode.json` or `.opencode/opencode.json`, or the file named by `OPENCODE_CONFIG`:
-
-   ```json
-   { "plugin": ["file:///absolute/path/to/MAD"] }
-   ```
-
 What this rests on, and what it does not:
 - **What was read.** The opencode-ai 1.19.3 bundle was read, not run. From it: the config locations above; that a server plugin is taken from a package's `exports["./server"]` or its `main`; that every export of that module is called as a plugin; and how the review-session policy below is evaluated. The opencode-ai 1.19.5 bundle was read the same way for the review-session policy, which it evaluates as described below, and, for the live-run authorization, for how `opencode run` chooses the outer agent's model and handles permission requests, and how a plugin's tools are wrapped. Its plugin loader was not re-read in full.
 - **Where the `file://` form comes from.** It is the form this repository's own managed test host uses to load a local plugin package (`ablation/managed-host.ts`).
@@ -73,6 +155,8 @@ What this rests on, and what it does not:
 - **How MAD reaches the host.** MAD sends every request through the client OpenCode hands the plugin, never to the plugin's `serverUrl`: outside `opencode serve`, OpenCode 1.19.5 passes a placeholder URL that nothing listens on. `serverUrl` is not a supported way for the plugin to reach the host; MAD's evaluation and probe scripts keep it as their transport to a server they start or are given. That client is OpenCode's v1 SDK, whose request types do not declare two fields MAD sends: `permission`, when it creates a review session, and `format`, when it asks for structured output. MAD sends both in the request body, and `adapters/opencode/host-session.test.ts` pins the three session requests it sends this way: create, prompt and delete.
 - **What is untested.** No test here runs that registration or a live review. Other host versions are unverified.
 - **What the repository does not do.** Nothing in it installs, registers or starts MAD in your host.
+
+</details>
 
 ## Using `mad_review`
 
@@ -91,10 +175,18 @@ The plugin adds one tool, `mad_review`. You ask your OpenCode agent to call it, 
 | `format` | `text` or `json` | `text` | one of the two |
 
 - **`target`.** Omit it to review uncommitted work: tracked edits and untracked files, against `HEAD`. Pass a ref, a commit or a range such as `main...HEAD` to review that instead; untracked files are then not read. A target that starts with `-` is refused before anything runs, because git would read it as an option.
-- **`slots`.** How many discovery models review the change in parallel. MAD fills them from the providers your host already has configured, preferring distinct model families. It uses only models the host declares able to call tools, because OpenCode returns MAD's structured answers through a tool call; a model offered through several providers is used through the first one that declares it, and the report says how many offerings were left out. A declared capability does not guarantee a working endpoint. If no offered model declares it, MAD refuses before asking any model. When a provider refuses a request in a way MAD recognises, MAD does not retry it, whether the request was a discovery, debate or judge turn; a refused debate or judge model drops out of that stage and is not replaced. A recognised refusal is an authentication or payment refusal, such as GitLab's no-credits error, or a capability refusal: an `APIError` whose message is exactly `tool_choice: type "tool" and "any" are not supported for this model.`, with `isRetryable` absent or false, whatever its status code (a 401, 402 or 5xx carrying this text is a capability refusal, not an authentication or payment one), which means the route rejects the forced tool choice MAD's structured answers need. A 429 quota error, a 403, GitLab's no-credits text under a provider id other than `gitlab`, or a refusal in the prompt envelope's `result.error` is treated as an ordinary failure. It can receive the ordinary retry if the stop and budget gates permit it; that error alone does not qualify the slot for replacement. For a recognised refusal, once every first-round discovery turn has finished, MAD replaces the refused slot once with a model not in the pool (one a lens already used may be chosen) on a provider and route that were not refused, preferring a model family the models that answered lack, if one is available and the budget admits it; the report names both models, keeps the refused model's row, and the title counts the replacements. A generic 401 or 402 error and a capability refusal each refuse only that route, meaning that model on that provider, so another model on the same provider can be chosen as the replacement, and may be refused the same way. A recognised refusal also stops MAD asking any other slot it covers for the rest of the run, lens slots included: one on the same route, or, for a refusal of the whole provider, one on that provider; this starts at the next stage, the next debate round or the next judged finding, so a turn issued alongside the refused one (in discovery's concurrent first round, or in the same debate round) still counts, and the report names each slot it stopped asking. A slot you pinned with `models` is not replaced, and lens slots are never replaced. If the host offers fewer models than slots, the run continues with fewer and says so.
+- **`slots`.** How many discovery models review the change in parallel. MAD fills them from the providers your host already has configured, preferring distinct model families. It uses only models the host declares able to call tools, because OpenCode returns MAD's structured answers through a tool call; a model offered through several providers is used through the first one that declares it, and the report says how many offerings were left out. A declared capability does not guarantee a working endpoint.
+
+  <details>
+  <summary>Model refusals, retries and replacements</summary>
+
+  If no offered model declares it, MAD refuses before asking any model. When a provider refuses a request in a way MAD recognises, MAD does not retry it, whether the request was a discovery, debate or judge turn; a refused debate or judge model drops out of that stage and is not replaced. A recognised refusal is an authentication or payment refusal, such as GitLab's no-credits error, or a capability refusal: an `APIError` whose message is exactly `tool_choice: type "tool" and "any" are not supported for this model.`, with `isRetryable` absent or false, whatever its status code (a 401, 402 or 5xx carrying this text is a capability refusal, not an authentication or payment one), which means the route rejects the forced tool choice MAD's structured answers need. A 429 quota error, a 403, GitLab's no-credits text under a provider id other than `gitlab`, or a refusal in the prompt envelope's `result.error` is treated as an ordinary failure. It can receive the ordinary retry if the stop and budget gates permit it; that error alone does not qualify the slot for replacement. For a recognised refusal, once every first-round discovery turn has finished, MAD replaces the refused slot once with a model not in the pool (one a lens already used may be chosen) on a provider and route that were not refused, preferring a model family the models that answered lack, if one is available and the budget admits it; the report names both models, keeps the refused model's row, and the title counts the replacements. A generic 401 or 402 error and a capability refusal each refuse only that route, meaning that model on that provider, so another model on the same provider can be chosen as the replacement, and may be refused the same way. A recognised refusal also stops MAD asking any other slot it covers for the rest of the run, lens slots included: one on the same route, or, for a refusal of the whole provider, one on that provider; this starts at the next stage, the next debate round or the next judged finding, so a turn issued alongside the refused one (in discovery's concurrent first round, or in the same debate round) still counts, and the report names each slot it stopped asking. A slot you pinned with `models` is not replaced, and lens slots are never replaced. If the host offers fewer models than slots, the run continues with fewer and says so.
+
+  </details>
+
 - **`lenses`.** Extra discovery turns, each with a persona that narrows what it looks for. The shipped ids are `security`, `performance`, `maintainability`, `reliability`, `tests`, `privacy-a11y`, `intent` and `outsider`. An unknown id is accepted and its instruction is generated at run time, and the report says so. Lens findings add coverage; they carry no co-discovery fraction.
 - **`budget`.** The token admission budget; see [What the cost figures mean](#what-the-cost-figures-mean). `0` starts no model turn.
-- **`preset`.** Moves the numbers in the table below, never the policy.
+- **`preset`.** Selects the [review settings](#presets-and-costs) for this call.
 - **`models`.** Models to pin, filling slots in the order given before MAD chooses the rest. A model the host does not offer is reported, and its slot is filled automatically. MAD holds no credentials and adds no provider.
 - **`exclude`.** Models MAD must not use in this review. Each entry names one provider's offering of one exact model id; the provider is matched without regard to case. The same model through another provider, and another model id the same provider lists for it, stay eligible. An excluded model fills no slot, no lens and no replacement, and a model you both pin and exclude is reported as excluded and its slot is filled automatically. The report names every exclusion and how many offerings it removed, including an exclusion that matched nothing. An entry that is not `provider/model`, or a list longer than 64, refuses the review before any model is asked, and a list that excludes every offering is refused too. MAD does not remember a refusal from one review to the next, so a route you know rejects MAD, such as one that returned the capability refusal described under `slots`, is excluded only for the reviews you pass it to. Why `anthropic/claude-opus-5-5` rejected the forced tool choice in the 2026-11-12 and 2026-11-16 runs is not established.
 - **`stack`.** The name of a stack in MAD's user config file (see *User config file* below). Its `models`, `exclude` and `preset` apply where this call does not pass them. A stack the file does not hold, or a stack named when there is no file, refuses the review before any model is asked.
@@ -117,23 +209,17 @@ MAD reads one config file of its own: `$XDG_CONFIG_HOME/mad/config.json` when `X
 
 MAD resolves the file's path itself, symlink by symlink. A file that exists is refused when any step of that resolution is inside the repository under review, by name or as the same directory. A file that is malformed, unreadable, not a regular file, or holds an unknown key or an invalid entry is refused as a whole. A refused file refuses the review before any model is asked; MAD never applies part of it. When the file took part, or a stack was named, a note outside the report names the file's path and which of the three came from it. The result metadata's `configSources` gives each of the three's source (`argument`, `stack`, `defaults` or `none`) and whether an explicit empty list took effect. The JSON document's `host.config` gives the file's path, the stack named (or `null`) and the same sources.
 
-| Preset | Co-discovery threshold | Lenses | Peak concurrent turns | Default budget (tokens) |
-|--------|------------------------|--------|-----------------------|-------------------------|
-| `quick` | 0.5 | none | 4 | 400000 |
-| `normal` | 0.8 | none | 4 | 450000 |
-| `paranoid` | 1 | `security`, `reliability`, `outsider` | 6 | 650000 |
+## How MAD works
 
-A finding raised by at least the threshold fraction of the models that answered goes straight to the judge. Below it, the finding is debated. A critical finding is debated at any threshold. Each lens is another discovery turn, so `paranoid` with the default 3 slots runs 6 discovery turns rather than 3.
+Compared to an ad-hoc multi-model review prompt, MAD enforces its review pipeline, safety boundaries and failure accounting in TypeScript:
 
-Examples of what an agent would pass:
+- **Anti-bias and independence.** Discovery prefers distinct model lineages (`core/roster/select.ts`). Optional persona lenses add coverage without counting toward unprompted co-discovery (`core/stages/cluster.ts`). Before judging, debate speakers are anonymized and their order is randomized per finding (`core/judge/anonymize.ts`), and model-authored prose is fenced as untrusted material separate from MAD-computed facts (`core/stages/judge.ts`).
+- **Cost-aware routing and sparse debate.** Findings meeting the preset's co-discovery threshold skip debate and go to a single `verify-independently` judge turn; only contested or `critical` findings are debated (`core/stages/route.ts`). Debate rooms are sparse (author, co-finders and one non-author), batch all of a model's rooms into one call per round, exit early on `converged` or `stalled`, and treat silent slots as abstentions rather than blocking the round (`core/stages/debate.ts`).
+- **Decomposed, evidence-grounded judging.** Contested findings go through Extract, parallel Fact-Check and Logic-Evaluate, and Aggregate (`core/stages/judge.ts`). Fact outranks logic (the logic evaluation is advisory), the Fact-Checker receives read-only `git blame` output that MAD runs itself (`core/judge/blame.ts`), and rejected claims remain in the report as `judge-ruled-invalid`.
+- **Hard read-only host and git isolation.** Review sessions deny every host tool except `StructuredOutput`, checked before prompting and on every tool call. Git runs read-only with pagers, external diff drivers and network transport disabled; executable git filter drivers and `U+FFFD` filenames are refused (`adapters/opencode/change-input.ts`), and a timed-out git process is sent `SIGKILL` and its worktree quarantined if MAD cannot confirm it ended.
+- **Explicit budget and degradation reporting.** Calls are admitted against a token budget (`core/budget/ledger.ts`, `core/budget/limiter.ts`), refusals are classified and unpinned refused slots replaced once (`adapters/opencode/refusal.ts`), and the report discloses every drop-out, lineage shortfall, unresolved item, budget overshoot and observed-floor token total.
 
-```json
-{}
-{ "target": "main...HEAD" }
-{ "preset": "paranoid", "lenses": [] }
-{ "slots": 2, "budget": 200000 }
-{ "exclude": ["anthropic/claude-opus-5-5"] }
-```
+These are architectural guarantees verified by the offline suite (`bun test`); slot replacement, debate/judge refusals and multi-model co-discovery/debate have not been exercised in live runs (see *Target host* and `EVIDENCE.md`).
 
 ## Evaluation-only options
 
@@ -162,16 +248,6 @@ When the dump is on, it also holds `session-status.jsonl`: one line for each of 
 **Review sessions get no host tools.** Every session MAD creates carries the permission rules `* * deny; StructuredOutput * allow`. That denies every host tool, custom tools and delegation to another agent included. `StructuredOutput` is the host's own tool for recording the structured answer every MAD turn asks for. MAD checks the host's record of the rules before prompting a session. A second check refuses any tool call the host routes through the `tool.execute.before` hook for a session MAD created. Each prompt also tells the model that host tools are unavailable and that it should report a check it cannot make as unchecked. If the host does not record the rules MAD sent, MAD refuses to review before asking any model, or stops the run if a later session's rules differ, and says which. MAD's own `git blame` read is not a host tool, and it is how evidence reaches the judge.
 
 The offline tests show that every session request carries these rules and that MAD's own checks behave as described. They use fake requests, so they prove the wiring, not that a real host enforces the rules.
-
-## What the cost figures mean
-
-- **Tokens, not money.** MAD counts tokens. What a token costs is your host's and provider's business, and MAD makes no promise about your bill, a quota, latency, or whether the review will be useful.
-- **The budget is an admission budget.** It is an admission budget, not a hard bill or quota ceiling. MAD checks it when it admits work: each discovery attempt, each debate round as a whole, each judge step. Work already admitted, a debate round's retries included, can take the total past it. A stage marked OVER in the report shows that overshoot.
-- **MAD starts a review it may not be able to finish.** It never refuses up front for cost. When the budget runs out, the report says where the review stopped and lists each undecided finding, with its cause, under UNRESOLVED.
-- **Unreported usage may have been billed.** When the host reports no usage for a turn MAD issued, the turn is not counted as free. The report calls the total OBSERVED spend and a floor, says how many turns have unknown usage, and says they may have been billed.
-- **Host activity MAD does not see.** MAD does not meter all host retries and tool steps, so the host may bill more than the TOKENS figure.
-
-Every returned review ends with a note, outside the report, naming the budget it ran under and repeating these limits.
 
 ## Stopping and cleanup
 
