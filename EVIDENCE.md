@@ -50,10 +50,12 @@ In N5, N6 and N8, the host kept retrying a free `opencode` model with its next t
 
 ## Changes since the runs
 
-N8 used `7622913` and N7 used `59d27dd`. Commits after `7622913` change documentation, tests and `package.json` metadata (`version` and `description`) only, with no runtime code change: `7622913`, `784c004` (the v1.0.0 candidate) and `59d27dd` run the same code, so N7's and N8's compatibility claims hold for the v1.0.0 candidate revision.
+N8 used `7622913` and N7 used `59d27dd`. Commits after `7622913` through `59d27dd` change documentation, tests and `package.json` metadata (`version` and `description`) only, with no runtime code change: `7622913`, `784c004` (the v1.0.0 candidate) and `59d27dd` run the same code, so N7's and N8's compatibility claims hold for the v1.0.0 candidate revision.
 
 - Both runs include `14dba29`, which changes `core/stages/discover.ts` so that MAD warns whenever fewer verified lineages answer discovery than were selected, whatever the cause. N8 observed that warning live on the TUI after ordinary drop-outs. In N7 every verified lineage answered, so the warning was not due.
 - The superseded runs N5 and N6 used `e09ef1e`, before `14dba29`.
+
+Runtime code changed after `59d27dd`, and no recorded live compatibility run through the TUI or `opencode run` covers those changes. They include `mad_review`'s `format` argument (`json`), MAD's user config file, the core options for debate references, open questions and reasoning variants (off by default, not exposed by `mad_review`), and the fixes `RELEASE-NOTES.md` lists under v1.1.0. The verdicts above were measured on `7622913` (N8) and `59d27dd` (N7), before those changes. They are not route verdicts for any later revision. Debate-variants run 4 (`ablation/DEBATE-VARIANTS-RESULTS.md`) exercised debate references and open questions live, as an evaluation through MAD's relay at `15c6a66`; it is evaluation evidence, not a compatibility run on either route.
 
 ## Residual limitations
 
@@ -68,9 +70,9 @@ N8 used `7622913` and N7 used `59d27dd`. Commits after `7622913` change document
 - Which version of the host's authentication plugin loaded is unknown, and the host's config merge was not read in full.
 - Four refusal shapes stay ordinary failures. `serverUrl` is not a supported plugin route.
 
-## Release gates today
+## Release gates at v1.0.0
 
-v1 is a tagged source release. Both routes meet its route bar, *compatible with listed limitations*. The offline suite, typecheck and lint pass on `784c004`, the v1.0.0 candidate revision, and every v1 gate holds for it. The annotated tag `v1.0.0` marks that revision. The release gate rested on N5 and N8; N7 ran after the tag, on the same runtime code, and now carries the `opencode run` verdict, which it left unchanged.
+v1 is a tagged source release. Both routes meet its route bar, *compatible with listed limitations*. The offline suite, typecheck and lint pass on `784c004`, the v1.0.0 candidate revision, and every v1 gate holds for it. The annotated tag `v1.0.0` marks that revision. The release gate rested on N5 and N8; N7 ran after the tag, on the same runtime code, and now carries the `opencode run` verdict, which it left unchanged. No later revision has a live route verdict of its own; see *Changes since the runs*.
 
 ## History
 
