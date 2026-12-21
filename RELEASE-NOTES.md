@@ -1,5 +1,46 @@
 # MAD release notes
 
+## v1.1.0
+
+v1.1.0 adds the `mad_review` arguments `format` and `stack` and a user config file for plugin users, and opt-in options of the core review for evaluation, and fixes how a change read reports a stop during untracked files. Every v1.0.0 argument is still supported, and `text` stays the default `format`. A user config file that is invalid or that MAD cannot read stops the review before any host request, and so does a config path MAD cannot inspect, such as a symlink on it that leads nowhere; when the file is simply absent, nothing changes.
+
+### Compatibility
+
+v1.1.0 targets opencode-ai 1.19.5, used through the TUI and through `opencode run`, as v1.0.0 does. **No recorded live compatibility run through the TUI or `opencode run` covers v1.1.0's runtime changes.** The route verdicts below are v1.0.0's, from runs on `7622913` (TUI, N8) and `59d27dd` (`opencode run`, N7), and they predate every change listed here. Installation on 1.19.5 was not verified for v1.1.0. [`EVIDENCE.md`, *Changes since the runs*](EVIDENCE.md#changes-since-the-runs) says which runtime changes came after those runs.
+
+| Route | Verdict |
+| --- | --- |
+| TUI | compatible with listed limitations |
+| `opencode run` | compatible with listed limitations |
+
+### For plugin users
+
+- **`format`** (`text` or `json`, default `text`): `json` returns one JSON document, schema `mad.review/1`, in place of the text report, on every result `mad_review` returns ([README, *Using `mad_review`*](README.md#using-mad_review)).
+- **A user config file**, `$XDG_CONFIG_HOME/mad/config.json` (when `XDG_CONFIG_HOME` is an absolute path) or `~/.config/mad/config.json`, optional, with `defaults` and named stacks that may set `models`, `exclude` and `preset`. An argument passed to `mad_review` wins over the stack it names, which wins over `defaults`. MAD never reads this from plugin options, the repository under review, the working directory or `OPENCODE_CONFIG` ([README, *User config file*](README.md#user-config-file)).
+- **`stack`** (a stack name): picks one of the config file's named stacks for this call.
+
+### For evaluation and the core API
+
+Debate references, open questions and reasoning variants are options of the core `review()` (`ReviewDeps`) and of an evaluation arm, all off by default. `mad_review` does not expose them.
+
+- **Debate references** and **open questions**: opt-in changes to the debate. Debate-variants run 4 compared both with the baseline on one labelled change and one roster and promoted neither; the budget owner accepted it as that evaluation's outcome ([`ablation/DEBATE-VARIANTS-RESULTS.md`](ablation/DEBATE-VARIANTS-RESULTS.md)). Run 4 was an evaluation through MAD's relay, not a compatibility run on either route.
+- **Reasoning variants**: a host variant name per stage, sent on every request that stage issues. Whether a provider applied one is not established.
+
+The core also gains **a progress port**: `review()` reports stage snapshots to an optional sink (`ReviewDeps.progress`), which is not an evaluation-arm option. No adapter consumes them, so the OpenCode plugin does not show progress while a review runs.
+
+### Fixes
+
+- A change read that stops while reading untracked files now says how many were listed and how many were fully read, and for a budget or deadline stop it suggests git ignore rules for unrelated untracked files, or an explicit ref range, which reads committed history only.
+
+The other fixes since v1.0.0 are in the evaluation tooling and the core's fork of a prepared review, which `mad_review` does not use: an evaluation run stopped by unknown usage now says so instead of naming the budget, a forked branch can no longer be given a run id its own record already names, and the debate-variants reader checks the tool-step cap per turn.
+
+### Known limitations
+
+v1.0.0's known limitations below still hold, and so do these:
+
+- The OpenCode plugin does not show progress during a review.
+- A working tree with very many untracked files can still use up the change read's time limit; the stop now says how far it got.
+
 ## v1.0.0
 
 MAD reviews a code change with several models at once, inside OpenCode. Each model reviews the change on its own, contested findings are debated, and a judge checks each finding against the code. The report says every way the run was degraded, stopped or left incomplete.

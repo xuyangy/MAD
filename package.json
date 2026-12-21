@@ -1,6 +1,6 @@
 {
   "name": "mad",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MAD — multi-agent debate code review for OpenCode: several models review a change, contested findings are debated, and a judge checks each against the code.",
   "type": "module",
   "private": true,

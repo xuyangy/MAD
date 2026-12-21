@@ -242,13 +242,14 @@ describe("RELEASE-NOTES.md — the v1 release notes", () => {
   const rowOf = (text: string, route: string) =>
     text.split("\n").find((line) => line.startsWith(`| ${route} |`))?.split("|").map((cell) => cell.trim())
 
-  test("they are the v1.0.0 notes, no longer a draft, and the package is version 1.0.0", () => {
-    expect(PACKAGE.version).toBe("1.0.0")
+  test("they open with the v1.1.0 notes, the package is version 1.1.0, and the v1.0.0 notes stay below as history", () => {
+    expect(PACKAGE.version).toBe("1.1.0")
     expect(PACKAGE.license).toBe("AGPL-3.0-only")
     expect(PACKAGE.description).toBe(
       "MAD — multi-agent debate code review for OpenCode: several models review a change, contested findings are debated, and a judge checks each against the code.",
     )
-    expect(RELEASE_NOTES.startsWith("# MAD release notes\n\n## v1.0.0\n")).toBe(true)
+    expect(RELEASE_NOTES.startsWith("# MAD release notes\n\n## v1.1.0\n")).toBe(true)
+    expect(RELEASE_NOTES.indexOf("\n## v1.0.0\n")).toBeGreaterThan(RELEASE_NOTES.indexOf("\n## v1.1.0\n"))
     expect(RELEASE_NOTES).not.toContain("Draft — not released")
     expect(RELEASE_NOTES).not.toContain("(draft)")
     expect(EVIDENCE).not.toContain("Release preparation is still to do")
@@ -278,6 +279,40 @@ describe("RELEASE-NOTES.md — the v1 release notes", () => {
     expect(EVIDENCE).toContain("No later revision has a live route verdict of its own; see *Changes since the runs*.")
     expect(README).not.toContain("The current verdicts:")
     expect(EVIDENCE).not.toContain("not yet tagged")
+  })
+
+  test("the v1.1.0 notes put the compatibility limit first and say what changed for whom", () => {
+    const v110 = RELEASE_NOTES.slice(RELEASE_NOTES.indexOf("## v1.1.0"), RELEASE_NOTES.indexOf("\n## v1.0.0\n"))
+    const flat = v110.replace(/\s+/g, " ")
+    // Compatibility is the first subsection, and it states what the verdicts rest on.
+    expect(v110.match(/^### .+$/m)?.[0]).toBe("### Compatibility")
+    expect(v110).toContain("\n### For plugin users\n")
+    expect(v110).toContain("\n### For evaluation and the core API\n")
+    expect(flat).toContain("**No recorded live compatibility run through the TUI or `opencode run` covers v1.1.0's runtime changes.**")
+    expect(flat).toContain("The route verdicts below are v1.0.0's, from runs on `7622913` (TUI, N8) and `59d27dd` (`opencode run`, N7), and they predate every change listed here.")
+    expect(flat).toContain("Installation on 1.19.5 was not verified for v1.1.0.")
+    expect(flat).not.toMatch(/installation (was|is) verified|verified installation/i)
+    // Plugin-user changes: the two options the README documents.
+    expect(flat).toContain("**`format`** (`text` or `json`, default `text`)")
+    expect(flat).toContain("schema `mad.review/1`")
+    expect(flat).toContain("**A user config file**, `$XDG_CONFIG_HOME/mad/config.json`")
+    expect(PROSE).toContain("### User config file")
+    expect(flat).toContain("- **`stack`** (a stack name): picks one of the config file's named stacks for this call.")
+    expect(README).toContain("| `stack` | stack name | none |")
+    // Core-only opt-ins are not presented as plugin features, and run 4's scope is stated.
+    expect(flat).toContain("Debate references, open questions and reasoning variants are options of the core `review()` (`ReviewDeps`) and of an evaluation arm, all off by default. `mad_review` does not expose them.")
+    // An existing call: the arguments still work, and a config file can still refuse a review.
+    expect(flat).toContain("Every v1.0.0 argument is still supported, and `text` stays the default `format`.")
+    expect(flat).toContain("A user config file that is invalid or that MAD cannot read stops the review before any host request")
+    expect(flat).not.toContain("Nothing a v1.0.0 call relies on changes")
+    expect(flat).toContain("promoted neither; the budget owner accepted it as that evaluation's outcome")
+    expect(flat).toContain("Run 4 was an evaluation through MAD's relay, not a compatibility run on either route.")
+    expect(flat).toContain("`review()` reports stage snapshots to an optional sink (`ReviewDeps.progress`), which is not an evaluation-arm option.")
+    expect(flat).toContain("No adapter consumes them, so the OpenCode plugin does not show progress while a review runs.")
+    // The one plugin-facing fix apart from the evaluation and fork internals.
+    expect(flat).toContain("A change read that stops while reading untracked files now says how many were listed and how many were fully read")
+    expect(flat).toContain("which `mad_review` does not use")
+    expect(v110).not.toContain("(draft)")
   })
 
   test("its route verdicts are the README's", () => {
