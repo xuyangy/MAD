@@ -546,6 +546,79 @@ describe("opencodeRepo.change — one budget for the whole read", () => {
     // The filter preflight and four reads.
     expect(error.readsCompleted).toBe(5)
     expect(error.cleanup).toBe("not-applicable")
+    // Of the two untracked entries listed, a.ts was read and used; b.ts was not started.
+    expect(error.untracked).toEqual({ listed: 2, read: 1 })
+    expect(error.message).toContain("1 of the 2 untracked file(s) listed were fully read.")
+  })
+
+  test("an untracked read returning after the budget counts for neither the untracked files nor the completed reads", async () => {
+    let clock = 0
+    let spawns = 0
+    const { spawn } = fakeSpawn(
+      (argv) => {
+        if (argv.includes("--no-index")) return { stdout: "+x\n", status: 1 }
+        if (argv.includes("ls-files")) return { stdout: "a.ts\0b.ts\0" }
+        return { stdout: "" }
+      },
+      () => {
+        spawns += 1
+        // The fifth spawn, b.ts's no-index read, comes back past the 100ms budget.
+        clock = spawns === 5 ? 101 : clock + 10
+      },
+    )
+    const error = await stoppedBy(
+      opencodeRepo({ worktree: keyed(freshWorktree()), spawn, inputFs: FILES, readBudgetMs: 100, now: () => clock }).change(),
+    )
+    expect(spawns).toBe(5)
+    expect(error.stop).toBe("budget-passed")
+    expect(error.operation).toBe('git diff --no-index -- /dev/null "b.ts"')
+    // The filter preflight and four reads; b.ts's late read is not one of them.
+    expect(error.readsCompleted).toBe(5)
+    expect(error.untracked).toEqual({ listed: 2, read: 1 })
+  })
+
+  test("the inherit policy's untracked loop reports the same counts", async () => {
+    let clock = 0
+    const { spawn } = fakeSpawn(
+      (argv) => {
+        if (argv.includes("--no-index")) return { stdout: "+x\n", status: 1 }
+        if (argv.includes("ls-files")) return { stdout: "a.ts\nb.ts\n" }
+        return { stdout: "" }
+      },
+      () => {
+        clock += 25
+      },
+    )
+    const error = await stoppedBy(
+      opencodeRepo({ worktree: keyed(freshWorktree()), spawn, gitReadPolicy: "inherit", readBudgetMs: 100, now: () => clock }).change(),
+    )
+    expect(error.stop).toBe("budget-exhausted")
+    expect(error.operation).toContain("b.ts")
+    expect(error.untracked).toEqual({ listed: 2, read: 1 })
+  })
+
+  test("no untracked counts for a stopped listing or a ref range", async () => {
+    let clock = 0
+    let spawns = 0
+    const late = fakeSpawn(healthy, () => {
+      spawns += 1
+      clock = spawns === 3 ? 101 : clock + 10
+    })
+    const listing = await stoppedBy(
+      opencodeRepo({ worktree: keyed(freshWorktree()), spawn: late.spawn, inputFs: FILES, readBudgetMs: 100, now: () => clock }).change(),
+    )
+    expect(listing.operation).toBe("git ls-files")
+    expect(listing.untracked).toBeUndefined()
+    expect(listing.message).not.toContain("untracked file(s) listed")
+
+    clock = 0
+    const range = fakeSpawn(healthy, () => {
+      clock += 60
+    })
+    const ranged = await stoppedBy(
+      opencodeRepo({ worktree: keyed(freshWorktree()), spawn: range.spawn, inputFs: FILES, readBudgetMs: 100, now: () => clock }).change("HEAD~1..HEAD"),
+    )
+    expect(ranged.untracked).toBeUndefined()
   })
 
   test("each read's deadline is the REMAINING budget, not the whole of it", async () => {

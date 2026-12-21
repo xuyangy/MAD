@@ -16,6 +16,18 @@ const LIKELY_CAUSES =
   `in a partial clone. Check the repository with plain git in a terminal.`
 
 /**
+ * A budget or deadline stop while the untracked files were being read: each one
+ * is one more read under the same budget. A plain `git stash` leaves untracked
+ * files in place, and committing them only moves them into the tracked diff, so
+ * neither is the advice.
+ */
+const UNTRACKED_BUDGET =
+  `The change read budget ran out while MAD was reading the worktree's untracked files (each untracked file ` +
+  `is one more read under the same budget). Exclude the untracked files that are not part of this change with ` +
+  `git ignore rules (\`.gitignore\` or \`.git/info/exclude\`), or review an explicit ref range instead, which ` +
+  `reads committed history only and leaves the working tree out.`
+
+/**
  * RECOVERY NAMES THE DESCENDANTS, NOT ONLY THE PID. An unresolved cleanup means
  * the direct child, a descendant, or a pipe one of them held was not accounted
  * for, and the direct child is often already gone while a helper it started
@@ -78,7 +90,10 @@ export function changeReadStopGuidance(error: ChangeReadStopped): string {
     case "observation-failed":
     case "budget-exhausted":
     case "budget-passed": {
-      const lines = [LIKELY_CAUSES]
+      // The error's message already states how many untracked files were listed and read; this says what to do.
+      const untrackedStop =
+        error.untracked !== undefined && (error.stop === "budget-exhausted" || error.stop === "budget-passed" || error.stop === "terminated")
+      const lines = [untrackedStop ? UNTRACKED_BUDGET : LIKELY_CAUSES]
       // THIS CALL LATCHED THE WORKTREE: its cleanup could not be confirmed.
       if (error.cleanup === "unresolved") {
         lines.push(`This worktree is now QUARANTINED: MAD reads nothing in it until opencode restarts. ${restart(error.pid)}`)

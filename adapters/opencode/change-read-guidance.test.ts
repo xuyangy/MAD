@@ -30,6 +30,35 @@ describe("changeReadStopGuidance", () => {
     }
   })
 
+  test("a budget or deadline stop during the untracked files: ignore rules or a ref range, never stash or commit; the counts stay in the message only", () => {
+    const untracked = { listed: 2, read: 1 }
+    for (const kind of ["budget-exhausted", "budget-passed", "terminated"] as const) {
+      const error = stop({ stop: kind, cleanup: kind === "terminated" ? "confirmed" : "not-applicable", untracked })
+      expect(error.message, kind).toContain("1 of the 2 untracked file(s) listed were fully read.")
+      const text = changeReadStopGuidance(error)
+      expect(text, kind).toContain("while MAD was reading the worktree's untracked files")
+      expect(text, kind).toContain("git ignore rules (`.gitignore` or `.git/info/exclude`)")
+      expect(text, kind).toContain("an explicit ref range instead, which reads committed history only and leaves the working tree out")
+      expect(text, kind).not.toContain(CAUSES)
+      expect(text, kind).not.toMatch(/stash|commit (them|the files)/)
+      expect(text, kind).not.toContain("1 of the 2")
+      expect(text, kind).toContain("Then try again.")
+    }
+    // The other hang-shaped kinds keep their causes, and a latching one its quarantine line.
+    expect(changeReadStopGuidance(stop({ stop: "observation-failed", cleanup: "confirmed", untracked }))).toContain(CAUSES)
+    // A deadline whose cleanup could not be confirmed is `cleanup-unresolved` (never `terminated`): its counts are in
+    // the message, and its guidance is the causes and the quarantine, with no retry.
+    const unresolved = stop({ stop: "cleanup-unresolved", cleanup: "unresolved", pid: 3, untracked })
+    expect(unresolved.message).toContain("1 of the 2 untracked file(s) listed were fully read.")
+    const latched = changeReadStopGuidance(unresolved)
+    expect(latched).toContain(CAUSES)
+    expect(latched).toContain(`This worktree is now ${QUARANTINE_LINE}`)
+    expect(latched).toContain("check that process 3 has ended AND look for any git process or helper it started")
+    expect(latched).not.toContain("Then try again.")
+    // Without the counts, the general causes as before.
+    expect(changeReadStopGuidance(stop({ stop: "budget-exhausted" }))).toContain(CAUSES)
+  })
+
   test("the LATCHING call (cleanup unresolved, no `quarantine` field) says the worktree is now quarantined, with its pid", () => {
     const error = stop({ stop: "cleanup-unresolved", cleanup: "unresolved", pid: 9191 })
     expect(error.quarantine).toBeUndefined()

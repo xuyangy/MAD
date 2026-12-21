@@ -226,6 +226,19 @@ export interface ChangeReadStoppedFacts {
    * accepted (its output may have been read and not used). Absent: none.
    */
   contentRead?: "some" | "possibly"
+  /**
+   * Present exactly when the stop came after `git ls-files --others` was
+   * accepted on the working-tree path: how many untracked entries it listed, and
+   * how many of them had their content read and used. A read that returned after
+   * the budget counts for neither. Absent for a stopped listing and a ref range.
+   */
+  untracked?: UntrackedProgress
+}
+
+/** How far a change read got through the untracked entries it listed. */
+export interface UntrackedProgress {
+  listed: number
+  read: number
 }
 
 /**
@@ -245,11 +258,16 @@ export class ChangeReadStopped extends Error {
   readonly status?: number
   readonly signal?: string
   readonly quarantine?: ChangeReadQuarantine
+  readonly untracked?: UntrackedProgress
 
   constructor(facts: ChangeReadStoppedFacts) {
     super(
       `${facts.operation} stopped (${facts.stop}) after ${facts.readsCompleted} completed read(s): ${facts.why}. ` +
         `Cleanup: ${cleanupWords(facts.cleanup, facts.status !== undefined || facts.signal !== undefined)}. ${
+          facts.untracked === undefined
+            ? ""
+            : `${facts.untracked.read} of the ${facts.untracked.listed} untracked file(s) listed were fully read. `
+        }${
           facts.operation === "change read"
             ? "The change was read, but none of it was returned for review."
             : facts.contentRead === "some"
@@ -268,6 +286,7 @@ export class ChangeReadStopped extends Error {
     if (facts.status !== undefined) this.status = facts.status
     if (facts.signal !== undefined) this.signal = facts.signal
     if (facts.quarantine !== undefined) this.quarantine = facts.quarantine
+    if (facts.untracked !== undefined) this.untracked = { ...facts.untracked }
   }
 }
 
@@ -340,12 +359,20 @@ export function opencodeRepo(options: OpencodeRepoOptions): Repo {
       const start = now()
       let readsCompleted = 0
       let contentRead: ChangeReadStoppedFacts["contentRead"]
+      // Set once the untracked listing is accepted; a stop snapshots it.
+      let untracked: UntrackedProgress | undefined
 
       const stopped = (
         operation: string,
-        facts: Omit<ChangeReadStoppedFacts, "operation" | "readsCompleted" | "contentRead">,
+        facts: Omit<ChangeReadStoppedFacts, "operation" | "readsCompleted" | "contentRead" | "untracked">,
       ) =>
-        new ChangeReadStopped({ operation, readsCompleted, ...(contentRead === undefined ? {} : { contentRead }), ...facts })
+        new ChangeReadStopped({
+          operation,
+          readsCompleted,
+          ...(contentRead === undefined ? {} : { contentRead }),
+          ...(untracked === undefined ? {} : { untracked: { ...untracked } }),
+          ...facts,
+        })
 
       // CAP-5 — A STOP THAT LANDED AS THE LAST READ FINISHED is not hidden
       // behind the result, under either read policy: the change was read, and
@@ -600,6 +627,7 @@ export function opencodeRepo(options: OpencodeRepoOptions): Repo {
           (await read("git ls-files", ["ls-files", "-z", "--others", "--exclude-standard"], false, true)).stdout,
         )
         if ("problem" in others) throw refuseInput(others.problem)
+        untracked = { listed: others.names.length, read: 0 }
 
         for (const file of others.names) {
           const operation = `check of untracked entry ${lineSafeName(file)}`
@@ -654,6 +682,7 @@ export function opencodeRepo(options: OpencodeRepoOptions): Repo {
           if (read.stdout.length === 0) throw refuseInput("changed", file)
           untrackedDiff += read.stdout
           files.push(file)
+          untracked.read += 1
         }
         return { files, untrackedDiff }
       }
@@ -724,12 +753,13 @@ export function opencodeRepo(options: OpencodeRepoOptions): Repo {
       // explicit ref range is history and by definition has none.
       let untrackedDiff = ""
       if (!target) {
-        const untracked = (await git("git ls-files", ["ls-files", "--others", "--exclude-standard"]))
+        const listedUntracked = (await git("git ls-files", ["ls-files", "--others", "--exclude-standard"]))
           .split("\n")
           .map((line) => line.trim())
           .filter((line) => line.length > 0)
+        untracked = { listed: listedUntracked.length, read: 0 }
 
-        for (const file of untracked) {
+        for (const file of listedUntracked) {
           // `--no-index` against /dev/null renders a new file as a normal diff.
           // It exits 1 whenever the files differ, which here is always, so 1 is
           // accepted beside 0; 2 or more is git's error.
@@ -739,6 +769,7 @@ export function opencodeRepo(options: OpencodeRepoOptions): Repo {
             true,
           )
           files.push(file)
+          untracked.read += 1
         }
       }
 
