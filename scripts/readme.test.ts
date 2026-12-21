@@ -290,7 +290,17 @@ describe("RELEASE-NOTES.md — the v1 release notes", () => {
     expect(v110).toContain("\n### For evaluation and the core API\n")
     expect(flat).toContain("**No recorded live compatibility run through the TUI or `opencode run` covers v1.1.0's runtime changes.**")
     expect(flat).toContain("The route verdicts below are v1.0.0's, from runs on `7622913` (TUI, N8) and `59d27dd` (`opencode run`, N7), and they predate every change listed here.")
-    expect(flat).toContain("Installation on 1.19.5 was not verified for v1.1.0.")
+    expect(flat).toContain("In a local, model-free check on `219d8f3`, OpenCode 1.19.5 listed `mad_review`. This checked registration only.")
+    expect(flat).toContain(
+      "On first start with an external plugin and a fresh config directory, OpenCode 1.19.5 can fetch `@opencode-ai/plugin` from npm. In a local check, startup took about 32 seconds with either MAD or a trivial plugin. Allow extra time before checking the tool list.",
+    )
+    // The registration check fetched from npm, so it is never called offline, and no warm-start figure is claimed.
+    expect(flat).not.toMatch(/offline[^.]*registration|registration[^.]*offline/)
+    expect(flat).not.toContain("45 ms")
+    expect(PROSE).toContain(
+      "On first start with an external plugin and a fresh config directory, OpenCode 1.19.5 can fetch `@opencode-ai/plugin` from npm. In a local, model-free check on `219d8f3` on 2026-12-21, startup took about 32 seconds with either MAD or a trivial plugin. Allow extra time before checking the tool list. In that check OpenCode 1.19.5 listed `mad_review`; it checked registration only.",
+    )
+    expect(PROSE).not.toContain("45 ms")
     expect(flat).not.toMatch(/installation (was|is) verified|verified installation/i)
     // Plugin-user changes: the two options the README documents.
     expect(flat).toContain("**`format`** (`text` or `json`, default `text`)")

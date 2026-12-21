@@ -6,7 +6,7 @@ v1.1.0 adds the `mad_review` arguments `format` and `stack` and a user config fi
 
 ### Compatibility
 
-v1.1.0 targets opencode-ai 1.19.5, used through the TUI and through `opencode run`, as v1.0.0 does. **No recorded live compatibility run through the TUI or `opencode run` covers v1.1.0's runtime changes.** The route verdicts below are v1.0.0's, from runs on `7622913` (TUI, N8) and `59d27dd` (`opencode run`, N7), and they predate every change listed here. Installation on 1.19.5 was not verified for v1.1.0. [`EVIDENCE.md`, *Changes since the runs*](EVIDENCE.md#changes-since-the-runs) says which runtime changes came after those runs.
+v1.1.0 targets opencode-ai 1.19.5, used through the TUI and through `opencode run`, as v1.0.0 does. **No recorded live compatibility run through the TUI or `opencode run` covers v1.1.0's runtime changes.** The route verdicts below are v1.0.0's, from runs on `7622913` (TUI, N8) and `59d27dd` (`opencode run`, N7), and they predate every change listed here. In a local, model-free check on `219d8f3`, OpenCode 1.19.5 listed `mad_review`. This checked registration only. [`EVIDENCE.md`, *Changes since the runs*](EVIDENCE.md#changes-since-the-runs) says which runtime changes came after those runs.
 
 | Route | Verdict |
 | --- | --- |
@@ -39,6 +39,7 @@ The other fixes since v1.0.0 are in the evaluation tooling and the core's fork o
 v1.0.0's known limitations below still hold, and so do these:
 
 - The OpenCode plugin does not show progress during a review.
+- On first start with an external plugin and a fresh config directory, OpenCode 1.19.5 can fetch `@opencode-ai/plugin` from npm. In a local check, startup took about 32 seconds with either MAD or a trivial plugin. Allow extra time before checking the tool list.
 - A working tree with very many untracked files can still use up the change read's time limit; the stop now says how far it got.
 
 ## v1.0.0
